@@ -25,7 +25,7 @@ class NorthstarLogo extends StatefulWidget {
   const NorthstarLogo({
     super.key,
     this.size = 64,
-    this.mode = NorthstarLogoMode.idle,
+    this.mode = NorthstarLogoMode.signature,
     this.animated = true,
     this.interactive3d = true,
     this.showBackground = true,
@@ -55,7 +55,7 @@ class NorthstarLogo extends StatefulWidget {
 class _NorthstarLogoState extends State<NorthstarLogo>
     with SingleTickerProviderStateMixin {
   late final AnimationController _tickerController;
-  DateTime? _lastTickTime;
+  Duration? _lastControllerElapsed;
   double _elapsed = 0.0;
   bool _firstCycle = true;
   double _hoverBurstTimer = -1.0;
@@ -73,20 +73,21 @@ class _NorthstarLogoState extends State<NorthstarLogo>
     _hoverBurstTimer = widget.mode == NorthstarLogoMode.hover3d ? 0.0 : -1.0;
     _tickerController = AnimationController(
       vsync: this,
-      duration: const Duration(seconds: 60),
+      duration: const Duration(milliseconds: 4400),
     )..addListener(_onTick);
 
     if (widget.animated && !_isTestBinding) {
-      _lastTickTime = DateTime.now();
+      _lastControllerElapsed = Duration.zero;
       _tickerController.repeat();
     }
   }
 
   void _onTick() {
-    final now = DateTime.now();
-    final prev = _lastTickTime ?? now;
-    _lastTickTime = now;
-    final dt = (now.difference(prev).inMicroseconds / 1e6).clamp(0.0, 0.05);
+    final nowElapsed = _tickerController.lastElapsedDuration ?? Duration.zero;
+    final prevElapsed = _lastControllerElapsed ?? nowElapsed;
+    _lastControllerElapsed = nowElapsed;
+    final rawDelta = (nowElapsed - prevElapsed).inMicroseconds / 1e6;
+    final dt = rawDelta <= 0 ? (1.0 / 60.0) : rawDelta.clamp(0.0, 0.05);
 
     _elapsed += dt;
     if (widget.mode == NorthstarLogoMode.signature && _elapsed >= 4.4) {
@@ -101,12 +102,15 @@ class _NorthstarLogoState extends State<NorthstarLogo>
       }
     }
 
-    // Smooth spring-damped 3D pointer/touch tilt
-    final damp = 1.0 - math.exp(-dt * 11.0);
-    _currentTilt = Offset(
-      _lerp(_currentTilt.dx, _targetTilt.dx, damp),
-      _lerp(_currentTilt.dy, _targetTilt.dy, damp),
-    );
+    if (_pointerActive ||
+        _currentTilt.dx.abs() > 0.001 ||
+        _currentTilt.dy.abs() > 0.001) {
+      final damp = 1.0 - math.exp(-dt * 11.0);
+      _currentTilt = Offset(
+        _lerp(_currentTilt.dx, _targetTilt.dx, damp),
+        _lerp(_currentTilt.dy, _targetTilt.dy, damp),
+      );
+    }
   }
 
   @override
@@ -119,7 +123,7 @@ class _NorthstarLogoState extends State<NorthstarLogo>
     }
     if (widget.animated != oldWidget.animated) {
       if (widget.animated && !_isTestBinding) {
-        _lastTickTime = DateTime.now();
+        _lastControllerElapsed = _tickerController.lastElapsedDuration ?? Duration.zero;
         _tickerController.repeat();
       } else {
         _tickerController.stop();
@@ -261,6 +265,60 @@ class _NorthstarStudioPainter extends CustomPainter {
   static final PathMetric _squircleMetric =
       _squirclePath.computeMetrics().first;
   static final Path _starCorePath = _buildStarCorePath();
+  static final Path _unitStarPath = _buildUnitStarPath();
+  static final Path _unitDiamondPath = _buildUnitDiamondPath();
+
+  static final Paint _squircleShadowPaint = Paint()
+    ..color = Colors.black.withValues(alpha: 0.24);
+  static final Paint _squircleBgPaint = Paint()
+    ..shader = const RadialGradient(
+      center: Alignment(0.0, -0.64),
+      radius: 1.05,
+      colors: [
+        Color(0xFF1B2438),
+        Color(0xFF101625),
+        Color(0xFF060912),
+        Color(0xFF030408),
+      ],
+      stops: [0.0, 0.32, 0.70, 1.0],
+    ).createShader(const Rect.fromLTWH(38, 38, 436, 436));
+  static final Paint _topBloomPaint = Paint()
+    ..color = const Color(0xFF3B5382).withValues(alpha: 0.11);
+  static final Paint _squircleRimPaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1.8
+    ..shader = const LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: [
+        Color(0x9EB9CBE8),
+        Color(0x3D607394),
+        Color(0x24273247),
+        Color(0x38536585),
+        Color(0x759EB2D4),
+      ],
+      stops: [0.0, 0.18, 0.52, 0.86, 1.0],
+    ).createShader(const Rect.fromLTWH(38, 38, 436, 436));
+  static final Paint _sparklePaint = Paint();
+
+  static Path _buildUnitStarPath() {
+    return Path()
+      ..moveTo(0, -1)
+      ..cubicTo(0.16, -0.16, 0.16, -0.16, 1, 0)
+      ..cubicTo(0.16, 0.16, 0.16, 0.16, 0, 1)
+      ..cubicTo(-0.16, 0.16, -0.16, 0.16, -1, 0)
+      ..cubicTo(-0.16, -0.16, -0.16, -0.16, 0, -1)
+      ..close();
+  }
+
+  static Path _buildUnitDiamondPath() {
+    return Path()
+      ..moveTo(0, -1)
+      ..lineTo(0.62, 0)
+      ..lineTo(0, 1)
+      ..lineTo(-0.62, 0)
+      ..close();
+  }
 
   static Path _buildSquirclePath() {
     return Path()
@@ -631,37 +689,15 @@ class _NorthstarStudioPainter extends CustomPainter {
   }
 
   void _paintSquircle(Canvas canvas, double rimSweepProgress) {
-    // Soft shadow under icon
-    canvas.drawPath(
-      _squirclePath.shift(const Offset(0, 6)),
-      Paint()
-        ..color = Colors.black.withValues(alpha: 0.38)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12),
-    );
+    // Crisp zero-blur layered drop shadow (avoids 60fps software blur allocation)
+    canvas.drawPath(_squirclePath.shift(const Offset(0, 5)), _squircleShadowPaint);
 
     const sqRect = Rect.fromLTWH(38, 38, 436, 436);
-    canvas.drawPath(
-      _squirclePath,
-      Paint()
-        ..shader = const RadialGradient(
-          center: Alignment(0.0, -0.64),
-          radius: 1.05,
-          colors: [
-            Color(0xFF1B2438),
-            Color(0xFF101625),
-            Color(0xFF060912),
-            Color(0xFF030408),
-          ],
-          stops: [0.0, 0.32, 0.70, 1.0],
-        ).createShader(sqRect),
-    );
+    canvas.drawPath(_squirclePath, _squircleBgPaint);
 
     canvas.save();
     canvas.clipPath(_squirclePath);
-    canvas.drawOval(
-      const Rect.fromLTWH(71, -14, 370, 124),
-      Paint()..color = const Color(0xFF3B5382).withValues(alpha: 0.11),
-    );
+    canvas.drawOval(const Rect.fromLTWH(71, -14, 370, 124), _topBloomPaint);
     if (pointerActive) {
       canvas.drawRect(
         sqRect,
@@ -681,24 +717,7 @@ class _NorthstarStudioPainter extends CustomPainter {
     canvas.restore();
 
     // 1.6px metallic rim
-    canvas.drawPath(
-      _squirclePath,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.8
-        ..shader = const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            Color(0x9EB9CBE8),
-            Color(0x3D607394),
-            Color(0x24273247),
-            Color(0x38536585),
-            Color(0x759EB2D4),
-          ],
-          stops: [0.0, 0.18, 0.52, 0.86, 1.0],
-        ).createShader(sqRect),
-    );
+    canvas.drawPath(_squirclePath, _squircleRimPaint);
 
     // Optional specular rim highlight sweep on initial unfold
     if (rimSweepProgress >= 0 && rimSweepProgress <= 1) {
@@ -1164,34 +1183,18 @@ class _NorthstarStudioPainter extends CustomPainter {
       canvas.scale(sc, sc);
 
       if (shape == 2) {
-        canvas.drawCircle(
-          Offset.zero,
-          r * 1.45,
-          Paint()..color = color.withValues(alpha: 0.24 * opacity),
-        );
-        final sr = r;
-        final k = sr * 0.16;
-        final star = Path()
-          ..moveTo(0, -sr)
-          ..cubicTo(k, -k, k, -k, sr, 0)
-          ..cubicTo(k, k, k, k, 0, sr)
-          ..cubicTo(-k, k, -k, k, -sr, 0)
-          ..cubicTo(-k, -k, -k, -k, 0, -sr)
-          ..close();
-        canvas.drawPath(star, Paint()..color = color.withValues(alpha: opacity));
+        _sparklePaint.color = color.withValues(alpha: 0.24 * opacity);
+        canvas.drawCircle(Offset.zero, r * 1.45, _sparklePaint);
+        canvas.scale(r, r);
+        _sparklePaint.color = color.withValues(alpha: opacity);
+        canvas.drawPath(_unitStarPath, _sparklePaint);
       } else if (shape == 1) {
-        final w = r * 0.62;
-        final diamond = Path()
-          ..moveTo(0, -r)
-          ..lineTo(w, 0)
-          ..lineTo(0, r)
-          ..lineTo(-w, 0)
-          ..close();
-        canvas.drawPath(
-            diamond, Paint()..color = color.withValues(alpha: opacity));
+        canvas.scale(r, r);
+        _sparklePaint.color = color.withValues(alpha: opacity);
+        canvas.drawPath(_unitDiamondPath, _sparklePaint);
       } else {
-        canvas.drawCircle(
-            Offset.zero, r, Paint()..color = color.withValues(alpha: opacity));
+        _sparklePaint.color = color.withValues(alpha: opacity);
+        canvas.drawCircle(Offset.zero, r, _sparklePaint);
       }
       canvas.restore();
     }

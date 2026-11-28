@@ -57,7 +57,7 @@ class CampusWorkspaceApp extends ConsumerWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                NorthstarLogo(size: 92, mode: NorthstarLogoMode.loader),
+                NorthstarLogo(size: 92, mode: NorthstarLogoMode.signature),
                 SizedBox(height: 18),
                 Text(
                   'Northstar Workspace',

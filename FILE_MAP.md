@@ -7,6 +7,9 @@
 
 | Status | File | What It Is For |
 | :--- | :--- | :--- |
+| `✏️ Edited` | [`lib/features/dashboard/presentation/screens/dashboard_shell.dart`](./lib/features/dashboard/presentation/screens/dashboard_shell.dart) | 🎨 Top AppBar, Home/Admin/Profile tabs & Copilot sheet |
+| `✏️ Edited` | [`lib/main.dart`](./lib/main.dart) | ✅ App entry: Sentry setup, Material 3 theme, Splash & Auth gate |
+| `✏️ Edited` | [`lib/shared/widgets/northstar_logo.dart`](./lib/shared/widgets/northstar_logo.dart) | 🎨 Custom vector Northstar logo (3D tilt, 60 sparkles, 4 modes) |
 | `✏️ Edited` | [`.github/workflows/sync-docs.yml`](./.github/workflows/sync-docs.yml) | ⚙️ Auto-updates this doc on PRs if files change |
 | `✏️ Edited` | [`scripts/update_project_structure.mjs`](./scripts/update_project_structure.mjs) | ⚙️ Auto-updates & watches this filtered project map |
 | `🆕 New` | [`scripts/install_hooks.mjs`](./scripts/install_hooks.mjs) | ⚙️ Installs pre-commit / post-checkout / post-merge git hooks |
@@ -14,11 +17,6 @@
 | `✏️ Edited` | [`android/app/src/main/AndroidManifest.xml`](./android/app/src/main/AndroidManifest.xml) | 📱 Android permissions, deep links & app name |
 | `✏️ Edited` | [`lib/core/constants/api_endpoints.dart`](./lib/core/constants/api_endpoints.dart) | ✅ Backend base URL & auth/university API routes |
 | `🆕 New` | [`test/core/security_hardening_test.dart`](./test/core/security_hardening_test.dart) | 🧪 Enforces HTTPS config, allowBackup=false & safe OAuth |
-| `✏️ Edited` | [`android/app/src/main/res/mipmap-hdpi/ic_launcher.png`](./android/app/src/main/res/mipmap-hdpi/ic_launcher.png) | 🖼️ Brand / icon asset |
-| `✏️ Edited` | [`android/app/src/main/res/mipmap-mdpi/ic_launcher.png`](./android/app/src/main/res/mipmap-mdpi/ic_launcher.png) | 🖼️ Brand / icon asset |
-| `✏️ Edited` | [`android/app/src/main/res/mipmap-xhdpi/ic_launcher.png`](./android/app/src/main/res/mipmap-xhdpi/ic_launcher.png) | 🖼️ Brand / icon asset |
-| `✏️ Edited` | [`android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png`](./android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png) | 🖼️ Brand / icon asset |
-| `✏️ Edited` | [`android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png`](./android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png) | 🖼️ Brand / icon asset |
 
 ---
 
@@ -55,7 +53,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │       ├── controllers/                       # Riverpod auth state management
 │   │   │       │   └── auth_controller.dart           # ✅ Multi-step AuthController & AuthFlowController
 │   │   │       ├── screens/                           # Auth screens
-│   │   │       │   └── login_screen.dart              # 🎨 Main Auth card, OTP/Reset views & Desktop split showcase [Edited]
+│   │   │       │   └── login_screen.dart              # 🎨 Main Auth card, OTP/Reset views & Desktop split showcase
 │   │   │       └── widgets/                           # Auth UI components
 │   │   │           ├── auth_form_fields.dart          # 🎨 Inputs, buttons & error/info banners
 │   │   │           ├── domain_status_banner.dart      # 🎨 University verified / admin badge banner
@@ -79,9 +77,9 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │       └── northstar_logo.dart                    # 🎨 Custom vector Northstar logo (3D tilt, 60 sparkles, 4 modes) [Edited]
 │   └── main.dart                                      # ✅ App entry: Sentry setup, Material 3 theme, Splash & Auth gate [Edited]
 ├── assets/logo/                                       # 🖼️ Northstar vector SVG logo files (static, mark & 4.4s animated)
-│   ├── northstar-logo-animated.svg                    # 🖼️ Exact 4.4s CSS-animated SVG (60 sparkles + comet) [Edited]
-│   ├── northstar-logo.svg                             # 🖼️ Static 512x512 Northstar obsidian squircle SVG [Edited]
-│   └── northstar-mark.svg                             # 🖼️ Transparent floating Northstar mark SVG [Edited]
+│   ├── northstar-logo-animated.svg                    # 🖼️ Exact 4.4s CSS-animated SVG (60 sparkles + comet)
+│   ├── northstar-logo.svg                             # 🖼️ Static 512x512 Northstar obsidian squircle SVG
+│   └── northstar-mark.svg                             # 🖼️ Transparent floating Northstar mark SVG
 ├── test/                                              # 🧪 Automated tests (smoke, auth UI, security hardening)
 │   ├── core/                                          # Core security tests
 │   │   └── security_hardening_test.dart               # 🧪 Enforces HTTPS config, allowBackup=false & safe OAuth [New]
@@ -102,7 +100,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   ├── stale.yml                                      # ⚙️ Closes stale issues/PRs
 │   └── sync-docs.yml                                  # ⚙️ Auto-updates this doc on PRs if files change [Edited]
 ├── android/app/src/main/AndroidManifest.xml           # 📱 Android permissions, deep links & app name [Edited]
-├── android/app/src/main/res/xml/network_security_config.xml   # 🔒 Forces HTTPS (loopback allowed for OAuth) [New]
+├── android/app/src/main/res/xml/network_security_config.xml   # 🔒 Forces HTTPS (loopback allowed for OAuth)
 ├── windows/runner/resources/app_icon.ico              # 🖼️ Windows desktop app & taskbar icon
 └── web/manifest.json                                  # 🌐 Flutter Web / PWA app icon & name config
 ```
