@@ -6,6 +6,7 @@ import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:campus_mobile/features/auth/presentation/controllers/auth_controller.dart';
 import 'package:campus_mobile/features/auth/presentation/screens/login_screen.dart';
 import 'package:campus_mobile/features/dashboard/presentation/screens/dashboard_shell.dart';
+import 'package:campus_mobile/shared/widgets/northstar_logo.dart';
 
 const String _sentryDsn = String.fromEnvironment('SENTRY_DSN');
 
@@ -56,13 +57,38 @@ class CampusWorkspaceApp extends ConsumerWidget {
             key: ValueKey('loading'),
             backgroundColor: Color(0xFFF6F9FF),
             body: Center(
-              child: SizedBox(
-                width: 24,
-                height: 24,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2.4,
-                  color: Color(0xFF0B57D0),
-                ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  NorthstarLogo(
+                    size: 76,
+                    mode: NorthstarLogoMode.loader,
+                    interactive3d: false,
+                  ),
+                  SizedBox(height: 18),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Color(0xFF0B57D0),
+                        ),
+                      ),
+                      SizedBox(width: 8),
+                      Text(
+                        'Loading...',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          color: Color(0xFF475569),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
           ),

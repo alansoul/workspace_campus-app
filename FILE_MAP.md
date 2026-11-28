@@ -7,12 +7,13 @@
 
 | Status | File | What It Is For |
 | :--- | :--- | :--- |
+| `🆕 New` | [`android/app/src/main/res/drawable/splash_empty.xml`](./android/app/src/main/res/drawable/splash_empty.xml) | Project file |
+| `✏️ Edited` | [`android/app/src/main/res/values-night-v31/styles.xml`](./android/app/src/main/res/values-night-v31/styles.xml) | Project file |
+| `✏️ Edited` | [`android/app/src/main/res/values-v31/styles.xml`](./android/app/src/main/res/values-v31/styles.xml) | Project file |
+| `✏️ Edited` | [`lib/main.dart`](./lib/main.dart) | ✅ App entry: Sentry setup, Material 3 theme, Splash & Auth gate |
 | `✏️ Edited` | [`android/app/src/main/res/drawable-v21/launch_background.xml`](./android/app/src/main/res/drawable-v21/launch_background.xml) | Project file |
 | `✏️ Edited` | [`android/app/src/main/res/drawable/launch_background.xml`](./android/app/src/main/res/drawable/launch_background.xml) | Project file |
-| `🆕 New` | [`android/app/src/main/res/values-night-v31/styles.xml`](./android/app/src/main/res/values-night-v31/styles.xml) | Project file |
-| `🆕 New` | [`android/app/src/main/res/values-v31/styles.xml`](./android/app/src/main/res/values-v31/styles.xml) | Project file |
 | `🆕 New` | [`android/app/src/main/res/values/colors.xml`](./android/app/src/main/res/values/colors.xml) | Project file |
-| `✏️ Edited` | [`lib/main.dart`](./lib/main.dart) | ✅ App entry: Sentry setup, Material 3 theme, Splash & Auth gate |
 | `✏️ Edited` | [`lib/shared/widgets/northstar_logo.dart`](./lib/shared/widgets/northstar_logo.dart) | 🎨 Custom vector Northstar logo (3D tilt, 60 sparkles, 4 modes) |
 | `✏️ Edited` | [`lib/features/dashboard/presentation/screens/dashboard_shell.dart`](./lib/features/dashboard/presentation/screens/dashboard_shell.dart) | 🎨 Top AppBar, Home/Admin/Profile tabs & Copilot sheet |
 | `✏️ Edited` | [`.github/workflows/sync-docs.yml`](./.github/workflows/sync-docs.yml) | ⚙️ Auto-updates this doc on PRs if files change |
