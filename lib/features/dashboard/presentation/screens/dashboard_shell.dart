@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:campus_mobile/core/constants/app_colors.dart';
 import 'package:campus_mobile/features/auth/presentation/controllers/auth_controller.dart';
+import 'package:campus_mobile/features/copilot/presentation/screens/mochi_copilot_sheet.dart';
+import 'package:campus_mobile/features/settings/presentation/screens/mochi_settings_screen.dart';
 import 'package:campus_mobile/shared/widgets/northstar_logo.dart';
 import '../widgets/capsule_card.dart';
 import '../widgets/edge_switcher_overlay.dart';
@@ -38,51 +40,7 @@ class DashboardShell extends ConsumerWidget {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
-        height: MediaQuery.of(ctx).size.height * 0.75,
-        decoration: const BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          children: [
-            Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: AppColors.border,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-            const SizedBox(height: 16),
-            const Row(
-              children: [
-                Icon(Icons.auto_awesome, color: AppColors.primary),
-                SizedBox(width: 8),
-                Text(
-                  'Campus AI Copilot',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-              ],
-            ),
-            const Divider(height: 24),
-            const Expanded(
-              child: Center(
-                child: Text(
-                  'Connected to /api/ai/chat\nQuery timetable schedules, attendance alerts, and assignments.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: AppColors.textSecondary, height: 1.5),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
+      builder: (_) => const MochiCopilotSheet(),
     );
   }
 
@@ -307,7 +265,20 @@ class _ProfileView extends ConsumerWidget {
               backgroundColor: const Color(0xFFF1F5F9),
               side: const BorderSide(color: AppColors.border),
             ),
-            const SizedBox(height: 32),
+            const SizedBox(height: 24),
+            FilledButton.tonalIcon(
+              icon: const Icon(Icons.tune_rounded),
+              label: const Text('Customize Mochi AI & Colors'),
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const MochiSettingsScreen(),
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: 12),
             OutlinedButton.icon(
               icon: const Icon(Icons.logout),
               label: const Text('Sign Out'),
