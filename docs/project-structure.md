@@ -7,17 +7,18 @@
 
 | Status | File | What It Is For |
 | :--- | :--- | :--- |
+| `🆕 New` | [`lib/features/copilot/data/models/mochi_settings.dart`](../lib/features/copilot/data/models/mochi_settings.dart) | ✅ Dart module (MochiMood) |
+| `🆕 New` | [`lib/features/copilot/presentation/screens/mochi_copilot_sheet.dart`](../lib/features/copilot/presentation/screens/mochi_copilot_sheet.dart) | 🎨 Screen UI (_CopilotEntry) |
+| `🆕 New` | [`lib/features/copilot/presentation/widgets/mochi_avatar_widget.dart`](../lib/features/copilot/presentation/widgets/mochi_avatar_widget.dart) | 🎨 UI widget (MochiAvatarWidget) |
+| `✏️ Edited` | [`lib/features/dashboard/presentation/screens/dashboard_shell.dart`](../lib/features/dashboard/presentation/screens/dashboard_shell.dart) | 🎨 Top AppBar, Home/Admin/Profile tabs & Copilot sheet |
+| `🆕 New` | [`lib/features/settings/presentation/screens/mochi_settings_screen.dart`](../lib/features/settings/presentation/screens/mochi_settings_screen.dart) | 🎨 Screen UI (MochiSettingsScreen) |
+| `✏️ Edited` | [`pubspec.lock`](../pubspec.lock) | Project file |
+| `✏️ Edited` | [`pubspec.yaml`](../pubspec.yaml) | Dependencies, SDK version & bundled asset paths |
+| `🆕 New` | [`test/mochi_settings_test.dart`](../test/mochi_settings_test.dart) | 🧪 Tests |
+| `🆕 New` | [`campus_mobile_clean_export.txt`](../campus_mobile_clean_export.txt) | Project file |
+| `🆕 New` | [`export-mobile.js`](../export-mobile.js) | ⚙️ Automation script |
 | `🆕 New` | [`android/app/src/main/res/drawable/splash_empty.xml`](../android/app/src/main/res/drawable/splash_empty.xml) | Project file |
 | `✏️ Edited` | [`android/app/src/main/res/values-night-v31/styles.xml`](../android/app/src/main/res/values-night-v31/styles.xml) | Project file |
-| `✏️ Edited` | [`android/app/src/main/res/values-v31/styles.xml`](../android/app/src/main/res/values-v31/styles.xml) | Project file |
-| `✏️ Edited` | [`lib/main.dart`](../lib/main.dart) | ✅ App entry: Sentry setup, Material 3 theme, Splash & Auth gate |
-| `✏️ Edited` | [`android/app/src/main/res/drawable-v21/launch_background.xml`](../android/app/src/main/res/drawable-v21/launch_background.xml) | Project file |
-| `✏️ Edited` | [`android/app/src/main/res/drawable/launch_background.xml`](../android/app/src/main/res/drawable/launch_background.xml) | Project file |
-| `🆕 New` | [`android/app/src/main/res/values/colors.xml`](../android/app/src/main/res/values/colors.xml) | Project file |
-| `✏️ Edited` | [`lib/shared/widgets/northstar_logo.dart`](../lib/shared/widgets/northstar_logo.dart) | 🎨 Custom vector Northstar logo (3D tilt, 60 sparkles, 4 modes) |
-| `✏️ Edited` | [`lib/features/dashboard/presentation/screens/dashboard_shell.dart`](../lib/features/dashboard/presentation/screens/dashboard_shell.dart) | 🎨 Top AppBar, Home/Admin/Profile tabs & Copilot sheet |
-| `✏️ Edited` | [`.github/workflows/sync-docs.yml`](../.github/workflows/sync-docs.yml) | ⚙️ Auto-updates this doc on PRs if files change |
-| `✏️ Edited` | [`scripts/update_project_structure.mjs`](../scripts/update_project_structure.mjs) | ⚙️ Auto-updates & watches this filtered project map |
 
 ---
 
@@ -25,7 +26,7 @@
 
 ```text
 campus_mobile/                                         # Flutter multi-platform app (Android APK, Windows EXE, Web)
-├── pubspec.yaml                                       # Dependencies, SDK version & bundled asset paths
+├── pubspec.yaml                                       # Dependencies, SDK version & bundled asset paths [Edited]
 ├── analysis_options.yaml                              # Dart static analyzer & lint rules
 ├── README.md                                          # Architecture diagram & setup guide
 ├── lib/                                               # Your main Dart & Flutter app code
@@ -65,14 +66,27 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │           ├── password_strength_checklist.dart   # 🎨 Password strength checklist
 │   │   │           ├── segmented_pill_switch.dart     # 🎨 Login/Register & Password/OTP pill toggle
 │   │   │           └── university_onboarding_sheet.dart   # 🎨 Admin onboarding bottom sheet to create an org
-│   │   └── dashboard/                                 # ✅ Post-login Home Hub, Bottom Nav, Cards & Starter Modules
-│   │       └── presentation/                          # Dashboard screens & cards
-│   │           ├── screens/                           # Dashboard pages
-│   │           │   ├── dashboard_shell.dart           # 🎨 Top AppBar, Home/Admin/Profile tabs & Copilot sheet [Edited]
-│   │           │   └── module_screens.dart            # 🎨 Starter screens for Academics, Channels & Freelance
-│   │           └── widgets/                           # Dashboard cards & overlays
-│   │               ├── capsule_card.dart              # 🎨 Feature launcher gradient cards
-│   │               └── edge_switcher_overlay.dart     # 🎨 Right-edge slide-out quick app switcher
+│   │   ├── copilot/                                   # Feature module folder
+│   │   │   ├── data/                                  # Data layer
+│   │   │   │   └── models/                            # Data models
+│   │   │   │       └── mochi_settings.dart            # ✅ Dart module (MochiMood) [New]
+│   │   │   └── presentation/                          # UI presentation layer
+│   │   │       ├── screens/                           # 🎨 Screen UI pages
+│   │   │       │   └── mochi_copilot_sheet.dart       # 🎨 Screen UI (_CopilotEntry) [New]
+│   │   │       └── widgets/                           # 🎨 Reusable UI widgets
+│   │   │           └── mochi_avatar_widget.dart       # 🎨 UI widget (MochiAvatarWidget) [New]
+│   │   ├── dashboard/                                 # ✅ Post-login Home Hub, Bottom Nav, Cards & Starter Modules
+│   │   │   └── presentation/                          # Dashboard screens & cards
+│   │   │       ├── screens/                           # Dashboard pages
+│   │   │       │   ├── dashboard_shell.dart           # 🎨 Top AppBar, Home/Admin/Profile tabs & Copilot sheet [Edited]
+│   │   │       │   └── module_screens.dart            # 🎨 Starter screens for Academics, Channels & Freelance
+│   │   │       └── widgets/                           # Dashboard cards & overlays
+│   │   │           ├── capsule_card.dart              # 🎨 Feature launcher gradient cards
+│   │   │           └── edge_switcher_overlay.dart     # 🎨 Right-edge slide-out quick app switcher
+│   │   └── settings/                                  # Feature module folder
+│   │       └── presentation/                          # UI presentation layer
+│   │           └── screens/                           # 🎨 Screen UI pages
+│   │               └── mochi_settings_screen.dart     # 🎨 Screen UI (MochiSettingsScreen) [New]
 │   ├── shared/                                        # Shared UI components used across screens
 │   │   └── widgets/                                   # Reusable UI widgets
 │   │       └── northstar_logo.dart                    # 🎨 Custom vector Northstar logo (3D tilt, 60 sparkles, 4 modes) [Edited]
@@ -85,13 +99,14 @@ campus_mobile/                                         # Flutter multi-platform 
 │   ├── core/                                          # Core security tests
 │   │   └── security_hardening_test.dart               # 🧪 Enforces HTTPS config, allowBackup=false & safe OAuth
 │   ├── auth_flow_test.dart                            # 🧪 Auth flow, OTP & onboarding widget tests
+│   ├── mochi_settings_test.dart                       # 🧪 Tests [New]
 │   └── widget_test.dart                               # 🧪 App boot & login screen smoke tests
 ├── docs/                                              # 📘 Guides & this auto-filtered structure map
 │   └── dev/                                           # Developer guides
 │       └── testing-guide.md                           # 📘 Testing & APK/EXE cloud build guide
 ├── scripts/                                           # ⚙️ Automation scripts
 │   ├── install_hooks.mjs                              # ⚙️ Installs pre-commit / post-checkout / post-merge git hooks
-│   └── update_project_structure.mjs                   # ⚙️ Auto-updates & watches this filtered project map [Edited]
+│   └── update_project_structure.mjs                   # ⚙️ Auto-updates & watches this filtered project map
 ├── .github/workflows/                                 # ⚙️ Cloud CI, security & APK/EXE build pipelines
 │   ├── build-flutter.yml                              # ⚙️ Cloud build Android .apk & Windows .exe
 │   ├── ci.yml                                         # ⚙️ PR validation (analyze, test, web build)
@@ -99,7 +114,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   ├── release.yml                                    # ⚙️ GitHub Release binaries on tags
 │   ├── security.yml                                   # ⚙️ Secret scan & client security hardening checks
 │   ├── stale.yml                                      # ⚙️ Closes stale issues/PRs
-│   └── sync-docs.yml                                  # ⚙️ Auto-updates this doc on PRs if files change [Edited]
+│   └── sync-docs.yml                                  # ⚙️ Auto-updates this doc on PRs if files change
 ├── android/app/src/main/AndroidManifest.xml           # 📱 Android permissions, deep links & app name
 ├── android/app/src/main/res/xml/network_security_config.xml   # 🔒 Forces HTTPS (loopback allowed for OAuth)
 ├── windows/runner/resources/app_icon.ico              # 🖼️ Windows desktop app & taskbar icon
@@ -107,7 +122,7 @@ campus_mobile/                                         # Flutter multi-platform 
 ```
 
 > **⬜ Empty scaffold folders (auto-expand as soon as you add a `.dart` file inside):**  
-> `app, core/config, core/platform, core/realtime, core/responsive, core/theme, features/academics, features/admin, features/chat, features/copilot, features/dashboard/data, features/dashboard/presentation/controllers, features/freelance, features/settings`
+> `app, core/config, core/platform, core/realtime, core/responsive, core/theme, features/academics, features/admin, features/chat, features/copilot/data/repositories, features/copilot/data/services, features/copilot/presentation/controllers, features/dashboard/data, features/dashboard/presentation/controllers, features/freelance, features/settings/data, features/settings/presentation/controllers, features/settings/presentation/widgets`
 
 ---
 
