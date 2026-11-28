@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../chat/presentation/screens/campus_chat_screen.dart';
 
 class DedicatedAcademicsScreen extends StatelessWidget {
   const DedicatedAcademicsScreen({super.key});
@@ -44,18 +45,7 @@ class DedicatedChannelsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: AppBar(
-        title: const Text('Channels & Direct Messages', style: TextStyle(fontWeight: FontWeight.bold)),
-        backgroundColor: Colors.white,
-        foregroundColor: AppColors.textPrimary,
-        elevation: 0,
-      ),
-      body: const Center(
-        child: Text('LiveKit Audio/Video Rooms & University Discussion Channels'),
-      ),
-    );
+    return const CampusChatScreen();
   }
 }
 

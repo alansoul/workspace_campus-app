@@ -7,18 +7,18 @@
 
 | Status | File | What It Is For |
 | :--- | :--- | :--- |
-| `✏️ Edited` | [`lib/features/dashboard/presentation/screens/dashboard_shell.dart`](./lib/features/dashboard/presentation/screens/dashboard_shell.dart) | 🎨 Top AppBar, Home/Admin/Profile tabs & Copilot sheet |
 | `🆕 New` | [`campus_mobile_clean_export.txt`](./campus_mobile_clean_export.txt) | Project file |
 | `🆕 New` | [`export-mobile.js`](./export-mobile.js) | ⚙️ Automation script |
+| `🆕 New` | [`lib/features/chat/data/models/chat_models.dart`](./lib/features/chat/data/models/chat_models.dart) | ✅ Model (ChatSenderModel) |
+| `🆕 New` | [`lib/features/chat/data/services/chat_service.dart`](./lib/features/chat/data/services/chat_service.dart) | ✅ Service (ChatService) |
+| `🆕 New` | [`lib/features/chat/presentation/screens/campus_chat_screen.dart`](./lib/features/chat/presentation/screens/campus_chat_screen.dart) | 🎨 Screen UI (CampusChatScreen) |
+| `✏️ Edited` | [`lib/features/dashboard/presentation/screens/module_screens.dart`](./lib/features/dashboard/presentation/screens/module_screens.dart) | 🎨 Starter screens for Academics, Channels & Freelance |
+| `🆕 New` | [`test/chat_screen_test.dart`](./test/chat_screen_test.dart) | 🧪 Tests (_StubAuthRepository) |
+| `✏️ Edited` | [`lib/features/dashboard/presentation/screens/dashboard_shell.dart`](./lib/features/dashboard/presentation/screens/dashboard_shell.dart) | 🎨 Top AppBar, Home/Admin/Profile tabs & Copilot sheet |
 | `🆕 New` | [`lib/features/copilot/data/models/mochi_settings.dart`](./lib/features/copilot/data/models/mochi_settings.dart) | ✅ Dart module (MochiMood) |
 | `🆕 New` | [`lib/features/copilot/presentation/screens/mochi_copilot_sheet.dart`](./lib/features/copilot/presentation/screens/mochi_copilot_sheet.dart) | 🎨 Screen UI (_CopilotEntry) |
 | `🆕 New` | [`lib/features/copilot/presentation/widgets/mochi_avatar_widget.dart`](./lib/features/copilot/presentation/widgets/mochi_avatar_widget.dart) | 🎨 UI widget (MochiAvatarWidget) |
 | `🆕 New` | [`lib/features/settings/presentation/screens/mochi_settings_screen.dart`](./lib/features/settings/presentation/screens/mochi_settings_screen.dart) | 🎨 Screen UI (MochiSettingsScreen) |
-| `✏️ Edited` | [`pubspec.lock`](./pubspec.lock) | Project file |
-| `✏️ Edited` | [`pubspec.yaml`](./pubspec.yaml) | Dependencies, SDK version & bundled asset paths |
-| `🆕 New` | [`test/mochi_settings_test.dart`](./test/mochi_settings_test.dart) | 🧪 Tests |
-| `🆕 New` | [`android/app/src/main/res/drawable/splash_empty.xml`](./android/app/src/main/res/drawable/splash_empty.xml) | Project file |
-| `✏️ Edited` | [`android/app/src/main/res/values-night-v31/styles.xml`](./android/app/src/main/res/values-night-v31/styles.xml) | Project file |
 
 ---
 
@@ -66,6 +66,15 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │           ├── password_strength_checklist.dart   # 🎨 Password strength checklist
 │   │   │           ├── segmented_pill_switch.dart     # 🎨 Login/Register & Password/OTP pill toggle
 │   │   │           └── university_onboarding_sheet.dart   # 🎨 Admin onboarding bottom sheet to create an org
+│   │   ├── chat/                                      # Feature module folder
+│   │   │   ├── data/                                  # Data layer
+│   │   │   │   ├── models/                            # Data models
+│   │   │   │   │   └── chat_models.dart               # ✅ Model (ChatSenderModel) [New]
+│   │   │   │   └── services/                          # API & platform services
+│   │   │   │       └── chat_service.dart              # ✅ Service (ChatService) [New]
+│   │   │   └── presentation/                          # UI presentation layer
+│   │   │       └── screens/                           # 🎨 Screen UI pages
+│   │   │           └── campus_chat_screen.dart        # 🎨 Screen UI (CampusChatScreen) [New]
 │   │   ├── copilot/                                   # Feature module folder
 │   │   │   ├── data/                                  # Data layer
 │   │   │   │   └── models/                            # Data models
@@ -79,7 +88,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │   └── presentation/                          # Dashboard screens & cards
 │   │   │       ├── screens/                           # Dashboard pages
 │   │   │       │   ├── dashboard_shell.dart           # 🎨 Top AppBar, Home/Admin/Profile tabs & Copilot sheet [Edited]
-│   │   │       │   └── module_screens.dart            # 🎨 Starter screens for Academics, Channels & Freelance
+│   │   │       │   └── module_screens.dart            # 🎨 Starter screens for Academics, Channels & Freelance [Edited]
 │   │   │       └── widgets/                           # Dashboard cards & overlays
 │   │   │           ├── capsule_card.dart              # 🎨 Feature launcher gradient cards
 │   │   │           └── edge_switcher_overlay.dart     # 🎨 Right-edge slide-out quick app switcher
@@ -89,7 +98,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │               └── mochi_settings_screen.dart     # 🎨 Screen UI (MochiSettingsScreen) [New]
 │   ├── shared/                                        # Shared UI components used across screens
 │   │   └── widgets/                                   # Reusable UI widgets
-│   │       └── northstar_logo.dart                    # 🎨 Custom vector Northstar logo (3D tilt, 60 sparkles, 4 modes) [Edited]
+│   │       └── northstar_logo.dart                    # 🎨 Custom vector Northstar logo (3D tilt, 60 sparkles, 4 modes)
 │   └── main.dart                                      # ✅ App entry: Sentry setup, Material 3 theme, Splash & Auth gate [Edited]
 ├── assets/logo/                                       # 🖼️ Northstar vector SVG logo files (static, mark & 4.4s animated)
 │   ├── northstar-logo-animated.svg                    # 🖼️ Exact 4.4s CSS-animated SVG (60 sparkles + comet)
@@ -99,6 +108,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   ├── core/                                          # Core security tests
 │   │   └── security_hardening_test.dart               # 🧪 Enforces HTTPS config, allowBackup=false & safe OAuth
 │   ├── auth_flow_test.dart                            # 🧪 Auth flow, OTP & onboarding widget tests
+│   ├── chat_screen_test.dart                          # 🧪 Tests (_StubAuthRepository) [New]
 │   ├── mochi_settings_test.dart                       # 🧪 Tests [New]
 │   └── widget_test.dart                               # 🧪 App boot & login screen smoke tests
 ├── docs/                                              # 📘 Guides & this auto-filtered structure map
@@ -122,7 +132,7 @@ campus_mobile/                                         # Flutter multi-platform 
 ```
 
 > **⬜ Empty scaffold folders (auto-expand as soon as you add a `.dart` file inside):**  
-> `app, core/config, core/platform, core/realtime, core/responsive, core/theme, features/academics, features/admin, features/chat, features/copilot/data/repositories, features/copilot/data/services, features/copilot/presentation/controllers, features/dashboard/data, features/dashboard/presentation/controllers, features/freelance, features/settings/data, features/settings/presentation/controllers, features/settings/presentation/widgets`
+> `app, core/config, core/platform, core/realtime, core/responsive, core/theme, features/academics, features/admin, features/chat/data/repositories, features/chat/presentation/controllers, features/chat/presentation/widgets, features/copilot/data/repositories, features/copilot/data/services, features/copilot/presentation/controllers, features/dashboard/data, features/dashboard/presentation/controllers, features/freelance, features/settings/data, features/settings/presentation/controllers, features/settings/presentation/widgets`
 
 ---
 
