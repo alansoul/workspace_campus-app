@@ -1,0 +1,81 @@
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:campus_mobile/features/freelance/data/models/freelance_models.dart';
+import 'package:campus_mobile/features/freelance/data/services/freelance_service.dart';
+import 'package:campus_mobile/features/freelance/presentation/screens/campus_freelance_screen.dart';
+
+void main() {
+  test('CampusGigModel parses API JSON and computeFreelanceMetrics aggregates totals', () {
+    final gig = CampusGigModel.fromJson({
+      'id': 'gig-1',
+      'title': 'Hostel Mess Portal',
+      'description': 'Flutter + NestJS feedback portal',
+      'budget': 4500,
+      'category': 'Mobile App',
+      'client': {'fullName': 'Mess Committee'},
+      'proposals': [
+        {'id': 'p-1'},
+        {'id': 'p-2'},
+      ],
+    });
+
+    expect(gig.clientName, 'Mess Committee');
+    expect(gig.proposalCount, 2);
+
+    const contracts = [
+      EscrowContractModel(
+        id: 'c1',
+        title: 'API Setup',
+        clientName: 'Dr. Rao',
+        category: 'Fullstack',
+        description: 'Setup auth + routes',
+        totalAmount: 10000,
+        milestones: [
+          EscrowMilestoneModel(id: 'm1', title: 'M1', amount: 4000, isCompleted: true),
+          EscrowMilestoneModel(id: 'm2', title: 'M2', amount: 6000, isCompleted: false),
+        ],
+      ),
+    ];
+
+    final metrics = computeFreelanceMetrics(contracts, [gig]);
+    expect(metrics.totalEscrowVolume, 10000);
+    expect(metrics.releasedVolume, 4000);
+    expect(metrics.openGigsCount, 1);
+    expect(metrics.settledContractsCount, 0);
+  });
+
+  testWidgets('CampusFreelanceScreen renders Bento hero, gig board, and escrow tab', (
+    tester,
+  ) async {
+    final service = FreelanceService(dio: Dio(), autoInit: false);
+    service.gigs = const [
+      CampusGigModel(
+        id: 'gig-1',
+        title: 'Campus Bus Tracker UI',
+        description: 'Design & Flutter map screen',
+        budget: 5500,
+        category: 'Mobile App',
+        clientName: 'Transport Club',
+        proposalCount: 3,
+      ),
+    ];
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          freelanceServiceProvider.overrideWith((ref) => service),
+        ],
+        child: const MaterialApp(
+          home: CampusFreelanceScreen(),
+        ),
+      ),
+    );
+
+    expect(find.text('Campus Freelance Hub'), findsOneWidget);
+    expect(find.text('Campus Bus Tracker UI'), findsOneWidget);
+    expect(find.text('Open Gigs (1)'), findsOneWidget);
+    expect(find.text('Escrow Vaults (2)'), findsOneWidget);
+  });
+}

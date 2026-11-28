@@ -7,18 +7,18 @@
 
 | Status | File | What It Is For |
 | :--- | :--- | :--- |
+| `✏️ Edited` | [`lib/features/dashboard/presentation/screens/module_screens.dart`](../lib/features/dashboard/presentation/screens/module_screens.dart) | 🎨 Starter screens for Academics, Channels & Freelance |
+| `🆕 New` | [`lib/features/freelance/data/models/freelance_models.dart`](../lib/features/freelance/data/models/freelance_models.dart) | ✅ Model (CampusGigModel) |
+| `🆕 New` | [`lib/features/freelance/data/services/freelance_service.dart`](../lib/features/freelance/data/services/freelance_service.dart) | ✅ Service (FreelanceService) |
+| `🆕 New` | [`lib/features/freelance/presentation/screens/campus_freelance_screen.dart`](../lib/features/freelance/presentation/screens/campus_freelance_screen.dart) | 🎨 Screen UI (CampusFreelanceScreen) |
+| `🆕 New` | [`test/freelance_screen_test.dart`](../test/freelance_screen_test.dart) | 🧪 Tests |
 | `🆕 New` | [`campus_mobile_clean_export.txt`](../campus_mobile_clean_export.txt) | Project file |
 | `🆕 New` | [`export-mobile.js`](../export-mobile.js) | ⚙️ Automation script |
 | `🆕 New` | [`lib/features/chat/data/models/chat_models.dart`](../lib/features/chat/data/models/chat_models.dart) | ✅ Model (ChatSenderModel) |
 | `🆕 New` | [`lib/features/chat/data/services/chat_service.dart`](../lib/features/chat/data/services/chat_service.dart) | ✅ Service (ChatService) |
 | `🆕 New` | [`lib/features/chat/presentation/screens/campus_chat_screen.dart`](../lib/features/chat/presentation/screens/campus_chat_screen.dart) | 🎨 Screen UI (CampusChatScreen) |
-| `✏️ Edited` | [`lib/features/dashboard/presentation/screens/module_screens.dart`](../lib/features/dashboard/presentation/screens/module_screens.dart) | 🎨 Starter screens for Academics, Channels & Freelance |
 | `🆕 New` | [`test/chat_screen_test.dart`](../test/chat_screen_test.dart) | 🧪 Tests (_StubAuthRepository) |
 | `✏️ Edited` | [`lib/features/dashboard/presentation/screens/dashboard_shell.dart`](../lib/features/dashboard/presentation/screens/dashboard_shell.dart) | 🎨 Top AppBar, Home/Admin/Profile tabs & Copilot sheet |
-| `🆕 New` | [`lib/features/copilot/data/models/mochi_settings.dart`](../lib/features/copilot/data/models/mochi_settings.dart) | ✅ Dart module (MochiMood) |
-| `🆕 New` | [`lib/features/copilot/presentation/screens/mochi_copilot_sheet.dart`](../lib/features/copilot/presentation/screens/mochi_copilot_sheet.dart) | 🎨 Screen UI (_CopilotEntry) |
-| `🆕 New` | [`lib/features/copilot/presentation/widgets/mochi_avatar_widget.dart`](../lib/features/copilot/presentation/widgets/mochi_avatar_widget.dart) | 🎨 UI widget (MochiAvatarWidget) |
-| `🆕 New` | [`lib/features/settings/presentation/screens/mochi_settings_screen.dart`](../lib/features/settings/presentation/screens/mochi_settings_screen.dart) | 🎨 Screen UI (MochiSettingsScreen) |
 
 ---
 
@@ -92,6 +92,15 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │       └── widgets/                           # Dashboard cards & overlays
 │   │   │           ├── capsule_card.dart              # 🎨 Feature launcher gradient cards
 │   │   │           └── edge_switcher_overlay.dart     # 🎨 Right-edge slide-out quick app switcher
+│   │   ├── freelance/                                 # Feature module folder
+│   │   │   ├── data/                                  # Data layer
+│   │   │   │   ├── models/                            # Data models
+│   │   │   │   │   └── freelance_models.dart          # ✅ Model (CampusGigModel) [New]
+│   │   │   │   └── services/                          # API & platform services
+│   │   │   │       └── freelance_service.dart         # ✅ Service (FreelanceService) [New]
+│   │   │   └── presentation/                          # UI presentation layer
+│   │   │       └── screens/                           # 🎨 Screen UI pages
+│   │   │           └── campus_freelance_screen.dart   # 🎨 Screen UI (CampusFreelanceScreen) [New]
 │   │   └── settings/                                  # Feature module folder
 │   │       └── presentation/                          # UI presentation layer
 │   │           └── screens/                           # 🎨 Screen UI pages
@@ -109,6 +118,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   └── security_hardening_test.dart               # 🧪 Enforces HTTPS config, allowBackup=false & safe OAuth
 │   ├── auth_flow_test.dart                            # 🧪 Auth flow, OTP & onboarding widget tests
 │   ├── chat_screen_test.dart                          # 🧪 Tests (_StubAuthRepository) [New]
+│   ├── freelance_screen_test.dart                     # 🧪 Tests [New]
 │   ├── mochi_settings_test.dart                       # 🧪 Tests [New]
 │   └── widget_test.dart                               # 🧪 App boot & login screen smoke tests
 ├── docs/                                              # 📘 Guides & this auto-filtered structure map
@@ -132,7 +142,7 @@ campus_mobile/                                         # Flutter multi-platform 
 ```
 
 > **⬜ Empty scaffold folders (auto-expand as soon as you add a `.dart` file inside):**  
-> `app, core/config, core/platform, core/realtime, core/responsive, core/theme, features/academics, features/admin, features/chat/data/repositories, features/chat/presentation/controllers, features/chat/presentation/widgets, features/copilot/data/repositories, features/copilot/data/services, features/copilot/presentation/controllers, features/dashboard/data, features/dashboard/presentation/controllers, features/freelance, features/settings/data, features/settings/presentation/controllers, features/settings/presentation/widgets`
+> `app, core/config, core/platform, core/realtime, core/responsive, core/theme, features/academics, features/admin, features/chat/data/repositories, features/chat/presentation/controllers, features/chat/presentation/widgets, features/copilot/data/repositories, features/copilot/data/services, features/copilot/presentation/controllers, features/dashboard/data, features/dashboard/presentation/controllers, features/freelance/data/repositories, features/freelance/presentation/controllers, features/freelance/presentation/widgets, features/settings/data, features/settings/presentation/controllers, features/settings/presentation/widgets`
 
 ---
 
