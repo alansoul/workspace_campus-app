@@ -7,16 +7,12 @@
 
 | Status | File | What It Is For |
 | :--- | :--- | :--- |
+| `✏️ Edited` | [`lib/shared/widgets/northstar_logo.dart`](./lib/shared/widgets/northstar_logo.dart) | 🎨 Custom vector Northstar logo (3D tilt, 60 sparkles, 4 modes) |
 | `✏️ Edited` | [`lib/features/dashboard/presentation/screens/dashboard_shell.dart`](./lib/features/dashboard/presentation/screens/dashboard_shell.dart) | 🎨 Top AppBar, Home/Admin/Profile tabs & Copilot sheet |
 | `✏️ Edited` | [`lib/main.dart`](./lib/main.dart) | ✅ App entry: Sentry setup, Material 3 theme, Splash & Auth gate |
-| `✏️ Edited` | [`lib/shared/widgets/northstar_logo.dart`](./lib/shared/widgets/northstar_logo.dart) | 🎨 Custom vector Northstar logo (3D tilt, 60 sparkles, 4 modes) |
 | `✏️ Edited` | [`.github/workflows/sync-docs.yml`](./.github/workflows/sync-docs.yml) | ⚙️ Auto-updates this doc on PRs if files change |
 | `✏️ Edited` | [`scripts/update_project_structure.mjs`](./scripts/update_project_structure.mjs) | ⚙️ Auto-updates & watches this filtered project map |
 | `🆕 New` | [`scripts/install_hooks.mjs`](./scripts/install_hooks.mjs) | ⚙️ Installs pre-commit / post-checkout / post-merge git hooks |
-| `🆕 New` | [`.github/workflows/security.yml`](./.github/workflows/security.yml) | ⚙️ Secret scan & client security hardening checks |
-| `✏️ Edited` | [`android/app/src/main/AndroidManifest.xml`](./android/app/src/main/AndroidManifest.xml) | 📱 Android permissions, deep links & app name |
-| `✏️ Edited` | [`lib/core/constants/api_endpoints.dart`](./lib/core/constants/api_endpoints.dart) | ✅ Backend base URL & auth/university API routes |
-| `🆕 New` | [`test/core/security_hardening_test.dart`](./test/core/security_hardening_test.dart) | 🧪 Enforces HTTPS config, allowBackup=false & safe OAuth |
 
 ---
 
@@ -30,7 +26,7 @@ campus_mobile/                                         # Flutter multi-platform 
 ├── lib/                                               # Your main Dart & Flutter app code
 │   ├── core/                                          # Shared app-wide foundations
 │   │   ├── constants/                                 # API URLs & global UI color palette
-│   │   │   ├── api_endpoints.dart                     # ✅ Backend base URL & auth/university API routes [Edited]
+│   │   │   ├── api_endpoints.dart                     # ✅ Backend base URL & auth/university API routes
 │   │   │   └── app_colors.dart                        # 🎨 Global UI colors (primary, aurora pastels, text, borders)
 │   │   ├── network/                                   # HTTP client & auth token interceptor
 │   │   │   ├── api_client.dart                        # ✅ Configured Dio client provider
@@ -82,7 +78,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   └── northstar-mark.svg                             # 🖼️ Transparent floating Northstar mark SVG
 ├── test/                                              # 🧪 Automated tests (smoke, auth UI, security hardening)
 │   ├── core/                                          # Core security tests
-│   │   └── security_hardening_test.dart               # 🧪 Enforces HTTPS config, allowBackup=false & safe OAuth [New]
+│   │   └── security_hardening_test.dart               # 🧪 Enforces HTTPS config, allowBackup=false & safe OAuth
 │   ├── auth_flow_test.dart                            # 🧪 Auth flow, OTP & onboarding widget tests
 │   └── widget_test.dart                               # 🧪 App boot & login screen smoke tests
 ├── docs/                                              # 📘 Guides & this auto-filtered structure map
@@ -96,10 +92,10 @@ campus_mobile/                                         # Flutter multi-platform 
 │   ├── ci.yml                                         # ⚙️ PR validation (analyze, test, web build)
 │   ├── label-pr.yml                                   # ⚙️ Auto-labels PRs
 │   ├── release.yml                                    # ⚙️ GitHub Release binaries on tags
-│   ├── security.yml                                   # ⚙️ Secret scan & client security hardening checks [New]
+│   ├── security.yml                                   # ⚙️ Secret scan & client security hardening checks
 │   ├── stale.yml                                      # ⚙️ Closes stale issues/PRs
 │   └── sync-docs.yml                                  # ⚙️ Auto-updates this doc on PRs if files change [Edited]
-├── android/app/src/main/AndroidManifest.xml           # 📱 Android permissions, deep links & app name [Edited]
+├── android/app/src/main/AndroidManifest.xml           # 📱 Android permissions, deep links & app name
 ├── android/app/src/main/res/xml/network_security_config.xml   # 🔒 Forces HTTPS (loopback allowed for OAuth)
 ├── windows/runner/resources/app_icon.ico              # 🖼️ Windows desktop app & taskbar icon
 └── web/manifest.json                                  # 🌐 Flutter Web / PWA app icon & name config

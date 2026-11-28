@@ -89,10 +89,14 @@ class _NorthstarLogoState extends State<NorthstarLogo>
     final rawDelta = (nowElapsed - prevElapsed).inMicroseconds / 1e6;
     final dt = rawDelta <= 0 ? (1.0 / 60.0) : rawDelta.clamp(0.0, 0.05);
 
-    _elapsed += dt;
-    if (widget.mode == NorthstarLogoMode.signature && _elapsed >= 4.4) {
-      _elapsed %= 4.4;
-      _firstCycle = false;
+    if (widget.mode == NorthstarLogoMode.signature) {
+      final nextElapsed = _tickerController.value * 4.4;
+      if (nextElapsed + 0.5 < _elapsed) {
+        _firstCycle = false;
+      }
+      _elapsed = nextElapsed;
+    } else {
+      _elapsed += dt;
     }
 
     if (_hoverBurstTimer >= 0) {
@@ -259,6 +263,19 @@ class _NorthstarStudioPainter extends CustomPainter {
   static final Path _diagRibbonPath = _buildDiagPath();
   static final Path _letterNClipPath = _buildLetterNClipPath();
   static final Path _ringExactPath = _buildRingExactPath();
+  static final Path _ringExactShadowPath =
+      _ringExactPath.shift(const Offset(0, 3));
+  static final Shader _ringShader = const LinearGradient(
+    begin: Alignment(-0.85, 0.85),
+    end: Alignment(0.85, -0.85),
+    colors: [
+      Color(0xFFFFFFFF),
+      Color(0xFFFFFFFF),
+      Color(0xFFE5ECF6),
+      Color(0xFFCFD9E8),
+    ],
+    stops: [0.0, 0.54, 0.82, 1.0],
+  ).createShader(const Rect.fromLTWH(106, 174, 256, 178));
   static final Path _ringCenterlinePath = _buildRingCenterlinePath();
   static final PathMetric _ringMetric =
       _ringCenterlinePath.computeMetrics().first;
@@ -439,16 +456,16 @@ class _NorthstarStudioPainter extends CustomPainter {
             rimSweepProgress = _invLerp(0.02, 0.25, norm);
           }
 
-          // Exact signature loop ring reveal (0.064 -> 0.35 create, 0.66 -> 0.90 erase)
-          if (norm < 0.064) {
+          // Exact signature loop ring reveal (0.08 -> 0.35 create, 0.66 -> 0.90 erase)
+          if (norm < 0.08) {
             ringEndNorm = 0.0;
             ringOpacity = 0.0;
           } else if (norm <= 0.35) {
-            final raw = _invLerp(0.064, 0.35, norm);
+            final raw = _invLerp(0.08, 0.35, norm);
             final eased = _easeInOutCubic(raw);
             ringStartNorm = 0.0;
             ringEndNorm = eased;
-            ringOpacity = norm < 0.07 ? raw / 0.022 : 1.0;
+            ringOpacity = raw < 0.08 ? raw / 0.08 : 1.0;
             final env = raw < 0.12
                 ? raw / 0.12
                 : raw > 0.85
@@ -915,32 +932,54 @@ class _NorthstarStudioPainter extends CustomPainter {
       return;
     }
 
-    final isFull = clampedStart <= 0.005 && clampedEnd >= 0.995 && opacity >= 0.99;
+    final isFull = clampedStart <= 0.005 && clampedEnd >= 0.995;
 
-    if (!isFull) {
-      canvas.saveLayer(const Rect.fromLTWH(80, 140, 320, 250), Paint());
+    if (isFull) {
+      canvas.drawPath(
+        _ringExactShadowPath,
+        Paint()..color = const Color(0xFF040812).withValues(alpha: 0.34 * opacity),
+      );
+      canvas.drawPath(
+        _ringExactPath,
+        Paint()
+          ..shader = _ringShader
+          ..color = Colors.white.withValues(alpha: opacity),
+      );
+    } else {
+      // Clip directly to the tapered ring silhouette instead of using saveLayer + dstIn,
+      // eliminating Impeller offscreen buffer glitches on Android/desktop.
+      final extract = _ringMetric.extractPath(
+        clampedStart * len,
+        clampedEnd * len,
+      );
+
+      canvas.save();
+      canvas.clipPath(_ringExactShadowPath);
+      canvas.drawPath(
+        extract.shift(const Offset(0, 3)),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 22
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round
+          ..color = const Color(0xFF040812).withValues(alpha: 0.34 * opacity),
+      );
+      canvas.restore();
+
+      canvas.save();
+      canvas.clipPath(_ringExactPath);
+      canvas.drawPath(
+        extract,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 22
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round
+          ..shader = _ringShader
+          ..color = Colors.white.withValues(alpha: opacity),
+      );
+      canvas.restore();
     }
-
-    canvas.drawPath(
-      _ringExactPath.shift(const Offset(0, 3)),
-      Paint()..color = const Color(0xFF040812).withValues(alpha: 0.34 * opacity),
-    );
-
-    canvas.drawPath(
-      _ringExactPath,
-      Paint()
-        ..shader = LinearGradient(
-          begin: const Alignment(-0.85, 0.85),
-          end: const Alignment(0.85, -0.85),
-          colors: [
-            const Color(0xFFFFFFFF).withValues(alpha: opacity),
-            const Color(0xFFFFFFFF).withValues(alpha: opacity),
-            const Color(0xFFE5ECF6).withValues(alpha: opacity),
-            const Color(0xFFCFD9E8).withValues(alpha: opacity),
-          ],
-          stops: const [0.0, 0.54, 0.82, 1.0],
-        ).createShader(const Rect.fromLTWH(106, 174, 256, 178)),
-    );
 
     if (ringPulseProgress >= 0 && ringPulseProgress <= 1) {
       canvas.save();
@@ -961,24 +1000,6 @@ class _NorthstarStudioPainter extends CustomPainter {
             ),
         );
       }
-      canvas.restore();
-    }
-
-    if (!isFull) {
-      final extract = _ringMetric.extractPath(
-        clampedStart * len,
-        clampedEnd * len,
-      );
-      canvas.drawPath(
-        extract,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 28
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round
-          ..color = Colors.white
-          ..blendMode = BlendMode.dstIn,
-      );
       canvas.restore();
     }
   }
