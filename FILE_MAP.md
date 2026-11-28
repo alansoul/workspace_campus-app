@@ -7,12 +7,16 @@
 
 | Status | File | What It Is For |
 | :--- | :--- | :--- |
+| `✏️ Edited` | [`android/app/src/main/res/drawable-v21/launch_background.xml`](./android/app/src/main/res/drawable-v21/launch_background.xml) | Project file |
+| `✏️ Edited` | [`android/app/src/main/res/drawable/launch_background.xml`](./android/app/src/main/res/drawable/launch_background.xml) | Project file |
+| `🆕 New` | [`android/app/src/main/res/values-night-v31/styles.xml`](./android/app/src/main/res/values-night-v31/styles.xml) | Project file |
+| `🆕 New` | [`android/app/src/main/res/values-v31/styles.xml`](./android/app/src/main/res/values-v31/styles.xml) | Project file |
+| `🆕 New` | [`android/app/src/main/res/values/colors.xml`](./android/app/src/main/res/values/colors.xml) | Project file |
+| `✏️ Edited` | [`lib/main.dart`](./lib/main.dart) | ✅ App entry: Sentry setup, Material 3 theme, Splash & Auth gate |
 | `✏️ Edited` | [`lib/shared/widgets/northstar_logo.dart`](./lib/shared/widgets/northstar_logo.dart) | 🎨 Custom vector Northstar logo (3D tilt, 60 sparkles, 4 modes) |
 | `✏️ Edited` | [`lib/features/dashboard/presentation/screens/dashboard_shell.dart`](./lib/features/dashboard/presentation/screens/dashboard_shell.dart) | 🎨 Top AppBar, Home/Admin/Profile tabs & Copilot sheet |
-| `✏️ Edited` | [`lib/main.dart`](./lib/main.dart) | ✅ App entry: Sentry setup, Material 3 theme, Splash & Auth gate |
 | `✏️ Edited` | [`.github/workflows/sync-docs.yml`](./.github/workflows/sync-docs.yml) | ⚙️ Auto-updates this doc on PRs if files change |
 | `✏️ Edited` | [`scripts/update_project_structure.mjs`](./scripts/update_project_structure.mjs) | ⚙️ Auto-updates & watches this filtered project map |
-| `🆕 New` | [`scripts/install_hooks.mjs`](./scripts/install_hooks.mjs) | ⚙️ Installs pre-commit / post-checkout / post-merge git hooks |
 
 ---
 
@@ -85,7 +89,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   └── dev/                                           # Developer guides
 │       └── testing-guide.md                           # 📘 Testing & APK/EXE cloud build guide
 ├── scripts/                                           # ⚙️ Automation scripts
-│   ├── install_hooks.mjs                              # ⚙️ Installs pre-commit / post-checkout / post-merge git hooks [New]
+│   ├── install_hooks.mjs                              # ⚙️ Installs pre-commit / post-checkout / post-merge git hooks
 │   └── update_project_structure.mjs                   # ⚙️ Auto-updates & watches this filtered project map [Edited]
 ├── .github/workflows/                                 # ⚙️ Cloud CI, security & APK/EXE build pipelines
 │   ├── build-flutter.yml                              # ⚙️ Cloud build Android .apk & Windows .exe

@@ -6,7 +6,6 @@ import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:campus_mobile/features/auth/presentation/controllers/auth_controller.dart';
 import 'package:campus_mobile/features/auth/presentation/screens/login_screen.dart';
 import 'package:campus_mobile/features/dashboard/presentation/screens/dashboard_shell.dart';
-import 'package:campus_mobile/shared/widgets/northstar_logo.dart';
 
 const String _sentryDsn = String.fromEnvironment('SENTRY_DSN');
 
@@ -46,39 +45,29 @@ class CampusWorkspaceApp extends ConsumerWidget {
         ),
         textTheme: GoogleFonts.interTextTheme(),
       ),
-      home: authState.when(
-        data: (user) {
-          if (user == null) return const LoginScreen();
-          return const DashboardShell();
-        },
-        loading: () => const Scaffold(
-          backgroundColor: Color(0xFFF6F9FF),
-          body: Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                NorthstarLogo(size: 92, mode: NorthstarLogoMode.signature),
-                SizedBox(height: 18),
-                Text(
-                  'Northstar Workspace',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFF0F172A),
-                    letterSpacing: -0.3,
-                  ),
+      home: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 180),
+        child: authState.when(
+          data: (user) {
+            if (user == null) return const LoginScreen(key: ValueKey('login'));
+            return const DashboardShell(key: ValueKey('dashboard'));
+          },
+          loading: () => const Scaffold(
+            key: ValueKey('loading'),
+            backgroundColor: Color(0xFFF6F9FF),
+            body: Center(
+              child: SizedBox(
+                width: 24,
+                height: 24,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.4,
+                  color: Color(0xFF0B57D0),
                 ),
-                SizedBox(height: 14),
-                SizedBox(
-                  width: 22,
-                  height: 22,
-                  child: CircularProgressIndicator(strokeWidth: 2.4),
-                ),
-              ],
+              ),
             ),
           ),
+          error: (error, stack) => const LoginScreen(key: ValueKey('error-login')),
         ),
-        error: (error, stack) => const LoginScreen(),
       ),
     );
   }
