@@ -7,16 +7,16 @@
 
 | Status | File | What It Is For |
 | :--- | :--- | :--- |
+| `✏️ Edited` | [`lib/features/dashboard/presentation/screens/dashboard_shell.dart`](../lib/features/dashboard/presentation/screens/dashboard_shell.dart) | 🎨 Top AppBar, Home/Admin/Profile tabs & Copilot sheet |
+| `🆕 New` | [`campus_mobile_clean_export.txt`](../campus_mobile_clean_export.txt) | Project file |
+| `🆕 New` | [`export-mobile.js`](../export-mobile.js) | ⚙️ Automation script |
 | `🆕 New` | [`lib/features/copilot/data/models/mochi_settings.dart`](../lib/features/copilot/data/models/mochi_settings.dart) | ✅ Dart module (MochiMood) |
 | `🆕 New` | [`lib/features/copilot/presentation/screens/mochi_copilot_sheet.dart`](../lib/features/copilot/presentation/screens/mochi_copilot_sheet.dart) | 🎨 Screen UI (_CopilotEntry) |
 | `🆕 New` | [`lib/features/copilot/presentation/widgets/mochi_avatar_widget.dart`](../lib/features/copilot/presentation/widgets/mochi_avatar_widget.dart) | 🎨 UI widget (MochiAvatarWidget) |
-| `✏️ Edited` | [`lib/features/dashboard/presentation/screens/dashboard_shell.dart`](../lib/features/dashboard/presentation/screens/dashboard_shell.dart) | 🎨 Top AppBar, Home/Admin/Profile tabs & Copilot sheet |
 | `🆕 New` | [`lib/features/settings/presentation/screens/mochi_settings_screen.dart`](../lib/features/settings/presentation/screens/mochi_settings_screen.dart) | 🎨 Screen UI (MochiSettingsScreen) |
 | `✏️ Edited` | [`pubspec.lock`](../pubspec.lock) | Project file |
 | `✏️ Edited` | [`pubspec.yaml`](../pubspec.yaml) | Dependencies, SDK version & bundled asset paths |
 | `🆕 New` | [`test/mochi_settings_test.dart`](../test/mochi_settings_test.dart) | 🧪 Tests |
-| `🆕 New` | [`campus_mobile_clean_export.txt`](../campus_mobile_clean_export.txt) | Project file |
-| `🆕 New` | [`export-mobile.js`](../export-mobile.js) | ⚙️ Automation script |
 | `🆕 New` | [`android/app/src/main/res/drawable/splash_empty.xml`](../android/app/src/main/res/drawable/splash_empty.xml) | Project file |
 | `✏️ Edited` | [`android/app/src/main/res/values-night-v31/styles.xml`](../android/app/src/main/res/values-night-v31/styles.xml) | Project file |
 
