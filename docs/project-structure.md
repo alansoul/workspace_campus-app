@@ -7,18 +7,18 @@
 
 | Status | File | What It Is For |
 | :--- | :--- | :--- |
+| `🆕 New` | [`android/build/reports/problems/problems-report.html`](../android/build/reports/problems/problems-report.html) | Project file |
+| `🆕 New` | [`lib/features/academics/data/models/academics_models.dart`](../lib/features/academics/data/models/academics_models.dart) | ✅ Model (TimetableSlotModel) |
+| `🆕 New` | [`lib/features/academics/data/services/academics_service.dart`](../lib/features/academics/data/services/academics_service.dart) | ✅ Service (AcademicsService) |
+| `🆕 New` | [`lib/features/academics/presentation/screens/campus_academics_screen.dart`](../lib/features/academics/presentation/screens/campus_academics_screen.dart) | 🎨 Screen UI (CampusAcademicsScreen) |
 | `✏️ Edited` | [`lib/features/dashboard/presentation/screens/module_screens.dart`](../lib/features/dashboard/presentation/screens/module_screens.dart) | 🎨 Starter screens for Academics, Channels & Freelance |
+| `🆕 New` | [`test/academics_screen_test.dart`](../test/academics_screen_test.dart) | 🧪 Tests |
 | `🆕 New` | [`lib/features/freelance/data/models/freelance_models.dart`](../lib/features/freelance/data/models/freelance_models.dart) | ✅ Model (CampusGigModel) |
 | `🆕 New` | [`lib/features/freelance/data/services/freelance_service.dart`](../lib/features/freelance/data/services/freelance_service.dart) | ✅ Service (FreelanceService) |
 | `🆕 New` | [`lib/features/freelance/presentation/screens/campus_freelance_screen.dart`](../lib/features/freelance/presentation/screens/campus_freelance_screen.dart) | 🎨 Screen UI (CampusFreelanceScreen) |
 | `🆕 New` | [`test/freelance_screen_test.dart`](../test/freelance_screen_test.dart) | 🧪 Tests |
 | `🆕 New` | [`campus_mobile_clean_export.txt`](../campus_mobile_clean_export.txt) | Project file |
 | `🆕 New` | [`export-mobile.js`](../export-mobile.js) | ⚙️ Automation script |
-| `🆕 New` | [`lib/features/chat/data/models/chat_models.dart`](../lib/features/chat/data/models/chat_models.dart) | ✅ Model (ChatSenderModel) |
-| `🆕 New` | [`lib/features/chat/data/services/chat_service.dart`](../lib/features/chat/data/services/chat_service.dart) | ✅ Service (ChatService) |
-| `🆕 New` | [`lib/features/chat/presentation/screens/campus_chat_screen.dart`](../lib/features/chat/presentation/screens/campus_chat_screen.dart) | 🎨 Screen UI (CampusChatScreen) |
-| `🆕 New` | [`test/chat_screen_test.dart`](../test/chat_screen_test.dart) | 🧪 Tests (_StubAuthRepository) |
-| `✏️ Edited` | [`lib/features/dashboard/presentation/screens/dashboard_shell.dart`](../lib/features/dashboard/presentation/screens/dashboard_shell.dart) | 🎨 Top AppBar, Home/Admin/Profile tabs & Copilot sheet |
 
 ---
 
@@ -40,6 +40,15 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   └── storage/                                   # Encrypted local storage
 │   │       └── secure_storage_service.dart            # ✅ Secure JWT token persistence (Keystore / Credential Vault)
 │   ├── features/                                      # Feature modules (active code only; empty scaffolds summarized below)
+│   │   ├── academics/                                 # Feature module folder
+│   │   │   ├── data/                                  # Data layer
+│   │   │   │   ├── models/                            # Data models
+│   │   │   │   │   └── academics_models.dart          # ✅ Model (TimetableSlotModel) [New]
+│   │   │   │   └── services/                          # API & platform services
+│   │   │   │       └── academics_service.dart         # ✅ Service (AcademicsService) [New]
+│   │   │   └── presentation/                          # UI presentation layer
+│   │   │       └── screens/                           # 🎨 Screen UI pages
+│   │   │           └── campus_academics_screen.dart   # 🎨 Screen UI (CampusAcademicsScreen) [New]
 │   │   ├── auth/                                      # ✅ Login, Register, OTP, Password Reset, Google OAuth & Org Onboarding
 │   │   │   ├── data/                                  # Auth API calls, models & token repository
 │   │   │   │   ├── models/                            # Auth & user data models
@@ -108,7 +117,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   ├── shared/                                        # Shared UI components used across screens
 │   │   └── widgets/                                   # Reusable UI widgets
 │   │       └── northstar_logo.dart                    # 🎨 Custom vector Northstar logo (3D tilt, 60 sparkles, 4 modes)
-│   └── main.dart                                      # ✅ App entry: Sentry setup, Material 3 theme, Splash & Auth gate [Edited]
+│   └── main.dart                                      # ✅ App entry: Sentry setup, Material 3 theme, Splash & Auth gate
 ├── assets/logo/                                       # 🖼️ Northstar vector SVG logo files (static, mark & 4.4s animated)
 │   ├── northstar-logo-animated.svg                    # 🖼️ Exact 4.4s CSS-animated SVG (60 sparkles + comet)
 │   ├── northstar-logo.svg                             # 🖼️ Static 512x512 Northstar obsidian squircle SVG
@@ -116,6 +125,7 @@ campus_mobile/                                         # Flutter multi-platform 
 ├── test/                                              # 🧪 Automated tests (smoke, auth UI, security hardening)
 │   ├── core/                                          # Core security tests
 │   │   └── security_hardening_test.dart               # 🧪 Enforces HTTPS config, allowBackup=false & safe OAuth
+│   ├── academics_screen_test.dart                     # 🧪 Tests [New]
 │   ├── auth_flow_test.dart                            # 🧪 Auth flow, OTP & onboarding widget tests
 │   ├── chat_screen_test.dart                          # 🧪 Tests (_StubAuthRepository) [New]
 │   ├── freelance_screen_test.dart                     # 🧪 Tests [New]
@@ -142,7 +152,7 @@ campus_mobile/                                         # Flutter multi-platform 
 ```
 
 > **⬜ Empty scaffold folders (auto-expand as soon as you add a `.dart` file inside):**  
-> `app, core/config, core/platform, core/realtime, core/responsive, core/theme, features/academics, features/admin, features/chat/data/repositories, features/chat/presentation/controllers, features/chat/presentation/widgets, features/copilot/data/repositories, features/copilot/data/services, features/copilot/presentation/controllers, features/dashboard/data, features/dashboard/presentation/controllers, features/freelance/data/repositories, features/freelance/presentation/controllers, features/freelance/presentation/widgets, features/settings/data, features/settings/presentation/controllers, features/settings/presentation/widgets`
+> `app, core/config, core/platform, core/realtime, core/responsive, core/theme, features/academics/data/repositories, features/academics/presentation/controllers, features/academics/presentation/widgets, features/admin, features/chat/data/repositories, features/chat/presentation/controllers, features/chat/presentation/widgets, features/copilot/data/repositories, features/copilot/data/services, features/copilot/presentation/controllers, features/dashboard/data, features/dashboard/presentation/controllers, features/freelance/data/repositories, features/freelance/presentation/controllers, features/freelance/presentation/widgets, features/settings/data, features/settings/presentation/controllers, features/settings/presentation/widgets`
 
 ---
 

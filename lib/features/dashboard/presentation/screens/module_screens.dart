@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../../../core/constants/app_colors.dart';
+import '../../../academics/presentation/screens/campus_academics_screen.dart';
 import '../../../chat/presentation/screens/campus_chat_screen.dart';
 import '../../../freelance/presentation/screens/campus_freelance_screen.dart';
 
@@ -8,36 +8,7 @@ class DedicatedAcademicsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: AppBar(
-        title: const Text('Campus Academics', style: TextStyle(fontWeight: FontWeight.bold)),
-        backgroundColor: Colors.white,
-        foregroundColor: AppColors.textPrimary,
-        elevation: 0,
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          Card(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-            child: const Padding(
-              padding: EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Statutory Attendance Tracker', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                  SizedBox(height: 8),
-                  Text('Current institutional average: 82.4%', style: TextStyle(color: Color(0xFF16A34A))),
-                  Divider(height: 32),
-                  Text('Timetable & Course Lecture schedules synced with campus-api.'),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
+    return const CampusAcademicsScreen();
   }
 }
 
