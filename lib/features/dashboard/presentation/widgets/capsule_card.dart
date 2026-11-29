@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 class CapsuleCard extends StatelessWidget {
   final String badgeText;
@@ -8,6 +9,7 @@ class CapsuleCard extends StatelessWidget {
   final Color iconColor;
   final Color iconBackgroundColor;
   final List<Color> gradientColors;
+  final String? svgAssetPath;
   final VoidCallback onTap;
 
   const CapsuleCard({
@@ -19,6 +21,7 @@ class CapsuleCard extends StatelessWidget {
     required this.iconColor,
     required this.iconBackgroundColor,
     required this.gradientColors,
+    this.svgAssetPath,
     required this.onTap,
   });
 
@@ -102,22 +105,32 @@ class CapsuleCard extends StatelessWidget {
                 ),
                 const SizedBox(width: 16),
                 // Right Character / Icon Illustration Badge
-                Container(
-                  width: 58,
-                  height: 58,
-                  decoration: BoxDecoration(
-                    color: iconBackgroundColor,
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.06),
-                        blurRadius: 10,
-                        offset: const Offset(0, 4),
+                svgAssetPath != null
+                    ? ClipRRect(
+                        borderRadius: BorderRadius.circular(18),
+                        child: SvgPicture.asset(
+                          svgAssetPath!,
+                          width: 58,
+                          height: 58,
+                          fit: BoxFit.contain,
+                        ),
+                      )
+                    : Container(
+                        width: 58,
+                        height: 58,
+                        decoration: BoxDecoration(
+                          color: iconBackgroundColor,
+                          shape: BoxShape.circle,
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.06),
+                              blurRadius: 10,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: Icon(icon, color: iconColor, size: 30),
                       ),
-                    ],
-                  ),
-                  child: Icon(icon, color: iconColor, size: 30),
-                ),
               ],
             ),
           ),

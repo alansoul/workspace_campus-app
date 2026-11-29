@@ -13,6 +13,17 @@ enum MochiMood {
   alert,
 }
 
+enum MochiAction {
+  idle,
+  typingCurious,
+  swimPulse,
+  celebrateTwirl,
+  excitedHop,
+  waveTentacles,
+  startledShake,
+  boop,
+}
+
 class MochiPreset {
   const MochiPreset({
     required this.name,
@@ -41,6 +52,18 @@ class MochiPreset {
 
 const List<MochiPreset> kMochiPresets = [
   MochiPreset(
+    name: 'Jellyfish Cloud',
+    baseColor: 0xFF8EC8FA,
+    tipColor: 0xFFF7FAFF,
+    keyColor: 0xFFFFFFFF,
+    furLength: 0.30,
+    furDensity: 0.88,
+    roughness: 0.72,
+    specular: 0.25,
+    clumping: 0.42,
+    curliness: 0.22,
+  ),
+  MochiPreset(
     name: 'Sakura Mochi',
     baseColor: 0xFF5E2BFF,
     tipColor: 0xFFFF9EC7,
@@ -53,18 +76,6 @@ const List<MochiPreset> kMochiPresets = [
     curliness: 0.23,
   ),
   MochiPreset(
-    name: 'Golden Fluff',
-    baseColor: 0xFF7C3F14,
-    tipColor: 0xFFFDE68A,
-    keyColor: 0xFFFFFBEB,
-    furLength: 0.38,
-    furDensity: 0.92,
-    roughness: 0.77,
-    specular: 0.24,
-    clumping: 0.64,
-    curliness: 0.58,
-  ),
-  MochiPreset(
     name: 'Midnight Velvet',
     baseColor: 0xFF131638,
     tipColor: 0xFF67E8F9,
@@ -75,6 +86,18 @@ const List<MochiPreset> kMochiPresets = [
     specular: 0.24,
     clumping: 0.44,
     curliness: 0.15,
+  ),
+  MochiPreset(
+    name: 'Golden Fluff',
+    baseColor: 0xFF7C3F14,
+    tipColor: 0xFFFDE68A,
+    keyColor: 0xFFFFFBEB,
+    furLength: 0.38,
+    furDensity: 0.92,
+    roughness: 0.77,
+    specular: 0.24,
+    clumping: 0.64,
+    curliness: 0.58,
   ),
   MochiPreset(
     name: 'Matcha Puff',
@@ -126,22 +149,22 @@ class MochiConfig {
   const MochiConfig({
     this.enabled = true,
     this.useWeb3D = true,
-    this.presetName = 'Sakura Mochi',
-    this.baseColor = 0xFF5E2BFF,
-    this.tipColor = 0xFFFF9EC7,
-    this.keyColor = 0xFFFFF7ED,
-    this.furLength = 0.31,
-    this.furDensity = 0.75,
-    this.curliness = 0.23,
-    this.clumping = 0.35,
-    this.roughness = 0.77,
-    this.specular = 0.24,
+    this.presetName = 'Jellyfish Cloud',
+    this.baseColor = 0xFF8EC8FA,
+    this.tipColor = 0xFFF7FAFF,
+    this.keyColor = 0xFFFFFFFF,
+    this.furLength = 0.30,
+    this.furDensity = 0.88,
+    this.curliness = 0.22,
+    this.clumping = 0.42,
+    this.roughness = 0.72,
+    this.specular = 0.25,
     this.windStrength = 0.85,
     this.lightAngle = -74,
     this.lightIntensity = 1.35,
     this.rimIntensity = 1.35,
     this.environment = 'transparent',
-    this.gpuFurEnabled = true,
+    this.gpuFurEnabled = false,
     this.reactionSensitivity = 1.0,
   });
 
@@ -278,7 +301,7 @@ class MochiConfig {
 }
 
 class MochiConfigNotifier extends StateNotifier<MochiConfig> {
-  static const _storageKey = 'northstar_mochi_settings_v1';
+  static const _storageKey = 'northstar_mochi_settings_v2';
 
   MochiConfigNotifier() : super(const MochiConfig()) {
     _hydrate();

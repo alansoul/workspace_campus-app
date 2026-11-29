@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Campus Chat - Northstar Workspace Logo (Obsidian Suite)">
+  <title>Campus Chat - Northstar Workspace Logo (Obsidian Suite)</title>
+  <desc>Verified university channels, direct threads, and LiveKit voice/video rooms. Variant: Obsidian Suite, Mode: Universal Static.</desc>
+  <defs>
+    <linearGradient id="ns-chat-bg" x1="18%" y1="6%" x2="84%" y2="96%">
+      <stop offset="0%" stop-color="#171D2D"/>
+      <stop offset="48%" stop-color="#0C101A"/>
+      <stop offset="100%" stop-color="#05070D"/>
+    </linearGradient>
+    <radialGradient id="ns-chat-topSheen" cx="50%" cy="6%" r="64%">
+      <stop offset="0%" stop-color="#64748B" stop-opacity="0.24"/>
+      <stop offset="55%" stop-color="#1E293B" stop-opacity="0.07"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="ns-chat-aura" cx="54%" cy="46%" r="48%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.32"/>
+      <stop offset="58%" stop-color="#38BDF8" stop-opacity="0.09"/>
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ns-chat-rim" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#CBD5E1" stop-opacity="0.58"/>
+      <stop offset="28%" stop-color="#475569" stop-opacity="0.26"/>
+      <stop offset="72%" stop-color="#1E293B" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#94A3B8" stop-opacity="0.36"/>
+    </linearGradient>
+    <clipPath id="ns-chat-sqClip">
+      <path d="M 144 28 L 368 28 C 438 28, 484 74, 484 144 L 484 368 C 484 438, 438 484, 368 484 L 144 484 C 74 484, 28 438, 28 368 L 28 144 C 28 74, 74 28, 144 28 Z"/>
+    </clipPath>
+    <radialGradient id="ns-chat-drop" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#050814" stop-opacity="0.46"/>
+      <stop offset="58%" stop-color="#050814" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#050814" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="ns-chat-starHalo" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.88"/>
+      <stop offset="32%" stop-color="#FFF6DC" stop-opacity="0.44"/>
+      <stop offset="68%" stop-color="#38BDF8" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ns-chat-backBubble" x1="210" y1="142" x2="392" y2="286" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#BAE6FD" stop-opacity="0.46"/>
+      <stop offset="55%" stop-color="#60A5FA" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#1E40AF" stop-opacity="0.42"/>
+    </linearGradient>
+    <linearGradient id="ns-chat-frontBubble" x1="120" y1="194" x2="334" y2="372" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="56%" stop-color="#F2F7FF"/>
+      <stop offset="100%" stop-color="#B9D1F4"/>
+    </linearGradient>
+    <linearGradient id="ns-chat-wave" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#0EA5E9"/>
+      <stop offset="52%" stop-color="#2563EB"/>
+      <stop offset="100%" stop-color="#1E3A8A"/>
+    </linearGradient>
+  </defs>
+  <path d="M 144 28 L 368 28 C 438 28, 484 74, 484 144 L 484 368 C 484 438, 438 484, 368 484 L 144 484 C 74 484, 28 438, 28 368 L 28 144 C 28 74, 74 28, 144 28 Z" fill="url(#ns-chat-bg)"/>
+  <g clip-path="url(#ns-chat-sqClip)">
+    <ellipse cx="256" cy="52" rx="220" ry="118" fill="url(#ns-chat-topSheen)"/>
+    <circle cx="264" cy="242" r="196" fill="url(#ns-chat-aura)"/>
+    <ellipse cx="256" cy="480" rx="210" ry="70" fill="#02040A" opacity="0.55"/>
+  </g>
+  <path d="M 144 28 L 368 28 C 438 28, 484 74, 484 144 L 484 368 C 484 438, 438 484, 368 484 L 144 484 C 74 484, 28 438, 28 368 L 28 144 C 28 74, 74 28, 144 28 Z" fill="none" stroke="url(#ns-chat-rim)" stroke-width="1.8"/>
+  <g class="ns-chat-emblem">
+    <ellipse cx="228" cy="378" rx="94" ry="18" fill="url(#ns-chat-drop)"/>
+    <!-- Secondary Frosted Translucent Channel Bubble (Upper-Right) -->
+    <path d="M 244 146 L 348 146 C 374 146, 394 166, 394 192 L 394 240 C 394 260, 382 276, 366 282 L 374 304 C 376 310, 370 314, 364 311 L 336 292 L 244 292 C 218 292, 198 272, 198 246 L 198 192 C 198 166, 218 146, 244 146 Z" fill="url(#ns-chat-backBubble)" stroke="#E0F2FE" stroke-opacity="0.42" stroke-width="2"/>
+    <!-- Subtle depth shadow separating front & rear bubbles -->
+    <ellipse cx="236" cy="286" rx="108" ry="74" fill="#0A1940" opacity="0.24"/>
+    <!-- Primary Sculpted Pearl-Metallic Rounded Chat Bubble with Smooth Organic Tail -->
+    <path d="M 164 194 L 294 194 C 322 194, 344 216, 344 244 L 344 302 C 344 330, 322 352, 294 352 L 188 352 L 132 378 C 124 382, 117 375, 121 367 L 136 334 C 122 325, 114 314, 114 302 L 114 244 C 114 216, 136 194, 164 194 Z" fill="url(#ns-chat-frontBubble)" />
+    <!-- Top glossy glass bevel inside primary bubble -->
+    <path d="M 164 202 L 294 202 C 314 202, 330 214, 334 232 C 296 218, 174 218, 126 232 C 130 214, 146 202, 164 202 Z" fill="#FFFFFF" opacity="0.72"/>
+    <!-- LiveKit Audio / Voice Waveform Pill Bars (Center Tallest) -->
+    <g>
+      <rect class="ns-chat-bar1" x="182" y="252" width="18" height="44" rx="9" fill="url(#ns-chat-wave)"/>
+      <rect class="ns-chat-bar2" x="220" y="234" width="18" height="80" rx="9" fill="url(#ns-chat-wave)"/>
+      <rect class="ns-chat-bar3" x="258" y="246" width="18" height="56" rx="9" fill="url(#ns-chat-wave)"/>
+      <!-- Specular shine dots on waveform pills -->
+      <circle cx="191" cy="260" r="3" fill="#BAE6FD" opacity="0.82"/>
+      <circle cx="229" cy="242" r="3.2" fill="#BAE6FD" opacity="0.88"/>
+      <circle cx="267" cy="254" r="3" fill="#BAE6FD" opacity="0.82"/>
+    </g>
+    <!-- Verified Northstar Spark Perched at Upper-Right Rim -->
+    <circle class="ns-chat-halo" cx="384" cy="144" r="48" fill="url(#ns-chat-starHalo)"/>
+    <path class="ns-chat-star" d="M 384 110 C 389.78 138.22, 389.78 138.22, 418 144 C 389.78 149.78, 389.78 149.78, 384 178 C 378.22 149.78, 378.22 149.78, 350 144 C 378.22 138.22, 378.22 138.22, 384 110 Z" fill="#FFFDF8"/>
+  </g>
+</svg>
