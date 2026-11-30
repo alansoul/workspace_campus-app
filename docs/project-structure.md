@@ -7,6 +7,8 @@
 
 | Status | File | What It Is For |
 | :--- | :--- | :--- |
+| `✏️ Edited` | [`pubspec.lock`](../pubspec.lock) | Project file |
+| `✏️ Edited` | [`pubspec.yaml`](../pubspec.yaml) | Dependencies, SDK version & bundled asset paths |
 | `🆕 New` | [`assets/icons/academics.svg`](../assets/icons/academics.svg) | 🖼️ Brand / icon asset |
 | `🆕 New` | [`assets/icons/admin-shield.svg`](../assets/icons/admin-shield.svg) | 🖼️ Brand / icon asset |
 | `🆕 New` | [`assets/icons/chat.svg`](../assets/icons/chat.svg) | 🖼️ Brand / icon asset |
@@ -17,8 +19,6 @@
 | `✏️ Edited` | [`lib/features/copilot/presentation/screens/mochi_copilot_sheet.dart`](../lib/features/copilot/presentation/screens/mochi_copilot_sheet.dart) | 🎨 Screen UI (_CopilotEntry) |
 | `✏️ Edited` | [`lib/features/copilot/presentation/widgets/mochi_avatar_widget.dart`](../lib/features/copilot/presentation/widgets/mochi_avatar_widget.dart) | 🎨 UI widget (MochiAvatarWidget) |
 | `✏️ Edited` | [`lib/features/dashboard/presentation/screens/dashboard_shell.dart`](../lib/features/dashboard/presentation/screens/dashboard_shell.dart) | 🎨 Top AppBar, Home/Admin/Profile tabs & Copilot sheet |
-| `✏️ Edited` | [`lib/features/dashboard/presentation/widgets/capsule_card.dart`](../lib/features/dashboard/presentation/widgets/capsule_card.dart) | 🎨 Feature launcher gradient cards |
-| `✏️ Edited` | [`pubspec.yaml`](../pubspec.yaml) | Dependencies, SDK version & bundled asset paths |
 
 ---
 
