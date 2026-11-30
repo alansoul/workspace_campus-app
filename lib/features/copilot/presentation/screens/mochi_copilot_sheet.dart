@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:campus_mobile/core/constants/app_colors.dart';
 import 'package:campus_mobile/core/network/api_client.dart';
+import 'package:campus_mobile/core/services/activity_tracker.dart';
 import '../../../settings/presentation/screens/mochi_settings_screen.dart';
 import '../../data/models/mochi_settings.dart';
 import '../widgets/mochi_avatar_widget.dart';
@@ -63,6 +64,7 @@ class _MochiCopilotSheetState extends ConsumerState<MochiCopilotSheet> {
 
     _decayTimer?.cancel();
     _promptController.clear();
+    ref.read(workspaceActivityProvider.notifier).recordQuestion(text);
     setState(() {
       _messages.add(_CopilotEntry(isUser: true, text: text));
       _sending = true;
@@ -128,12 +130,17 @@ class _MochiCopilotSheetState extends ConsumerState<MochiCopilotSheet> {
   @override
   Widget build(BuildContext context) {
     final config = ref.watch(mochiConfigProvider);
+    final isDark = AppColors.isDark(context);
+    final card = AppColors.card(context);
+    final border = AppColors.cardBorder(context);
+    final textMain = AppColors.textMain(context);
+    final textMuted = AppColors.textMuted(context);
 
     return Container(
       height: MediaQuery.of(context).size.height * 0.85,
-      decoration: const BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      decoration: BoxDecoration(
+        color: card,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
       ),
       child: Column(
         children: [
@@ -142,7 +149,7 @@ class _MochiCopilotSheetState extends ConsumerState<MochiCopilotSheet> {
             width: 42,
             height: 4,
             decoration: BoxDecoration(
-              color: AppColors.border,
+              color: border,
               borderRadius: BorderRadius.circular(2),
             ),
           ),
@@ -152,24 +159,28 @@ class _MochiCopilotSheetState extends ConsumerState<MochiCopilotSheet> {
               children: [
                 const Icon(Icons.auto_awesome, color: AppColors.primary),
                 const SizedBox(width: 8),
-                const Expanded(
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         'Mochi AI Copilot',
-                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: textMain,
+                        ),
                       ),
                       Text(
                         'Reacts live to your prompts & voice',
-                        style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                        style: TextStyle(fontSize: 11, color: textMuted),
                       ),
                     ],
                   ),
                 ),
                 IconButton(
                   tooltip: 'Customize Mochi & Colors',
-                  icon: const Icon(Icons.tune_rounded),
+                  icon: Icon(Icons.tune_rounded, color: textMuted),
                   onPressed: () {
                     Navigator.push(
                       context,
@@ -189,7 +200,7 @@ class _MochiCopilotSheetState extends ConsumerState<MochiCopilotSheet> {
               child: Row(
                 children: [
                   MochiAvatarWidget(
-                    size: 116,
+                    size: 132,
                     mood: _mood,
                     audioLevel: _audioLevel,
                     boopTrigger: _boopCount,
@@ -205,25 +216,33 @@ class _MochiCopilotSheetState extends ConsumerState<MochiCopilotSheet> {
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFF0F9FF),
+                            color: isDark
+                                ? const Color(0xFF0C4A6E).withValues(alpha: 0.45)
+                                : const Color(0xFFF0F9FF),
                             borderRadius: BorderRadius.circular(999),
-                            border: Border.all(color: const Color(0xFFBAE6FD)),
+                            border: Border.all(
+                              color: isDark
+                                  ? const Color(0xFF0369A1)
+                                  : const Color(0xFFBAE6FD),
+                            ),
                           ),
                           child: Text(
                             _action != MochiAction.idle
                                 ? 'Action: ${_action.name.toUpperCase()}'
                                 : 'State: ${_mood.name.toUpperCase()}',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 10,
                               fontWeight: FontWeight.w800,
-                              color: Color(0xFF0369A1),
+                              color: isDark
+                                  ? const Color(0xFF7DD3FC)
+                                  : const Color(0xFF0369A1),
                             ),
                           ),
                         ),
                         const SizedBox(height: 6),
-                        const Text(
+                        Text(
                           'Tap to boop, drag to peek, or trigger a Jellyfish gesture:',
-                          style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                          style: TextStyle(fontSize: 11, color: textMuted),
                         ),
                         const SizedBox(height: 6),
                         Wrap(
@@ -241,16 +260,24 @@ class _MochiCopilotSheetState extends ConsumerState<MochiCopilotSheet> {
                               child: Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                                 decoration: BoxDecoration(
-                                  color: Colors.white,
+                                  color: isDark
+                                      ? const Color(0xFF1E293B)
+                                      : Colors.white,
                                   borderRadius: BorderRadius.circular(999),
-                                  border: Border.all(color: const Color(0xFFBAE6FD)),
+                                  border: Border.all(
+                                    color: isDark
+                                        ? border
+                                        : const Color(0xFFBAE6FD),
+                                  ),
                                 ),
                                 child: Text(
                                   item.label,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 10,
                                     fontWeight: FontWeight.w700,
-                                    color: Color(0xFF0284C7),
+                                    color: isDark
+                                        ? const Color(0xFF38BDF8)
+                                        : const Color(0xFF0284C7),
                                   ),
                                 ),
                               ),
@@ -309,15 +336,19 @@ class _MochiCopilotSheetState extends ConsumerState<MochiCopilotSheet> {
                           ),
                           decoration: BoxDecoration(
                             color: entry.isUser
-                                ? const Color(0xFF0F172A)
-                                : const Color(0xFFF1F5F9),
+                                ? (isDark
+                                    ? const Color(0xFF4F46E5)
+                                    : const Color(0xFF0F172A))
+                                : (isDark
+                                    ? const Color(0xFF1E293B)
+                                    : const Color(0xFFF1F5F9)),
                             borderRadius: BorderRadius.circular(18),
                           ),
                           child: Text(
                             entry.text,
                             style: TextStyle(
                               fontSize: 13,
-                              color: entry.isUser ? Colors.white : AppColors.textPrimary,
+                              color: entry.isUser ? Colors.white : textMain,
                             ),
                           ),
                         ),
@@ -340,6 +371,7 @@ class _MochiCopilotSheetState extends ConsumerState<MochiCopilotSheet> {
                   Expanded(
                     child: TextField(
                       controller: _promptController,
+                      style: TextStyle(color: textMain),
                       onChanged: (txt) {
                         if (!_sending && txt.trim().isNotEmpty) {
                           setState(() => _mood = inferMochiMoodFromText(txt));
@@ -354,11 +386,18 @@ class _MochiCopilotSheetState extends ConsumerState<MochiCopilotSheet> {
                       onSubmitted: (_) => _sendPrompt(),
                       decoration: InputDecoration(
                         hintText: 'Ask Mochi Copilot...',
+                        hintStyle: TextStyle(color: textMuted),
                         filled: true,
-                        fillColor: const Color(0xFFF8FAFC),
+                        fillColor: isDark
+                            ? const Color(0xFF1E293B)
+                            : const Color(0xFFF8FAFC),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(24),
-                          borderSide: const BorderSide(color: AppColors.border),
+                          borderSide: BorderSide(color: border),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(24),
+                          borderSide: BorderSide(color: border),
                         ),
                         contentPadding: const EdgeInsets.symmetric(
                           horizontal: 16,

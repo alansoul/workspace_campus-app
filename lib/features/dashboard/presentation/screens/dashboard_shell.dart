@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:campus_mobile/core/constants/app_colors.dart';
+import 'package:campus_mobile/core/services/activity_tracker.dart';
 import 'package:campus_mobile/features/auth/presentation/controllers/auth_controller.dart';
 import 'package:campus_mobile/features/copilot/data/models/mochi_settings.dart';
 import 'package:campus_mobile/features/copilot/presentation/screens/mochi_copilot_sheet.dart';
 import 'package:campus_mobile/features/copilot/presentation/widgets/mochi_avatar_widget.dart';
 import 'package:campus_mobile/features/settings/presentation/screens/mochi_settings_screen.dart';
 import 'package:campus_mobile/shared/widgets/northstar_logo.dart';
+import 'package:campus_mobile/shared/widgets/obsidian_moon_toggle.dart';
 import '../widgets/capsule_card.dart';
+import '../widgets/desktop_bento_dashboard.dart';
 import '../widgets/edge_switcher_overlay.dart';
 import 'module_screens.dart';
 
@@ -16,20 +19,26 @@ final bottomNavIndexProvider = StateProvider<int>((ref) => 0);
 class DashboardShell extends ConsumerWidget {
   const DashboardShell({super.key});
 
-  void _navigateToModule(BuildContext context, int index) {
+  void _navigateToModule(BuildContext context, WidgetRef ref, int index) {
     Widget screen;
+    String category;
     switch (index) {
       case 0:
         screen = const DedicatedAcademicsScreen();
+        category = 'Academics';
         break;
       case 1:
         screen = const DedicatedChannelsScreen();
+        category = 'Communication';
         break;
       case 2:
       default:
         screen = const DedicatedFreelanceScreen();
+        category = 'Marketplace';
         break;
     }
+
+    ref.read(workspaceActivityProvider.notifier).recordCategoryEvent(category);
 
     Navigator.push(
       context,
@@ -37,7 +46,8 @@ class DashboardShell extends ConsumerWidget {
     );
   }
 
-  void _openAiSheet(BuildContext context) {
+  void _openAiSheet(BuildContext context, WidgetRef ref) {
+    ref.read(workspaceActivityProvider.notifier).recordCategoryEvent('AI');
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -51,11 +61,21 @@ class DashboardShell extends ConsumerWidget {
     final bottomIndex = ref.watch(bottomNavIndexProvider);
     final user = ref.watch(authControllerProvider).value;
     final isAdmin = user?.role == 'ADMIN';
+    final isDesktop = MediaQuery.sizeOf(context).width >= 900;
+    final isDark = AppColors.isDark(context);
+    final bg = AppColors.bg(context);
+    final card = AppColors.card(context);
+    final border = AppColors.cardBorder(context);
+    final textMain = AppColors.textMain(context);
+    final textMuted = AppColors.textMuted(context);
 
     final List<Widget> bottomTabs = [
       _HomeHubView(
-        onOpenModule: (idx) => _navigateToModule(context, idx),
-        onOpenAi: () => _openAiSheet(context),
+        onOpenModule: (idx) => _navigateToModule(context, ref, idx),
+        onOpenAi: () => _openAiSheet(context, ref),
+        onSelectAdmin: isAdmin
+            ? () => ref.read(bottomNavIndexProvider.notifier).state = 1
+            : null,
         user: user,
       ),
       if (isAdmin) _AdminConsoleView(user: user),
@@ -63,31 +83,56 @@ class DashboardShell extends ConsumerWidget {
     ];
 
     return EdgeSwitcherOverlay(
-      onSelectApp: (idx) => _navigateToModule(context, idx),
-      onOpenAi: () => _openAiSheet(context),
+      onSelectApp: (idx) => _navigateToModule(context, ref, idx),
+      onOpenAi: () => _openAiSheet(context, ref),
       child: Scaffold(
-        backgroundColor: const Color(0xFFF5F7FB),
+        backgroundColor: bg,
         appBar: AppBar(
-          title: const Row(
+          title: Row(
             children: [
-              NorthstarLogo(size: 36, mode: NorthstarLogoMode.signature),
-              SizedBox(width: 12),
-              Text(
-                'Northstar Campus',
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 18,
-                  color: AppColors.textPrimary,
+              const NorthstarLogo(size: 32, mode: NorthstarLogoMode.signature),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Northstar Campus',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: isDesktop ? 18 : 16,
+                    color: textMain,
+                  ),
                 ),
               ),
             ],
           ),
-          backgroundColor: AppColors.surface,
+          backgroundColor: card,
+          surfaceTintColor: Colors.transparent,
           elevation: 0,
+          shape: Border(bottom: BorderSide(color: border)),
           actions: [
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: ObsidianMoonToggle(width: isDesktop ? 68 : 54),
+            ),
+            const SizedBox(width: 2),
+            if (isDesktop)
+              IconButton(
+                tooltip: bottomIndex == 0 ? 'Profile & Account' : 'Back to Dashboard',
+                icon: Icon(
+                  bottomIndex == 0
+                      ? Icons.person_outline_rounded
+                      : Icons.dashboard_outlined,
+                  color: textMuted,
+                ),
+                onPressed: () {
+                  final nextIdx = bottomIndex == 0 ? bottomTabs.length - 1 : 0;
+                  ref.read(bottomNavIndexProvider.notifier).state = nextIdx;
+                },
+              ),
             IconButton(
               tooltip: 'Customize Mochi AI',
-              icon: const Icon(Icons.tune_rounded, color: AppColors.textSecondary),
+              icon: Icon(Icons.tune_rounded, color: textMuted),
               onPressed: () {
                 Navigator.push(
                   context,
@@ -99,8 +144,11 @@ class DashboardShell extends ConsumerWidget {
             ),
             IconButton(
               tooltip: 'Mochi AI Copilot',
-              icon: const Icon(Icons.auto_awesome, color: AppColors.primary),
-              onPressed: () => _openAiSheet(context),
+              icon: Icon(
+                Icons.auto_awesome,
+                color: isDark ? const Color(0xFF818CF8) : AppColors.primary,
+              ),
+              onPressed: () => _openAiSheet(context, ref),
             ),
             const SizedBox(width: 8),
           ],
@@ -109,31 +157,38 @@ class DashboardShell extends ConsumerWidget {
           index: bottomIndex.clamp(0, bottomTabs.length - 1),
           children: bottomTabs,
         ),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: bottomIndex.clamp(0, bottomTabs.length - 1),
-          onDestinationSelected: (idx) =>
-              ref.read(bottomNavIndexProvider.notifier).state = idx,
-          backgroundColor: AppColors.surface,
-          indicatorColor: AppColors.primaryContainer,
-          elevation: 2,
-          destinations: [
-            const NavigationDestination(
-              icon: Icon(Icons.grid_view_rounded),
-              label: 'Workspace',
-            ),
-            if (isAdmin)
-              const NavigationDestination(
-                icon: Icon(Icons.admin_panel_settings_outlined),
-                selectedIcon: Icon(Icons.admin_panel_settings, color: AppColors.primary),
-                label: 'Admin',
+        bottomNavigationBar: isDesktop
+            ? null
+            : NavigationBar(
+                selectedIndex: bottomIndex.clamp(0, bottomTabs.length - 1),
+                onDestinationSelected: (idx) =>
+                    ref.read(bottomNavIndexProvider.notifier).state = idx,
+                backgroundColor: card,
+                indicatorColor: isDark
+                    ? const Color(0xFF312E81)
+                    : AppColors.primaryContainer,
+                elevation: 2,
+                destinations: [
+                  const NavigationDestination(
+                    icon: Icon(Icons.grid_view_rounded),
+                    label: 'Workspace',
+                  ),
+                  if (isAdmin)
+                    const NavigationDestination(
+                      icon: Icon(Icons.admin_panel_settings_outlined),
+                      selectedIcon: Icon(
+                        Icons.admin_panel_settings,
+                        color: AppColors.primary,
+                      ),
+                      label: 'Admin',
+                    ),
+                  const NavigationDestination(
+                    icon: Icon(Icons.person_outline),
+                    selectedIcon: Icon(Icons.person, color: AppColors.primary),
+                    label: 'Profile',
+                  ),
+                ],
               ),
-            const NavigationDestination(
-              icon: Icon(Icons.person_outline),
-              selectedIcon: Icon(Icons.person, color: AppColors.primary),
-              label: 'Profile',
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -142,11 +197,13 @@ class DashboardShell extends ConsumerWidget {
 class _HomeHubView extends ConsumerStatefulWidget {
   final Function(int) onOpenModule;
   final VoidCallback onOpenAi;
+  final VoidCallback? onSelectAdmin;
   final dynamic user;
 
   const _HomeHubView({
     required this.onOpenModule,
     required this.onOpenAi,
+    this.onSelectAdmin,
     this.user,
   });
 
@@ -159,6 +216,27 @@ class _HomeHubViewState extends ConsumerState<_HomeHubView> {
 
   @override
   Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth >= 900) {
+          return DesktopBentoDashboard(
+            user: widget.user,
+            onOpenModule: widget.onOpenModule,
+            onOpenAi: widget.onOpenAi,
+            onSelectAdmin: widget.onSelectAdmin,
+          );
+        }
+        return _buildMobileBody(context);
+      },
+    );
+  }
+
+  Widget _buildMobileBody(BuildContext context) {
+    final isDark = AppColors.isDark(context);
+    final card = AppColors.card(context);
+    final border = AppColors.cardBorder(context);
+    final textMain = AppColors.textMain(context);
+    final textMuted = AppColors.textMuted(context);
     final mochiConfig = ref.watch(mochiConfigProvider);
     final fullName = (widget.user?.fullName as String?) ?? 'Scholar';
     final firstName = fullName.trim().split(RegExp(r'\s+')).first;
@@ -175,7 +253,9 @@ class _HomeHubViewState extends ConsumerState<_HomeHubView> {
           icon: Icons.school_rounded,
           iconColor: const Color(0xFF1D4ED8),
           iconBackgroundColor: const Color(0xFFDBEAFE),
-          gradientColors: const [Color(0xFFEFF6FF), Color(0xFFE0E7FF)],
+          gradientColors: isDark
+              ? const [Color(0xFF1E293B), Color(0xFF172554)]
+              : const [Color(0xFFEFF6FF), Color(0xFFE0E7FF)],
           svgAssetPath: 'assets/icons/academics.svg',
           onTap: () => widget.onOpenModule(0),
         ),
@@ -189,7 +269,9 @@ class _HomeHubViewState extends ConsumerState<_HomeHubView> {
           icon: Icons.forum_rounded,
           iconColor: const Color(0xFF7C3AED),
           iconBackgroundColor: const Color(0xFFEDE9FE),
-          gradientColors: const [Color(0xFFF3E8FF), Color(0xFFFFEDD5)],
+          gradientColors: isDark
+              ? const [Color(0xFF1E1B4B), Color(0xFF2E1065)]
+              : const [Color(0xFFF3E8FF), Color(0xFFFFEDD5)],
           svgAssetPath: 'assets/icons/chat.svg',
           onTap: () => widget.onOpenModule(1),
         ),
@@ -203,7 +285,9 @@ class _HomeHubViewState extends ConsumerState<_HomeHubView> {
           icon: Icons.work_rounded,
           iconColor: const Color(0xFF059669),
           iconBackgroundColor: const Color(0xFFD1FAE5),
-          gradientColors: const [Color(0xFFECFDF5), Color(0xFFFEF3C7)],
+          gradientColors: isDark
+              ? const [Color(0xFF064E3B), Color(0xFF1E293B)]
+              : const [Color(0xFFECFDF5), Color(0xFFFEF3C7)],
           svgAssetPath: 'assets/icons/freelance.svg',
           onTap: () => widget.onOpenModule(2),
         ),
@@ -225,11 +309,13 @@ class _HomeHubViewState extends ConsumerState<_HomeHubView> {
                 children: [
                   Text(
                     universityName.toUpperCase(),
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.w800,
                       letterSpacing: 0.9,
-                      color: Color(0xFF0B57D0),
+                      color: isDark
+                          ? const Color(0xFF60A5FA)
+                          : const Color(0xFF0B57D0),
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -237,10 +323,10 @@ class _HomeHubViewState extends ConsumerState<_HomeHubView> {
                   const SizedBox(height: 4),
                   Text(
                     'Hello, $firstName',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 24,
                       fontWeight: FontWeight.w800,
-                      color: AppColors.textPrimary,
+                      color: textMain,
                       letterSpacing: -0.6,
                     ),
                   ),
@@ -250,16 +336,16 @@ class _HomeHubViewState extends ConsumerState<_HomeHubView> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: card,
                 borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: AppColors.border),
+                border: Border.all(color: border),
               ),
-              child: const Text(
+              child: Text(
                 '4 Modules',
                 style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.textPrimary,
+                  color: textMain,
                 ),
               ),
             ),
@@ -272,13 +358,15 @@ class _HomeHubViewState extends ConsumerState<_HomeHubView> {
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            gradient: const LinearGradient(
+            gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: [Color(0xFFF3E8FF), Color(0xFFFFFFFF), Color(0xFFFFF1F2)],
+              colors: isDark
+                  ? const [Color(0xFF1E1B4B), Color(0xFF111827)]
+                  : const [Color(0xFFF3E8FF), Color(0xFFFFFFFF), Color(0xFFFFF1F2)],
             ),
             borderRadius: BorderRadius.circular(26),
-            border: Border.all(color: Colors.white),
+            border: Border.all(color: border),
             boxShadow: [
               BoxShadow(
                 color: const Color(0xFF7C3AED).withValues(alpha: 0.08),
@@ -289,7 +377,7 @@ class _HomeHubViewState extends ConsumerState<_HomeHubView> {
           ),
           child: Row(
             children: [
-              MochiAvatarWidget(
+              const MochiAvatarWidget(
                 size: 88,
                 mood: MochiMood.happy,
                 allowWeb3D: false,
@@ -301,18 +389,18 @@ class _HomeHubViewState extends ConsumerState<_HomeHubView> {
                   children: [
                     Text(
                       'Mochi AI · ${mochiConfig.presetName}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w800,
-                        color: AppColors.textPrimary,
+                        color: textMain,
                       ),
                     ),
                     const SizedBox(height: 4),
-                    const Text(
+                    Text(
                       'Ask about schedules, notes or customize your companion.',
                       style: TextStyle(
                         fontSize: 11.5,
-                        color: AppColors.textSecondary,
+                        color: textMuted,
                       ),
                     ),
                     const SizedBox(height: 10),
@@ -427,12 +515,17 @@ class _BentoMetricTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final card = AppColors.card(context);
+    final border = AppColors.cardBorder(context);
+    final textMain = AppColors.textMain(context);
+    final textMuted = AppColors.textMuted(context);
+
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: card,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: border),
       ),
       child: Row(
         children: [
@@ -452,20 +545,20 @@ class _BentoMetricTile extends StatelessWidget {
               children: [
                 Text(
                   label,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 10.5,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.textSecondary,
+                    color: textMuted,
                   ),
                 ),
                 Text(
                   value,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w800,
-                    color: AppColors.textPrimary,
+                    color: textMain,
                   ),
                 ),
               ],
@@ -483,19 +576,20 @@ class _AdminConsoleView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final textMain = AppColors.textMain(context);
     return ListView(
       padding: const EdgeInsets.all(20),
-      children: const [
+      children: [
         Text(
           'Institutional Administration',
           style: TextStyle(
             fontSize: 20,
             fontWeight: FontWeight.bold,
-            color: AppColors.textPrimary,
+            color: textMain,
           ),
         ),
-        SizedBox(height: 12),
-        Card(
+        const SizedBox(height: 12),
+        const Card(
           child: ListTile(
             leading: Icon(Icons.domain_verification, color: AppColors.primary),
             title: Text('Domain Verification'),
@@ -515,6 +609,12 @@ class _ProfileView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     if (user == null) return const SizedBox.shrink();
 
+    final isDark = AppColors.isDark(context);
+    final card = AppColors.card(context);
+    final border = AppColors.cardBorder(context);
+    final textMain = AppColors.textMain(context);
+    final textMuted = AppColors.textMuted(context);
+
     final initials = (user.fullName as String)
         .trim()
         .split(RegExp(r'\s+'))
@@ -529,9 +629,9 @@ class _ProfileView extends ConsumerWidget {
         Container(
           padding: const EdgeInsets.all(22),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: card,
             borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: AppColors.border),
+            border: Border.all(color: border),
           ),
           child: Column(
             children: [
@@ -550,39 +650,41 @@ class _ProfileView extends ConsumerWidget {
               const SizedBox(height: 14),
               Text(
                 user.fullName,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.bold,
-                  color: AppColors.textPrimary,
+                  color: textMain,
                 ),
               ),
               const SizedBox(height: 4),
               Text(
                 user.email,
-                style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
+                style: TextStyle(color: textMuted, fontSize: 13),
               ),
               const SizedBox(height: 10),
               Chip(
                 label: Text('${user.role} · ${user.accountType}'),
-                backgroundColor: const Color(0xFFF1F5F9),
-                side: const BorderSide(color: AppColors.border),
+                backgroundColor:
+                    isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
+                side: BorderSide(color: border),
               ),
             ],
           ),
         ),
         const SizedBox(height: 16),
         Card(
+          color: card,
           elevation: 0,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
-            side: const BorderSide(color: AppColors.border),
+            side: BorderSide(color: border),
           ),
           child: Column(
             children: [
               ListTile(
                 leading: const Icon(Icons.auto_awesome, color: Color(0xFF7C3AED)),
                 title: const Text('Mochi AI & Appearance'),
-                subtitle: const Text('Customize fur colors, shaders, lighting & scenes'),
+                subtitle: const Text('Customize fur colors, shaders, lighting & themes'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () {
                   Navigator.push(

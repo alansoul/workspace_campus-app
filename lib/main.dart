@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
+import 'package:campus_mobile/core/constants/app_colors.dart';
+import 'package:campus_mobile/core/theme/app_theme.dart';
 import 'package:campus_mobile/features/auth/presentation/controllers/auth_controller.dart';
 import 'package:campus_mobile/features/auth/presentation/screens/login_screen.dart';
 import 'package:campus_mobile/features/dashboard/presentation/screens/dashboard_shell.dart';
@@ -34,17 +36,35 @@ class CampusWorkspaceApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final authState = ref.watch(authControllerProvider);
+    final themeCfg = ref.watch(appThemeProvider);
 
     return MaterialApp(
       title: 'Northstar Campus',
       debugShowCheckedModeBanner: false,
+      themeMode: themeCfg.isDark ? ThemeMode.dark : ThemeMode.light,
       theme: ThemeData(
         useMaterial3: true,
+        brightness: Brightness.light,
+        scaffoldBackgroundColor: const Color(0xFFF5F7FB),
         colorScheme: ColorScheme.fromSeed(
           seedColor: const Color(0xFF0B57D0),
           brightness: Brightness.light,
         ),
-        textTheme: GoogleFonts.interTextTheme(),
+        textTheme: GoogleFonts.plusJakartaSansTextTheme(),
+      ),
+      darkTheme: ThemeData(
+        useMaterial3: true,
+        brightness: Brightness.dark,
+        scaffoldBackgroundColor: AppColors.darkBackground,
+        cardColor: AppColors.darkSurface,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF38BDF8),
+          brightness: Brightness.dark,
+          surface: AppColors.darkSurface,
+        ),
+        textTheme: GoogleFonts.plusJakartaSansTextTheme(
+          ThemeData.dark().textTheme,
+        ),
       ),
       home: AnimatedSwitcher(
         duration: const Duration(milliseconds: 180),

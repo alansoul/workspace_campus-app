@@ -348,10 +348,11 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
     }).toList();
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: AppColors.bg(context),
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        foregroundColor: AppColors.textPrimary,
+        backgroundColor: AppColors.card(context),
+        foregroundColor: AppColors.textMain(context),
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
         titleSpacing: 16,
         title: Column(
