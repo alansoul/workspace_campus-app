@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:campus_mobile/core/constants/app_colors.dart';
+import 'package:campus_mobile/core/theme/app_theme.dart';
+import 'package:campus_mobile/shared/widgets/obsidian_moon_toggle.dart';
 import '../../../copilot/data/models/mochi_settings.dart';
 import '../../../copilot/presentation/widgets/mochi_avatar_widget.dart';
 
@@ -103,15 +105,28 @@ class MochiSettingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final config = ref.watch(mochiConfigProvider);
     final notifier = ref.read(mochiConfigProvider.notifier);
+    final themeCfg = ref.watch(appThemeProvider);
+    final themeNotifier = ref.read(appThemeProvider.notifier);
+
+    final bg = AppColors.bg(context);
+    final card = AppColors.card(context);
+    final border = AppColors.cardBorder(context);
+    final textMain = AppColors.textMain(context);
+    final textMuted = AppColors.textMuted(context);
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: bg,
       appBar: AppBar(
-        title: const Text(
+        title: Text(
           'Mochi AI & Appearance',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+            color: textMain,
+          ),
         ),
-        backgroundColor: AppColors.surface,
+        backgroundColor: card,
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
         actions: [
           TextButton.icon(
@@ -124,32 +139,23 @@ class MochiSettingsScreen extends ConsumerWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 36),
         children: [
-          // Live Preview Card
-          Container(
-            padding: const EdgeInsets.symmetric(vertical: 14),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [Color(0xFFF3E8FF), Color(0xFFFFF1F2)],
-              ),
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: Colors.white),
-            ),
+          // Seamless Blended Mochi Live Stage (zero inner rectangle border)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
             child: Column(
               children: [
                 MochiAvatarWidget(
-                  size: 180,
+                  size: 196,
                   mood: MochiMood.happy,
                   allowWeb3D: config.useWeb3D,
                 ),
                 const SizedBox(height: 8),
                 Text(
                   '${config.presetName} · Drag to pet or tap to boop',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.textSecondary,
+                    color: textMuted,
                   ),
                 ),
               ],
@@ -158,12 +164,129 @@ class MochiSettingsScreen extends ConsumerWidget {
 
           const SizedBox(height: 16),
 
-          // Engine toggles
+          // Theme & Obsidian Chrome Toggle Studio
           Card(
+            color: card,
             elevation: 0,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(20),
-              side: const BorderSide(color: AppColors.border),
+              side: BorderSide(color: border),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Theme & Obsidian Chrome Toggle',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 15,
+                                color: textMain,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              themeCfg.isDark
+                                  ? 'Obsidian Dark active across Desktop & Mobile'
+                                  : 'Studio Light active across Desktop & Mobile',
+                              style: TextStyle(fontSize: 12, color: textMuted),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const ObsidianMoonToggle(width: 112),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    'TRACE ACCENT',
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.8,
+                      color: textMuted,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: ObsidianToggleAccent.values.map((accent) {
+                      final active = themeCfg.accent == accent;
+                      return ChoiceChip(
+                        selected: active,
+                        avatar: CircleAvatar(backgroundColor: accent.glow),
+                        label: Text(accent.label),
+                        onSelected: (_) => themeNotifier.update(
+                          (c) => c.copyWith(accent: accent),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 12),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      'Obsidian Studio Toggle Plate',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13.5,
+                        color: textMain,
+                      ),
+                    ),
+                    subtitle: Text(
+                      'Transparent pill floats directly vs studio backdrop stage',
+                      style: TextStyle(fontSize: 11.5, color: textMuted),
+                    ),
+                    value: themeCfg.studioBackdrop,
+                    onChanged: (v) => themeNotifier.update(
+                      (c) => c.copyWith(studioBackdrop: v),
+                    ),
+                  ),
+                  Row(
+                    children: [
+                      Text(
+                        'Toggle Speed (${themeCfg.speed.toStringAsFixed(1)}x)',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: textMain,
+                        ),
+                      ),
+                      Expanded(
+                        child: Slider(
+                          value: themeCfg.speed,
+                          min: 0.5,
+                          max: 2.0,
+                          divisions: 6,
+                          onChanged: (v) => themeNotifier.update(
+                            (c) => c.copyWith(speed: v),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 16),
+
+          // Engine toggles
+          Card(
+            color: card,
+            elevation: 0,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+              side: BorderSide(color: border),
             ),
             child: Column(
               children: [
@@ -173,14 +296,14 @@ class MochiSettingsScreen extends ConsumerWidget {
                   value: config.enabled,
                   onChanged: (v) => notifier.update((c) => c.copyWith(enabled: v)),
                 ),
-                const Divider(height: 1),
+                Divider(height: 1, color: border),
                 SwitchListTile(
                   title: const Text('3D WebGL Engine on Mobile', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
                   subtitle: const Text('Streams full 3D fur shader on Android/iOS (Windows uses native painter)', style: TextStyle(fontSize: 12)),
                   value: config.useWeb3D,
                   onChanged: (v) => notifier.update((c) => c.copyWith(useWeb3D: v)),
                 ),
-                const Divider(height: 1),
+                Divider(height: 1, color: border),
                 SwitchListTile(
                   title: const Text('GPU Physics Simulation', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
                   subtitle: const Text('High-detail fur strand physics vs battery-saver eco mode', style: TextStyle(fontSize: 12)),
@@ -192,9 +315,9 @@ class MochiSettingsScreen extends ConsumerWidget {
           ),
 
           const SizedBox(height: 16),
-          const Text(
+          Text(
             'COAT PRESETS',
-            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.textSecondary, letterSpacing: 0.8),
+            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: textMuted, letterSpacing: 0.8),
           ),
           const SizedBox(height: 8),
           Wrap(
@@ -232,9 +355,9 @@ class MochiSettingsScreen extends ConsumerWidget {
           ),
 
           const SizedBox(height: 16),
-          const Text(
+          Text(
             'HAIR & LIGHTING COLORS',
-            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.textSecondary, letterSpacing: 0.8),
+            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: textMuted, letterSpacing: 0.8),
           ),
           const SizedBox(height: 8),
           Row(
@@ -282,19 +405,20 @@ class MochiSettingsScreen extends ConsumerWidget {
 
           const SizedBox(height: 16),
           Card(
+            color: card,
             elevation: 0,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(20),
-              side: const BorderSide(color: AppColors.border),
+              side: BorderSide(color: border),
             ),
             child: Padding(
               padding: const EdgeInsets.all(14),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
+                  Text(
                     'GROOMING, SHADING & LIGHTING',
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.textSecondary, letterSpacing: 0.8),
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: textMuted, letterSpacing: 0.8),
                   ),
                   _SliderTile(
                     label: 'Fur Length',
@@ -407,15 +531,19 @@ class _ColorTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final card = AppColors.card(context);
+    final border = AppColors.cardBorder(context);
+    final textMain = AppColors.textMain(context);
+    final textMuted = AppColors.textMuted(context);
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(16),
       child: Container(
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
-          color: AppColors.surface,
+          color: card,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.border),
+          border: Border.all(color: border),
         ),
         child: Row(
           children: [
@@ -433,10 +561,10 @@ class _ColorTile extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(label, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                  Text(label, style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: textMain)),
                   Text(
                     MochiConfig.toHex(argb).toUpperCase(),
-                    style: const TextStyle(fontSize: 10, color: AppColors.textSecondary),
+                    style: TextStyle(fontSize: 10, color: textMuted),
                   ),
                 ],
               ),

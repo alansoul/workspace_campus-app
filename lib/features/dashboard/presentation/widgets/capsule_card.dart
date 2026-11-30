@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:campus_mobile/core/constants/app_colors.dart';
 
 class CapsuleCard extends StatelessWidget {
   final String badgeText;
@@ -27,6 +28,7 @@ class CapsuleCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = AppColors.isDark(context);
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
       decoration: BoxDecoration(
@@ -38,7 +40,7 @@ class CapsuleCard extends StatelessWidget {
         ),
         boxShadow: [
           BoxShadow(
-            color: gradientColors.last.withValues(alpha: 0.18),
+            color: gradientColors.last.withValues(alpha: isDark ? 0.25 : 0.18),
             blurRadius: 20,
             offset: const Offset(0, 8),
           ),
@@ -66,7 +68,9 @@ class CapsuleCard extends StatelessWidget {
                           vertical: 4,
                         ),
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.85),
+                          color: isDark
+                              ? Colors.black.withValues(alpha: 0.35)
+                              : Colors.white.withValues(alpha: 0.85),
                           borderRadius: BorderRadius.circular(20),
                         ),
                         child: Text(
@@ -75,7 +79,9 @@ class CapsuleCard extends StatelessWidget {
                             fontSize: 10,
                             fontWeight: FontWeight.w800,
                             letterSpacing: 0.8,
-                            color: const Color(0xFF334155),
+                            color: isDark
+                                ? const Color(0xFFE2E8F0)
+                                : const Color(0xFF334155),
                           ),
                         ),
                       ),
@@ -83,10 +89,12 @@ class CapsuleCard extends StatelessWidget {
                       // Title
                       Text(
                         title,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 21,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFF0F172A),
+                          color: isDark
+                              ? const Color(0xFFF8FAFC)
+                              : const Color(0xFF0F172A),
                           letterSpacing: -0.5,
                         ),
                       ),
@@ -97,7 +105,10 @@ class CapsuleCard extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w500,
-                          color: const Color(0xFF334155).withValues(alpha: 0.8),
+                          color: (isDark
+                                  ? const Color(0xFFCBD5E1)
+                                  : const Color(0xFF334155))
+                              .withValues(alpha: 0.85),
                         ),
                       ),
                     ],

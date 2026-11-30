@@ -149,10 +149,11 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
     final todayClasses = (todayIdx >= 0 ? days[todayIdx].slots.length : 0);
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: AppColors.bg(context),
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        foregroundColor: AppColors.textPrimary,
+        backgroundColor: AppColors.card(context),
+        foregroundColor: AppColors.textMain(context),
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
         title: const Text(
           'Campus Academics',
