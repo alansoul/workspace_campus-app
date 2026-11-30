@@ -24,14 +24,35 @@ class _MochiCopilotSheetState extends ConsumerState<MochiCopilotSheet> {
   final TextEditingController _promptController = TextEditingController();
   final List<_CopilotEntry> _messages = [];
   MochiMood _mood = MochiMood.idle;
+  MochiAction _action = MochiAction.idle;
+  int _actionTrigger = 0;
   double _audioLevel = 0.0;
   int _boopCount = 0;
   bool _sending = false;
   Timer? _decayTimer;
+  Timer? _actionDecayTimer;
+
+  void _triggerAction(MochiAction nextAction, {Duration duration = const Duration(milliseconds: 1700)}) {
+    _actionDecayTimer?.cancel();
+    setState(() {
+      _action = nextAction;
+      if (nextAction != MochiAction.idle) {
+        _actionTrigger += 1;
+      }
+    });
+    if (nextAction != MochiAction.idle) {
+      _actionDecayTimer = Timer(duration, () {
+        if (mounted) {
+          setState(() => _action = MochiAction.idle);
+        }
+      });
+    }
+  }
 
   @override
   void dispose() {
     _decayTimer?.cancel();
+    _actionDecayTimer?.cancel();
     _promptController.dispose();
     super.dispose();
   }
@@ -48,6 +69,7 @@ class _MochiCopilotSheetState extends ConsumerState<MochiCopilotSheet> {
       _mood = MochiMood.thinking;
       _audioLevel = 0.25;
     });
+    _triggerAction(MochiAction.swimPulse, duration: const Duration(milliseconds: 1650));
 
     try {
       final dio = ref.read(apiClientProvider);
@@ -68,6 +90,13 @@ class _MochiCopilotSheetState extends ConsumerState<MochiCopilotSheet> {
         _audioLevel = 0.72;
         if (nextMood == MochiMood.happy) _boopCount += 1;
       });
+      _triggerAction(
+        nextMood == MochiMood.happy
+            ? MochiAction.celebrateTwirl
+            : nextMood == MochiMood.alert || nextMood == MochiMood.confused
+            ? MochiAction.startledShake
+            : MochiAction.excitedHop,
+      );
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -80,6 +109,7 @@ class _MochiCopilotSheetState extends ConsumerState<MochiCopilotSheet> {
         _mood = MochiMood.alert;
         _audioLevel = 0.0;
       });
+      _triggerAction(MochiAction.startledShake, duration: const Duration(milliseconds: 1100));
     } finally {
       if (mounted) {
         setState(() => _sending = false);
@@ -154,22 +184,17 @@ class _MochiCopilotSheetState extends ConsumerState<MochiCopilotSheet> {
           ),
 
           if (config.enabled)
-            Container(
-              margin: const EdgeInsets.symmetric(horizontal: 16),
-              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 14),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFFF3E8FF), Color(0xFFFFF1F2)],
-                ),
-                borderRadius: BorderRadius.circular(22),
-              ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
               child: Row(
                 children: [
                   MochiAvatarWidget(
-                    size: 110,
+                    size: 116,
                     mood: _mood,
                     audioLevel: _audioLevel,
                     boopTrigger: _boopCount,
+                    action: _action,
+                    actionTrigger: _actionTrigger,
                     allowWeb3D: config.useWeb3D,
                   ),
                   const SizedBox(width: 12),
@@ -180,22 +205,57 @@ class _MochiCopilotSheetState extends ConsumerState<MochiCopilotSheet> {
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                           decoration: BoxDecoration(
-                            color: Colors.white,
+                            color: const Color(0xFFF0F9FF),
                             borderRadius: BorderRadius.circular(999),
+                            border: Border.all(color: const Color(0xFFBAE6FD)),
                           ),
                           child: Text(
-                            'State: ${_mood.name.toUpperCase()}',
+                            _action != MochiAction.idle
+                                ? 'Action: ${_action.name.toUpperCase()}'
+                                : 'State: ${_mood.name.toUpperCase()}',
                             style: const TextStyle(
                               fontSize: 10,
                               fontWeight: FontWeight.w800,
-                              color: Color(0xFF7C3AED),
+                              color: Color(0xFF0369A1),
                             ),
                           ),
                         ),
                         const SizedBox(height: 6),
                         const Text(
-                          'Drag across Mochi to comb fur, tap to boop, or ask about schedules & gigs below.',
+                          'Tap to boop, drag to peek, or trigger a Jellyfish gesture:',
                           style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                        ),
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          children: [
+                            (label: 'Wave', act: MochiAction.waveTentacles),
+                            (label: 'Swim', act: MochiAction.swimPulse),
+                            (label: 'Twirl', act: MochiAction.celebrateTwirl),
+                            (label: 'Hop', act: MochiAction.excitedHop),
+                          ].map((item) {
+                            return InkWell(
+                              onTap: () => _triggerAction(item.act),
+                              borderRadius: BorderRadius.circular(999),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(color: const Color(0xFFBAE6FD)),
+                                ),
+                                child: Text(
+                                  item.label,
+                                  style: const TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                    color: Color(0xFF0284C7),
+                                  ),
+                                ),
+                              ),
+                            );
+                          }).toList(),
                         ),
                       ],
                     ),
@@ -283,6 +343,12 @@ class _MochiCopilotSheetState extends ConsumerState<MochiCopilotSheet> {
                       onChanged: (txt) {
                         if (!_sending && txt.trim().isNotEmpty) {
                           setState(() => _mood = inferMochiMoodFromText(txt));
+                          if (txt.trim().length % 5 == 3) {
+                            _triggerAction(
+                              MochiAction.typingCurious,
+                              duration: const Duration(milliseconds: 1100),
+                            );
+                          }
                         }
                       },
                       onSubmitted: (_) => _sendPrompt(),

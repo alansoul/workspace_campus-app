@@ -13,6 +13,8 @@ class MochiAvatarWidget extends ConsumerStatefulWidget {
     this.mood = MochiMood.idle,
     this.audioLevel = 0.0,
     this.boopTrigger = 0,
+    this.action = MochiAction.idle,
+    this.actionTrigger = 0,
     this.allowWeb3D = true,
   });
 
@@ -20,6 +22,8 @@ class MochiAvatarWidget extends ConsumerStatefulWidget {
   final MochiMood mood;
   final double audioLevel;
   final int boopTrigger;
+  final MochiAction action;
+  final int actionTrigger;
   final bool allowWeb3D;
 
   @override
@@ -35,6 +39,8 @@ class _MochiAvatarWidgetState extends ConsumerState<MochiAvatarWidget>
   Offset _lookOffset = Offset.zero;
   double _boopImpulse = 0.0;
   int _lastBoopTrigger = 0;
+  double _actionImpulse = 0.0;
+  int _lastActionTrigger = 0;
 
   bool get _isTestBinding =>
       WidgetsBinding.instance.runtimeType.toString().contains('Test');
@@ -58,6 +64,11 @@ class _MochiAvatarWidgetState extends ConsumerState<MochiAvatarWidget>
         } else {
           _boopImpulse = 0.0;
         }
+        if (_actionImpulse > 0.001) {
+          _actionImpulse = math.max(0.0, _actionImpulse - 0.015);
+        } else {
+          _actionImpulse = 0.0;
+        }
       });
 
     if (!_isTestBinding) {
@@ -71,6 +82,11 @@ class _MochiAvatarWidgetState extends ConsumerState<MochiAvatarWidget>
     if (widget.boopTrigger != _lastBoopTrigger) {
       _lastBoopTrigger = widget.boopTrigger;
       _triggerBoop();
+    }
+    if (widget.actionTrigger != _lastActionTrigger &&
+        widget.action != MochiAction.idle) {
+      _lastActionTrigger = widget.actionTrigger;
+      _actionImpulse = 1.0;
     }
     if (widget.mood != oldWidget.mood || widget.audioLevel != oldWidget.audioLevel) {
       _syncWebState();
@@ -213,13 +229,15 @@ class _MochiAvatarWidgetState extends ConsumerState<MochiAvatarWidget>
         builder: (context, _) {
           return CustomPaint(
             size: Size.square(widget.size),
-            painter: _MochiPuffPainter(
+            painter: _MochiJellyfishPainter(
               config: config,
               mood: widget.mood,
               audioLevel: widget.audioLevel,
               t: _controller.value,
               lookOffset: _lookOffset,
               boopImpulse: _boopImpulse,
+              action: widget.action,
+              actionImpulse: _actionImpulse,
             ),
           );
         },
@@ -228,14 +246,16 @@ class _MochiAvatarWidgetState extends ConsumerState<MochiAvatarWidget>
   }
 }
 
-class _MochiPuffPainter extends CustomPainter {
-  _MochiPuffPainter({
+class _MochiJellyfishPainter extends CustomPainter {
+  _MochiJellyfishPainter({
     required this.config,
     required this.mood,
     required this.audioLevel,
     required this.t,
     required this.lookOffset,
     required this.boopImpulse,
+    required this.action,
+    required this.actionImpulse,
   });
 
   final MochiConfig config;
@@ -244,6 +264,8 @@ class _MochiPuffPainter extends CustomPainter {
   final double t;
   final Offset lookOffset;
   final double boopImpulse;
+  final MochiAction action;
+  final double actionImpulse;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -252,24 +274,51 @@ class _MochiPuffPainter extends CustomPainter {
     final speakingBoost =
         mood == MochiMood.speaking ? (0.35 + audioLevel * 0.9) * sens : 0.0;
     final breathSpeed = mood == MochiMood.thinking ? 2.0 : 1.0;
-    final breath = math.sin(phase * breathSpeed) * (0.035 + speakingBoost * 0.03);
-    final jumpY =
-        (math.sin(phase * breathSpeed) * 3.0 + boopImpulse * -14.0) *
-            (size.height / 180);
 
-    final tiltAngle = mood == MochiMood.confused
-        ? 0.12
+    final aProg = 1.0 - actionImpulse.clamp(0.0, 1.0);
+    final aEnv = action != MochiAction.idle && actionImpulse > 0.02
+        ? math.sin(aProg * math.pi)
+        : 0.0;
+
+    double sx = 1.0 - math.sin(phase * breathSpeed) * 0.025;
+    double sy = 1.0 + math.sin(phase * breathSpeed) * (0.03 + speakingBoost * 0.03);
+    double jumpY =
+        (math.sin(phase * breathSpeed) * 3.0 + boopImpulse * -12.0) *
+            (size.height / 180);
+    double rot = mood == MochiMood.confused
+        ? 0.10
         : mood == MochiMood.thinking
             ? -0.07
             : math.sin(phase) * 0.03;
 
-    final cx = size.width / 2 + lookOffset.dx * 4;
-    final cy = size.height * 0.54 + jumpY;
-    final baseR = size.width * 0.34;
+    if (action == MochiAction.swimPulse && aEnv > 0.01) {
+      final pulse = math.sin(aProg * math.pi * 2);
+      sy += pulse * 0.14 * aEnv;
+      sx -= pulse * 0.11 * aEnv;
+      jumpY -= aEnv * (size.height * 0.08);
+    } else if (action == MochiAction.celebrateTwirl && aEnv > 0.01) {
+      sx *= math.cos(aProg * math.pi * 2).abs().clamp(0.28, 1.0);
+      jumpY -= aEnv * (size.height * 0.10);
+    } else if (action == MochiAction.excitedHop && aEnv > 0.01) {
+      final bounce = math.sin(aProg * math.pi * 2).abs();
+      jumpY -= bounce * (size.height * 0.11);
+      rot += math.sin(aProg * math.pi * 4) * 0.10;
+    } else if (action == MochiAction.typingCurious && aEnv > 0.01) {
+      rot += math.sin(phase * 3) * 0.12 * aEnv;
+    } else if (action == MochiAction.waveTentacles && aEnv > 0.01) {
+      rot += math.sin(aProg * math.pi * 4) * 0.11 * aEnv;
+    } else if (action == MochiAction.startledShake && aEnv > 0.01) {
+      rot += math.sin(aProg * math.pi * 8) * 0.18 * (1.0 - aProg);
+    }
+
+    final skyBlue = Color(config.baseColor);
+    final snowyCrown = Color(config.tipColor);
+    final keyHighlight = Color(config.keyColor);
+    final deepBlue = Color.lerp(skyBlue, const Color(0xFF3B82F6), 0.34) ?? skyBlue;
 
     canvas.save();
 
-    // Backdrop environment tint
+    // Only draw environment backdrop when non-transparent (seamless Blender cutout by default)
     if (config.environment == 'studio') {
       canvas.drawRRect(
         RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(24)),
@@ -297,182 +346,241 @@ class _MochiPuffPainter extends CustomPainter {
       );
     }
 
-    // Contact shadow
+    final baseR = size.width * 0.33;
+    final cx = size.width / 2 + lookOffset.dx * 3.5;
+    final cy = size.height * 0.41 + jumpY;
+
+    // Subtle soft ground contact shadow below tentacles
     canvas.drawOval(
       Rect.fromCenter(
-        center: Offset(size.width / 2, size.height * 0.89),
-        width: baseR * (1.8 - boopImpulse * 0.35),
-        height: baseR * 0.32,
+        center: Offset(size.width / 2, size.height * 0.90),
+        width: baseR * (1.45 - boopImpulse * 0.25),
+        height: baseR * 0.22,
       ),
       Paint()
-        ..color = Colors.black.withValues(alpha: 0.14)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8),
+        ..color = Colors.black.withValues(alpha: 0.10)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7),
     );
 
     canvas.translate(cx, cy);
-    canvas.rotate(tiltAngle);
-    canvas.scale(1.0 - breath * 0.5, 1.0 + breath);
+    canvas.rotate(rot);
+    canvas.scale(sx, sy);
 
-    final rootCol = Color(config.baseColor);
-    final tipCol = Color(config.tipColor);
-    final keyCol = Color(config.keyColor);
+    // 1. 6 Plush Tentacles hanging & swaying cleanly from underside
+    final tentacleConfigs = [
+      (x: -baseR * 0.52, y: baseR * 0.22, len: baseR * 0.92, curl: -baseR * 0.28, ph: 0.0),
+      (x: -baseR * 0.24, y: baseR * 0.26, len: baseR * 0.88, curl: -baseR * 0.12, ph: 1.1),
+      (x: -baseR * 0.02, y: baseR * 0.28, len: baseR * 1.02, curl: -baseR * 0.06, ph: 2.2),
+      (x: baseR * 0.22, y: baseR * 0.26, len: baseR * 0.86, curl: baseR * 0.14, ph: 3.3),
+      (x: baseR * 0.48, y: baseR * 0.22, len: baseR * 0.98, curl: baseR * 0.28, ph: 4.4),
+    ];
 
-    // Outer fur tuft silhouette
-    final strandCount = (72 + (config.furDensity * 64)).round();
-    final furLenPx = baseR * (0.14 + config.furLength * 0.52);
-    final furPaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..strokeWidth = (size.width / 180) * (3.4 - config.clumping * 1.1);
+    final waveAmp = action == MochiAction.waveTentacles
+        ? baseR * 0.22
+        : action == MochiAction.swimPulse
+            ? baseR * 0.18
+            : baseR * (0.07 + config.windStrength * 0.04);
+    final waveSpd = action == MochiAction.waveTentacles ? 3.0 : 1.4;
 
-    for (var i = 0; i < strandCount; i++) {
-      final a = (i / strandCount) * 2 * math.pi;
-      // Shape ears cleanly at upper left & upper right
-      final earL = math.pow(math.max(0.0, math.cos(a + 2.15)), 8) * baseR * 0.32;
-      final earR = math.pow(math.max(0.0, math.cos(a + 0.99)), 8) * baseR * 0.32;
-      final pearX = 1.0 + 0.14 * math.max(0.0, math.sin(a));
-      final rx = (baseR * pearX + earL + earR) * math.cos(a);
-      final ry = (baseR * 0.94 + earL + earR) * math.sin(a);
+    for (final leg in tentacleConfigs) {
+      final sway = math.sin(phase * waveSpd + leg.ph) * waveAmp;
+      final tipX = leg.x + leg.curl + sway;
+      final tipY = leg.y + leg.len - aEnv * (baseR * 0.08);
 
-      final swirl =
-          math.sin(phase * (1.2 + config.windStrength * 0.5) + i * 0.45) *
-              (3.0 * config.windStrength + 4.0 * config.curliness);
+      final path = Path()
+        ..moveTo(leg.x, leg.y)
+        ..quadraticBezierTo(
+          leg.x + leg.curl * 0.4 + sway * 0.45,
+          leg.y + leg.len * 0.55,
+          tipX,
+          tipY,
+        );
 
-      final ox = rx + math.cos(a) * furLenPx + math.cos(a + 1.57) * swirl;
-      final oy = ry + math.sin(a) * furLenPx + math.sin(a + 1.57) * swirl;
+      canvas.drawPath(
+        path,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [skyBlue, deepBlue],
+          ).createShader(Rect.fromLTWH(-baseR, 0, baseR * 2, baseR * 1.5))
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = baseR * 0.20
+          ..strokeCap = StrokeCap.round,
+      );
 
-      furPaint.shader = LinearGradient(
-        colors: [rootCol, tipCol],
-      ).createShader(Rect.fromPoints(Offset(rx, ry), Offset(ox, oy)));
-      canvas.drawLine(Offset(rx * 0.85, ry * 0.85), Offset(ox, oy), furPaint);
+      // Soft plush tip bulb
+      canvas.drawCircle(
+        Offset(tipX, tipY),
+        baseR * 0.105,
+        Paint()..color = deepBlue,
+      );
     }
 
-    // Core plush body with Marschner-like root->tip & key lighting sheen
-    final lightRad = config.lightAngle * math.pi / 180.0;
-    final bodyRect = Rect.fromCenter(
-      center: Offset.zero,
-      width: baseR * 2.18,
-      height: baseR * 1.94,
-    );
-    canvas.drawOval(
-      bodyRect,
+    // 2. 7-lobe scalloped puffy sky-blue collar rim
+    final collarY = baseR * 0.18;
+    for (var i = -2; i <= 2; i++) {
+      final lx = i * baseR * 0.36;
+      final ly = collarY - (i.abs() == 2 ? baseR * 0.07 : 0.0);
+      canvas.drawCircle(
+        Offset(lx, ly),
+        baseR * 0.34,
+        Paint()
+          ..shader = RadialGradient(
+            center: const Alignment(-0.2, -0.4),
+            colors: [Color.lerp(skyBlue, Colors.white, 0.28) ?? skyBlue, skyBlue],
+          ).createShader(Rect.fromCircle(center: Offset(lx, ly), radius: baseR * 0.34)),
+      );
+    }
+
+    // 3. Snowy marshmallow rounded dome head
+    final domeRect = Rect.fromLTWH(-baseR * 1.02, -baseR * 0.92, baseR * 2.04, baseR * 1.24);
+    final domePath = Path()
+      ..moveTo(-baseR * 1.0, baseR * 0.18)
+      ..cubicTo(
+        -baseR * 1.06,
+        -baseR * 0.52,
+        -baseR * 0.55,
+        -baseR * 0.92,
+        0.0,
+        -baseR * 0.92,
+      )
+      ..cubicTo(
+        baseR * 0.55,
+        -baseR * 0.92,
+        baseR * 1.06,
+        -baseR * 0.52,
+        baseR * 1.0,
+        baseR * 0.18,
+      )
+      ..quadraticBezierTo(0.0, baseR * 0.32, -baseR * 1.0, baseR * 0.18)
+      ..close();
+
+    canvas.drawPath(
+      domePath,
       Paint()
         ..shader = RadialGradient(
-          center: Alignment(
-            math.sin(lightRad) * 0.45,
-            -0.35,
-          ),
-          radius: 0.95,
+          center: const Alignment(-0.22, -0.48),
+          radius: 0.98,
           colors: [
-            Color.lerp(tipCol, keyCol, 0.25 * config.specular) ?? tipCol,
-            tipCol,
-            rootCol,
+            Color.lerp(snowyCrown, keyHighlight, 0.35) ?? snowyCrown,
+            snowyCrown,
+            Color.lerp(snowyCrown, skyBlue, 0.28) ?? skyBlue,
           ],
-          stops: const [0.0, 0.45, 1.0],
-        ).createShader(bodyRect),
+          stops: const [0.0, 0.62, 1.0],
+        ).createShader(domeRect),
     );
 
-    // Subtle rim glow
-    if (config.rimIntensity > 0.1) {
+    // Subtle pastel sky-blue spots across upper snowy dome
+    final spotPaint = Paint()..color = skyBlue.withValues(alpha: 0.62);
+    for (final s in [
+      Offset(-baseR * 0.52, -baseR * 0.45),
+      Offset(-baseR * 0.24, -baseR * 0.68),
+      Offset(baseR * 0.18, -baseR * 0.72),
+      Offset(baseR * 0.48, -baseR * 0.48),
+      Offset(-baseR * 0.68, -baseR * 0.20),
+      Offset(baseR * 0.68, -baseR * 0.22),
+    ]) {
       canvas.drawOval(
-        bodyRect,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.5
-          ..color = keyCol.withValues(alpha: (0.28 * config.rimIntensity).clamp(0.0, 0.65))
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
+        Rect.fromCenter(center: s, width: baseR * 0.18, height: baseR * 0.11),
+        spotPaint,
       );
     }
 
-    // Cheek blush ovals
+    // 4. Warm peach-pink blush ovals
     final blushPaint = Paint()
-      ..color = const Color(0xFFFF5C93).withValues(
-        alpha: mood == MochiMood.happy ? 0.62 : 0.42,
+      ..color = const Color(0xFFFFB8A6).withValues(
+        alpha: mood == MochiMood.happy ? 0.65 : 0.48,
       )
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4);
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3.5);
     canvas.drawOval(
       Rect.fromCenter(
-        center: Offset(-baseR * 0.46, baseR * 0.10),
-        width: baseR * 0.28,
-        height: baseR * 0.16,
+        center: Offset(-baseR * 0.44, -baseR * 0.04),
+        width: baseR * 0.26,
+        height: baseR * 0.14,
       ),
       blushPaint,
     );
     canvas.drawOval(
       Rect.fromCenter(
-        center: Offset(baseR * 0.46, baseR * 0.10),
-        width: baseR * 0.28,
-        height: baseR * 0.16,
+        center: Offset(baseR * 0.44, -baseR * 0.04),
+        width: baseR * 0.26,
+        height: baseR * 0.14,
       ),
       blushPaint,
     );
 
-    // Glossy eyes with catchlights + blink/boop squint
-    final blink = boopImpulse > 0.25 ? 0.2 : 1.0;
-    final eyeR = baseR * 0.155;
+    // 5. Wide-set glossy obsidian eyes + happy squint
+    final isHappySquint =
+        boopImpulse > 0.25 || mood == MochiMood.happy || action == MochiAction.celebrateTwirl;
+    final eyeBlink = isHappySquint ? 0.36 : 1.0;
+    final eyeR = baseR * 0.145;
     for (final side in [-1.0, 1.0]) {
-      final ex = side * baseR * 0.28 + lookOffset.dx * 3.5;
-      final ey = -baseR * 0.12 + lookOffset.dy * 2.5;
+      final ex = side * baseR * 0.32 + lookOffset.dx * 3.0;
+      final ey = -baseR * 0.16 + lookOffset.dy * 2.2;
       canvas.save();
       canvas.translate(ex, ey);
-      canvas.scale(1.0, blink);
+      canvas.scale(1.0, eyeBlink);
 
       canvas.drawOval(
-        Rect.fromCenter(center: Offset.zero, width: eyeR * 1.9, height: eyeR * 2.15),
-        Paint()..color = const Color(0xFF120D1A),
+        Rect.fromCenter(center: Offset.zero, width: eyeR * 1.9, height: eyeR * 2.05),
+        Paint()..color = const Color(0xFF090D16),
       );
       canvas.drawCircle(
-        Offset(-side * eyeR * 0.24, -eyeR * 0.28),
+        Offset(-side * eyeR * 0.22, -eyeR * 0.26),
         eyeR * 0.34,
         Paint()..color = Colors.white,
       );
       canvas.drawCircle(
-        Offset(side * eyeR * 0.26, eyeR * 0.28),
-        eyeR * 0.16,
-        Paint()..color = const Color(0xFFFFE4F2),
+        Offset(side * eyeR * 0.24, eyeR * 0.26),
+        eyeR * 0.15,
+        Paint()..color = const Color(0xFFE0F2FE),
       );
       canvas.restore();
     }
 
-    // Pink nose + expressive cat mouth
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: Offset(lookOffset.dx * 2, -baseR * 0.01),
-        width: baseR * 0.14,
-        height: baseR * 0.09,
-      ),
-      Paint()..color = const Color(0xFFFF94B8),
-    );
-
+    // 6. Chestnut-brown ':3' (ω) smile — NO pink cat nose!
     final mouthPaint = Paint()
-      ..color = const Color(0xFF3A102E)
+      ..color = const Color(0xFF6B3F2F)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = math.max(1.6, size.width * 0.014)
+      ..strokeWidth = math.max(1.6, size.width * 0.013)
       ..strokeCap = StrokeCap.round;
 
+    final mx = lookOffset.dx * 2.0;
+    final my = -baseR * 0.11;
     if (mood == MochiMood.speaking) {
-      final openH = baseR * (0.06 + audioLevel * 0.12);
+      final openH = baseR * (0.055 + audioLevel * 0.09);
       canvas.drawOval(
-        Rect.fromCenter(
-          center: Offset(lookOffset.dx * 2, baseR * 0.13),
-          width: baseR * 0.16,
-          height: openH,
-        ),
-        Paint()..color = const Color(0xFF3A102E),
+        Rect.fromCenter(center: Offset(mx, my + baseR * 0.03), width: baseR * 0.13, height: openH),
+        Paint()..color = const Color(0xFF6B3F2F),
       );
     } else {
-      final mx = lookOffset.dx * 2;
-      final my = baseR * 0.09;
       final mouthPath = Path()
-        ..moveTo(mx - baseR * 0.11, my)
-        ..quadraticBezierTo(mx - baseR * 0.055, my + baseR * 0.07, mx, my)
-        ..quadraticBezierTo(mx + baseR * 0.055, my + baseR * 0.07, mx + baseR * 0.11, my);
+        ..moveTo(mx - baseR * 0.095, my)
+        ..quadraticBezierTo(mx - baseR * 0.048, my + baseR * 0.06, mx, my)
+        ..quadraticBezierTo(mx + baseR * 0.048, my + baseR * 0.06, mx + baseR * 0.095, my);
       canvas.drawPath(mouthPath, mouthPaint);
+    }
+
+    // 7. Action sparkle burst particles
+    if (aEnv > 0.05 || boopImpulse > 0.15) {
+      final burstAlpha = math.max(aEnv, boopImpulse).clamp(0.0, 1.0);
+      final sparkPaint = Paint()
+        ..color = const Color(0xFF60A5FA).withValues(alpha: burstAlpha * 0.85);
+      for (var i = 0; i < 6; i++) {
+        final ang = (i / 6) * 2 * math.pi + phase;
+        final rad = baseR * (1.02 + (1.0 - burstAlpha) * 0.35);
+        canvas.drawCircle(
+          Offset(math.cos(ang) * rad, math.sin(ang) * rad * 0.65 - baseR * 0.2),
+          baseR * 0.05 * burstAlpha,
+          sparkPaint,
+        );
+      }
     }
 
     canvas.restore();
   }
 
   @override
-  bool shouldRepaint(covariant _MochiPuffPainter oldDelegate) => true;
+  bool shouldRepaint(covariant _MochiJellyfishPainter oldDelegate) => true;
 }
