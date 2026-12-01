@@ -7,18 +7,18 @@
 
 | Status | File | What It Is For |
 | :--- | :--- | :--- |
+| `🆕 New` | [`docs/architecture/atlas-copilot-pipeline.md`](../docs/architecture/atlas-copilot-pipeline.md) | 📘 Doc: Atlas AI Copilot — System Design & Multimodal Pipeline |
+| `🆕 New` | [`docs/diagrams/ai-copilot-flow.mmd`](../docs/diagrams/ai-copilot-flow.mmd) | Project file |
+| `✏️ Edited` | [`lib/core/constants/api_endpoints.dart`](../lib/core/constants/api_endpoints.dart) | ✅ Backend base URL & auth/university API routes |
+| `✏️ Edited` | [`lib/features/copilot/presentation/screens/atlas_copilot_screen.dart`](../lib/features/copilot/presentation/screens/atlas_copilot_screen.dart) | 🎨 Screen UI (AtlasSidebarSection) |
+| `🆕 New` | [`lib/features/copilot/presentation/widgets/atlas_markdown_view.dart`](../lib/features/copilot/presentation/widgets/atlas_markdown_view.dart) | 🎨 Clean, dependency-free Markdown, GFM Table, and Fenced Code renderer for Atlas AI answers. |
+| `✏️ Edited` | [`test/atlas_copilot_test.dart`](../test/atlas_copilot_test.dart) | 🧪 Tests (_StudentTestAuthRepo) |
 | `✏️ Edited` | [`lib/features/academics/presentation/screens/campus_academics_screen.dart`](../lib/features/academics/presentation/screens/campus_academics_screen.dart) | 🎨 Screen UI (CampusAcademicsScreen) |
 | `✏️ Edited` | [`lib/features/academics/presentation/widgets/academics_dialogs.dart`](../lib/features/academics/presentation/widgets/academics_dialogs.dart) | 🎨 UI widget |
 | `✏️ Edited` | [`lib/features/academics/presentation/widgets/academics_extended_views.dart`](../lib/features/academics/presentation/widgets/academics_extended_views.dart) | 🎨 UI widget (_EmptyStateCard) |
 | `✏️ Edited` | [`lib/features/academics/presentation/widgets/academics_sidebar_sections.dart`](../lib/features/academics/presentation/widgets/academics_sidebar_sections.dart) | 🎨 Academic Hub Overview Bento — Clean summary + quick-launch tiles |
 | `✏️ Edited` | [`lib/features/dashboard/presentation/screens/dashboard_shell.dart`](../lib/features/dashboard/presentation/screens/dashboard_shell.dart) | 🎨 Top AppBar, Home/Admin/Profile tabs & Copilot sheet |
 | `✏️ Edited` | [`lib/features/dashboard/presentation/widgets/mobile_pastel_home.dart`](../lib/features/dashboard/presentation/widgets/mobile_pastel_home.dart) | 🎨 UI widget (MobilePastelHome) |
-| `✏️ Edited` | [`lib/shared/widgets/obsidian_moon_toggle.dart`](../lib/shared/widgets/obsidian_moon_toggle.dart) | 🎨 3D Brushed Liquid-Chrome <-> Depressed Obsidian Crescent Pill Toggle |
-| `✏️ Edited` | [`lib/shared/widgets/pastel_bento_widgets.dart`](../lib/shared/widgets/pastel_bento_widgets.dart) | 🎨 Circular radial gauge widget matching pastel progress hero cards. |
-| `✏️ Edited` | [`lib/core/constants/api_endpoints.dart`](../lib/core/constants/api_endpoints.dart) | ✅ Backend base URL & auth/university API routes |
-| `🆕 New` | [`lib/features/copilot/data/models/atlas_animations.dart`](../lib/features/copilot/data/models/atlas_animations.dart) | ✅ Dart module (AtlasExpression) |
-| `✏️ Edited` | [`lib/features/copilot/data/models/mochi_settings.dart`](../lib/features/copilot/data/models/mochi_settings.dart) | ✅ Dart module (MochiMood) |
-| `🆕 New` | [`lib/features/copilot/presentation/screens/atlas_copilot_screen.dart`](../lib/features/copilot/presentation/screens/atlas_copilot_screen.dart) | 🎨 Screen UI (AtlasSidebarSection) |
 
 ---
 
@@ -38,11 +38,11 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │   ├── api_client.dart                        # ✅ Configured Dio client provider
 │   │   │   └── auth_interceptor.dart                  # ✅ Auto Bearer token attach, cookies & 401 refresh
 │   │   ├── services/                                  # API & platform services
-│   │   │   └── activity_tracker.dart                  # ✅ day ("Mon".."Sun") -> category ("AI","Academics","Marketplace","Communication") -> count [New]
+│   │   │   └── activity_tracker.dart                  # ✅ day ("Mon".."Sun") -> category ("AI","Academics","Marketplace","Communication") -> count
 │   │   ├── storage/                                   # Encrypted local storage
 │   │   │   └── secure_storage_service.dart            # ✅ Secure JWT token persistence (Keystore / Credential Vault)
 │   │   └── theme/                                     # Feature module folder
-│   │       └── app_theme.dart                         # ✅ Dart module (ObsidianToggleAccent) [New]
+│   │       └── app_theme.dart                         # ✅ Dart module (ObsidianToggleAccent)
 │   ├── features/                                      # Feature modules (active code only; empty scaffolds summarized below)
 │   │   ├── academics/                                 # Feature module folder
 │   │   │   ├── data/                                  # Data layer
@@ -106,10 +106,11 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │   │       └── mochi_settings.dart            # ✅ Dart module (MochiMood) [Edited]
 │   │   │   └── presentation/                          # UI presentation layer
 │   │   │       ├── screens/                           # 🎨 Screen UI pages
-│   │   │       │   ├── atlas_copilot_screen.dart      # 🎨 Screen UI (AtlasSidebarSection) [New]
+│   │   │       │   ├── atlas_copilot_screen.dart      # 🎨 Screen UI (AtlasSidebarSection) [Edited]
 │   │   │       │   └── mochi_copilot_sheet.dart       # 🎨 Screen UI (MochiCopilotSheet) [Edited]
 │   │   │       └── widgets/                           # 🎨 Reusable UI widgets
 │   │   │           ├── atlas_avatar_widget.dart       # 🎨 UI widget (_EmojiParticle) [New]
+│   │   │           ├── atlas_markdown_view.dart       # 🎨 Clean, dependency-free Markdown, GFM Table, and Fenced Code renderer for Atlas AI answers. [New]
 │   │   │           └── mochi_avatar_widget.dart       # 🎨 UI widget (MochiAvatarWidget) [Edited]
 │   │   ├── dashboard/                                 # ✅ Post-login Home Hub, Bottom Nav, Cards & Starter Modules
 │   │   │   └── presentation/                          # Dashboard screens & cards
@@ -117,7 +118,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │       │   ├── dashboard_shell.dart           # 🎨 Top AppBar, Home/Admin/Profile tabs & Copilot sheet [Edited]
 │   │   │       │   └── module_screens.dart            # 🎨 Starter screens for Academics, Channels & Freelance [Edited]
 │   │   │       └── widgets/                           # Dashboard cards & overlays
-│   │   │           ├── capsule_card.dart              # 🎨 Feature launcher gradient cards [Edited]
+│   │   │           ├── capsule_card.dart              # 🎨 Feature launcher gradient cards
 │   │   │           ├── desktop_bento_dashboard.dart   # 🎨 UI widget (DesktopBentoDashboard) [Edited]
 │   │   │           ├── edge_switcher_overlay.dart     # 🎨 Right-edge slide-out quick app switcher
 │   │   │           └── mobile_pastel_home.dart        # 🎨 UI widget (MobilePastelHome) [Edited]
@@ -148,7 +149,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   ├── core/                                          # Core security tests
 │   │   └── security_hardening_test.dart               # 🧪 Enforces HTTPS config, allowBackup=false & safe OAuth
 │   ├── academics_screen_test.dart                     # 🧪 Tests
-│   ├── atlas_copilot_test.dart                        # 🧪 Tests (_StudentTestAuthRepo) [New]
+│   ├── atlas_copilot_test.dart                        # 🧪 Tests (_StudentTestAuthRepo) [Edited]
 │   ├── auth_flow_test.dart                            # 🧪 Auth flow, OTP & onboarding widget tests
 │   ├── chat_screen_test.dart                          # 🧪 Tests (_StubAuthRepository)
 │   ├── desktop_theme_test.dart                        # 🧪 Tests (_SignedInFakeAuthRepository) [Edited]
@@ -160,11 +161,13 @@ campus_mobile/                                         # Flutter multi-platform 
 │   ├── adr/                                           # Feature module folder
 │   │   └── README.md                                  # 📘 Doc: Architecture Decision Records (`campus_mobile`) [New]
 │   ├── architecture/                                  # Feature module folder
+│   │   ├── atlas-copilot-pipeline.md                  # 📘 Doc: Atlas AI Copilot — System Design & Multimodal Pipeline [New]
 │   │   └── mobile-desktop-architecture.md             # 📘 Doc: Mobile & Desktop Architecture (`campus_mobile`) [New]
 │   ├── dev/                                           # Developer guides
 │   │   ├── local-setup.md                             # 📘 Doc: Local Setup Guide (`campus_mobile`) [New]
 │   │   └── testing-guide.md                           # 📘 Testing & APK/EXE cloud build guide
 │   └── diagrams/                                      # Feature module folder
+│       ├── ai-copilot-flow.mmd                        # Project file [New]
 │       └── campus-mobile-architecture.mmd             # Project file [New]
 ├── scripts/                                           # ⚙️ Automation scripts
 │   ├── install_hooks.mjs                              # ⚙️ Installs pre-commit / post-checkout / post-merge git hooks

@@ -15,6 +15,7 @@ import 'package:campus_mobile/features/copilot/data/models/atlas_animations.dart
 import 'package:campus_mobile/features/copilot/data/models/mochi_settings.dart';
 import 'package:campus_mobile/features/copilot/presentation/screens/atlas_copilot_screen.dart';
 import 'package:campus_mobile/features/copilot/presentation/widgets/atlas_avatar_widget.dart';
+import 'package:campus_mobile/features/copilot/presentation/widgets/atlas_markdown_view.dart';
 import 'widget_test.dart';
 
 class _StudentTestAuthRepo extends FakeAuthRepository {
@@ -168,5 +169,40 @@ void main() {
     expect(find.text('231010042'), findsWidgets);
     expect(find.text('9.1 / 10.0'), findsOneWidget);
     expect(find.text('Edit Info'), findsOneWidget);
+  });
+
+  testWidgets('AtlasMarkdownView renders structured headings, GFM tables, and fenced code blocks cleanly',
+      (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            padding: EdgeInsets.all(16),
+            child: AtlasMarkdownView(
+              content: '''## Decision Summary
+| Decision | Recommendation |
+| :--- | :--- |
+| Web | Next.js |
+| API | NestJS |
+
+```dart
+void main() => print('Atlas');
+```''',
+              textMain: Color(0xFF0F172A),
+              textMuted: Color(0xFF64748B),
+              border: Color(0xFFE2E8F0),
+              isDark: false,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Decision Summary'), findsOneWidget);
+    expect(find.byType(Table), findsOneWidget);
+    expect(find.text('Next.js'), findsWidgets);
+    expect(find.text('DART'), findsOneWidget);
+    expect(find.text('Copy'), findsOneWidget);
   });
 }
