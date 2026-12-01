@@ -92,18 +92,82 @@ class FreelanceService extends ChangeNotifier {
     _safeNotify();
 
     try {
-      final res = await dio.get<dynamic>(ApiEndpoints.gigs);
-      if (res.data is List) {
-        gigs = (res.data as List)
+      final results = await Future.wait([
+        dio.get<dynamic>(ApiEndpoints.gigs),
+        dio.get<dynamic>(ApiEndpoints.freelanceContracts),
+      ]);
+      final gigsData = results[0].data;
+      if (gigsData is List) {
+        gigs = gigsData
             .whereType<Map<String, dynamic>>()
             .map(CampusGigModel.fromJson)
             .toList();
+      }
+      final contractsData = results[1].data;
+      if (contractsData is List && contractsData.isNotEmpty) {
+        contracts = contractsData
+            .whereType<Map<String, dynamic>>()
+            .map(EscrowContractModel.fromApiContract)
+            .toList();
+      } else if (contractsData is List) {
+        contracts = const [];
       }
     } catch (_) {
       errorMessage = 'Could not load live campus gigs right now.';
     } finally {
       isLoadingGigs = false;
       _safeNotify();
+    }
+  }
+
+  Future<String?> submitProposal({
+    required String gigId,
+    required int bidAmount,
+    required String coverLetter,
+    int deliveryDays = 5,
+  }) async {
+    try {
+      await dio.post<dynamic>(
+        ApiEndpoints.gigProposals(gigId),
+        data: {
+          'bidAmount': bidAmount < 50 ? 50 : bidAmount,
+          'coverLetter': coverLetter.trim(),
+          'deliveryDays': deliveryDays < 1 ? 1 : deliveryDays,
+        },
+      );
+      await fetchGigs();
+      return null;
+    } on DioException catch (e) {
+      final msg = e.response?.data is Map
+          ? (e.response?.data as Map)['message']?.toString()
+          : null;
+      return msg ?? 'Could not submit proposal.';
+    } catch (_) {
+      return 'Could not submit proposal.';
+    }
+  }
+
+  Future<String?> acceptProposal(String gigId, String proposalId) async {
+    try {
+      await dio.post<dynamic>(ApiEndpoints.acceptProposal(gigId, proposalId));
+      await fetchGigs();
+      return null;
+    } on DioException catch (e) {
+      final msg = e.response?.data is Map
+          ? (e.response?.data as Map)['message']?.toString()
+          : null;
+      return msg ?? 'Could not lock escrow for this proposal.';
+    } catch (_) {
+      return 'Could not lock escrow for this proposal.';
+    }
+  }
+
+  Future<void> releaseDbEscrow(String escrowId) async {
+    try {
+      await dio.patch<dynamic>(ApiEndpoints.releaseEscrow(escrowId));
+      await fetchGigs();
+    } catch (_) {
+      releaseMilestone(escrowId, '$escrowId-m2');
     }
   }
 

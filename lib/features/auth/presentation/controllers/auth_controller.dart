@@ -8,7 +8,10 @@ import '../../data/services/google_oauth_service.dart';
 /// Global authenticated session provider watched by the app shell.
 final authControllerProvider =
     StateNotifierProvider<AuthController, AsyncValue<UserModel?>>((ref) {
-  return AuthController(ref.watch(authRepositoryProvider));
+  return AuthController(
+    ref.watch(authRepositoryProvider),
+    ref.watch(authApiServiceProvider),
+  );
 });
 
 /// Scoped UI action controller for multi-page login, signup, OTP, OAuth, and recovery.
@@ -22,8 +25,9 @@ final authFlowControllerProvider =
 
 class AuthController extends StateNotifier<AsyncValue<UserModel?>> {
   final AuthRepository _repo;
+  final AuthApiService _api;
 
-  AuthController(this._repo) : super(const AsyncValue.loading()) {
+  AuthController(this._repo, this._api) : super(const AsyncValue.loading()) {
     checkInitialSession();
   }
 
@@ -38,6 +42,22 @@ class AuthController extends StateNotifier<AsyncValue<UserModel?>> {
 
   void setAuthenticatedUser(UserModel user) {
     state = AsyncValue.data(user);
+  }
+
+  Future<String?> updateProfileFields(Map<String, dynamic> payload) async {
+    try {
+      final data = await _api.updateProfile(payload);
+      final userJson = data?['user'];
+      if (userJson is Map<String, dynamic>) {
+        state = AsyncValue.data(UserModel.fromJson(userJson));
+      }
+      return null;
+    } catch (e) {
+      return AuthApiService.extractErrorMessage(
+        e,
+        fallback: 'Could not update profile.',
+      );
+    }
   }
 
   Future<void> login(String email, String password) async {

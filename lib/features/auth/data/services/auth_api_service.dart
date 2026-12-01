@@ -168,6 +168,16 @@ class AuthApiService {
     return response.data;
   }
 
+  Future<Map<String, dynamic>?> updateProfile(
+    Map<String, dynamic> payload,
+  ) async {
+    final response = await _dio.patch<Map<String, dynamic>>(
+      ApiEndpoints.me,
+      data: payload,
+    );
+    return response.data;
+  }
+
   Future<void> logout() async {
     await _dio.post<void>(ApiEndpoints.logout);
   }

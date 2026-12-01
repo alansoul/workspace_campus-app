@@ -422,7 +422,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
       body: Column(
         children: [
           Container(
-            color: Colors.white,
+            color: AppColors.card(context),
             padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
@@ -466,15 +466,16 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
               child: TextField(
                 controller: _searchController,
                 onChanged: (_) => setState(() {}),
+                style: TextStyle(color: AppColors.textMain(context)),
                 decoration: InputDecoration(
                   isDense: true,
                   filled: true,
-                  fillColor: Colors.white,
+                  fillColor: AppColors.card(context),
                   prefixIcon: const Icon(Icons.search_rounded, size: 18),
                   hintText: 'Filter messages or sender...',
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(14),
-                    borderSide: const BorderSide(color: AppColors.border),
+                    borderSide: BorderSide(color: AppColors.cardBorder(context)),
                   ),
                 ),
               ),
@@ -565,9 +566,9 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
           return Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: AppColors.card(context),
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: AppColors.border),
+              border: Border.all(color: AppColors.cardBorder(context)),
             ),
             child: Row(
               children: [
@@ -692,7 +693,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                                           ],
                                         )
                                       : null,
-                                  color: isMe ? null : Colors.white,
+                                  color: isMe ? null : AppColors.card(context),
                                   borderRadius: BorderRadius.only(
                                     topLeft: const Radius.circular(18),
                                     topRight: const Radius.circular(18),
@@ -701,7 +702,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                                   ),
                                   border: isMe
                                       ? null
-                                      : Border.all(color: AppColors.border),
+                                      : Border.all(color: AppColors.cardBorder(context)),
                                   boxShadow: const [
                                     BoxShadow(
                                       color: Color(0x0A0F172A),
@@ -800,7 +801,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                                             : FontStyle.normal,
                                         color: isMe
                                             ? Colors.white
-                                            : AppColors.textPrimary,
+                                            : AppColors.textMain(context),
                                       ),
                                     ),
                                     const SizedBox(height: 5),
@@ -813,7 +814,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                                             fontSize: 10.5,
                                             color: isMe
                                                 ? Colors.white70
-                                                : AppColors.textSecondary,
+                                                : AppColors.textMuted(context),
                                           ),
                                         ),
                                         if (msg.isEdited) ...[
@@ -824,7 +825,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                                               fontSize: 10,
                                               color: isMe
                                                   ? Colors.white70
-                                                  : AppColors.textSecondary,
+                                                  : AppColors.textMuted(context),
                                             ),
                                           ),
                                         ],
@@ -855,7 +856,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                                               decoration: BoxDecoration(
                                                 color: isMe
                                                     ? Colors.white.withValues(alpha: 0.18)
-                                                    : AppColors.inputFill,
+                                                    : AppColors.pastelPeriwinkle(context),
                                                 borderRadius:
                                                     BorderRadius.circular(12),
                                               ),
@@ -866,7 +867,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                                                   fontWeight: FontWeight.w600,
                                                   color: isMe
                                                       ? Colors.white
-                                                      : AppColors.textPrimary,
+                                                      : AppColors.textMain(context),
                                                 ),
                                               ),
                                             ),
@@ -892,9 +893,9 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
     return SafeArea(
       top: false,
       child: Container(
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          border: Border(top: BorderSide(color: AppColors.border)),
+        decoration: BoxDecoration(
+          color: AppColors.card(context),
+          border: Border(top: BorderSide(color: AppColors.cardBorder(context))),
         ),
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
         child: Column(
@@ -1052,8 +1053,15 @@ class _SectionChip extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
         decoration: BoxDecoration(
-          color: selected ? AppColors.secondary : AppColors.inputFill,
+          color: selected
+              ? AppColors.pastelHighlightInk(context)
+              : AppColors.card(context),
           borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: selected
+                ? AppColors.pastelHighlightInk(context)
+                : AppColors.cardBorder(context),
+          ),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -1061,7 +1069,9 @@ class _SectionChip extends StatelessWidget {
             Icon(
               icon,
               size: 13,
-              color: selected ? Colors.white : (iconColor ?? AppColors.textSecondary),
+              color: selected
+                  ? Colors.white
+                  : (iconColor ?? AppColors.textMuted(context)),
             ),
             const SizedBox(width: 6),
             Text(
@@ -1069,7 +1079,7 @@ class _SectionChip extends StatelessWidget {
               style: TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w700,
-                color: selected ? Colors.white : AppColors.textPrimary,
+                color: selected ? Colors.white : AppColors.textMain(context),
               ),
             ),
           ],
@@ -1124,13 +1134,13 @@ class _RoomsDirectory extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: AppColors.card(context),
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: AppColors.border),
+              border: Border.all(color: AppColors.cardBorder(context)),
             ),
             child: Text(
               emptyText,
-              style: const TextStyle(color: AppColors.textSecondary),
+              style: TextStyle(color: AppColors.textMuted(context)),
             ),
           )
         else
@@ -1139,21 +1149,27 @@ class _RoomsDirectory extends StatelessWidget {
             return Container(
               margin: const EdgeInsets.only(bottom: 10),
               decoration: BoxDecoration(
-                color: isSelected ? AppColors.primaryContainer : Colors.white,
+                color: isSelected
+                    ? AppColors.pastelPeriwinkle(context)
+                    : AppColors.card(context),
                 borderRadius: BorderRadius.circular(18),
                 border: Border.all(
-                  color: isSelected ? AppColors.primary : AppColors.border,
+                  color: isSelected
+                      ? AppColors.pastelHighlightInk(context)
+                      : AppColors.cardBorder(context),
                 ),
               ),
               child: ListTile(
                 onTap: () => onSelect(room),
                 leading: CircleAvatar(
                   backgroundColor: isSelected
-                      ? AppColors.primary
-                      : AppColors.inputFill,
+                      ? AppColors.pastelHighlightInk(context)
+                      : AppColors.cardBorder(context),
                   child: Icon(
                     room.isDirect ? Icons.person_rounded : Icons.tag_rounded,
-                    color: isSelected ? Colors.white : AppColors.textSecondary,
+                    color: isSelected
+                        ? Colors.white
+                        : AppColors.textMuted(context),
                     size: 18,
                   ),
                 ),

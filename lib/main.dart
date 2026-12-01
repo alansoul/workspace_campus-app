@@ -45,9 +45,9 @@ class CampusWorkspaceApp extends ConsumerWidget {
       theme: ThemeData(
         useMaterial3: true,
         brightness: Brightness.light,
-        scaffoldBackgroundColor: const Color(0xFFF5F7FB),
+        scaffoldBackgroundColor: AppColors.pastelCream,
         colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF0B57D0),
+          seedColor: const Color(0xFF6366F1),
           brightness: Brightness.light,
         ),
         textTheme: GoogleFonts.plusJakartaSansTextTheme(),

@@ -1,11 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../shared/widgets/pastel_bento_widgets.dart';
 import '../../data/models/academics_models.dart';
 import '../../data/services/academics_service.dart';
+import '../widgets/academics_dialogs.dart';
+import '../widgets/academics_extended_views.dart';
 
 class CampusAcademicsScreen extends ConsumerStatefulWidget {
-  const CampusAcademicsScreen({super.key});
+  const CampusAcademicsScreen({
+    super.key,
+    this.initialTab = 0,
+    this.embedded = false,
+  });
+
+  final int initialTab;
+  final bool embedded;
 
   @override
   ConsumerState<CampusAcademicsScreen> createState() =>
@@ -15,126 +25,107 @@ class CampusAcademicsScreen extends ConsumerStatefulWidget {
 class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
   static const _branches = ['CSE', 'ECE', 'DSAI', 'MECH'];
 
-  int _activeTab = 0; // 0: Schedule, 1: Attendance, 2: Notices
+  late int _activeTab;
   int _selectedDayIndex = 0;
 
-  Future<void> _openCreateNoticeDialog(AcademicsService service) async {
-    final titleCtrl = TextEditingController();
-    final summaryCtrl = TextEditingController();
-    String category = 'Academic';
-    bool isImportant = false;
-    bool saving = false;
-    String? err;
+  @override
+  void initState() {
+    super.initState();
+    _activeTab = widget.initialTab;
+  }
 
-    await showDialog<void>(
+  void _openQuickCreateMenu(AcademicsService service) {
+    showModalBottomSheet<void>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-          title: const Text(
-            'Post Campus Notice',
-            style: TextStyle(fontWeight: FontWeight.w800),
-          ),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: titleCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Notice headline',
-                    hintText: 'e.g. Lab Evaluation Schedule',
+      backgroundColor: AppColors.card(context),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 14, 18, 20),
+          child: Wrap(
+            runSpacing: 8,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.cardBorder(ctx),
+                    borderRadius: BorderRadius.circular(2),
                   ),
                 ),
-                const SizedBox(height: 10),
-                DropdownButtonFormField<String>(
-                  initialValue: category,
-                  items: const [
-                    DropdownMenuItem(value: 'Academic', child: Text('Academic')),
-                    DropdownMenuItem(value: 'Exam', child: Text('Exam')),
-                    DropdownMenuItem(value: 'Event', child: Text('Event')),
-                    DropdownMenuItem(value: 'Hostel', child: Text('Hostel')),
-                  ],
-                  onChanged: (v) {
-                    if (v != null) setDialogState(() => category = v);
-                  },
-                  decoration: const InputDecoration(labelText: 'Category'),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Quick University Action',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.textMain(ctx),
                 ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: summaryCtrl,
-                  maxLines: 3,
-                  decoration: const InputDecoration(
-                    labelText: 'Details',
-                    hintText: 'Dates, room number, and instructions...',
-                  ),
-                ),
-                const SizedBox(height: 6),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  value: isImportant,
-                  onChanged: (v) => setDialogState(() => isImportant = v),
-                  title: const Text('Mark as high priority', style: TextStyle(fontSize: 13)),
-                ),
-                if (err != null)
-                  Text(err!, style: const TextStyle(color: AppColors.error, fontSize: 12)),
-              ],
-            ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.task_alt_rounded),
+                title: const Text('New Personal Task'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  showCreateTaskDialog(context, service);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.schedule_rounded),
+                title: const Text('Add Timetable Class Slot'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  showAddTimetableSlotDialog(context, service);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.fact_check_outlined),
+                title: const Text('Track / Adjust Course Attendance'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  showAdjustAttendanceDialog(context, service);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.campaign_outlined),
+                title: const Text('Post Campus Notice'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  showCreateNoticeDialog(
+                    context,
+                    service,
+                    onSuccess: () => setState(() => _activeTab = 2),
+                  );
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.upload_file_rounded),
+                title: const Text('Share Notes / PYQ URL'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  showCreateNoteDialog(context, service);
+                },
+              ),
+            ],
           ),
-          actions: [
-            TextButton(
-              onPressed: saving ? null : () => Navigator.of(ctx).pop(),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: saving
-                  ? null
-                  : () async {
-                      if (titleCtrl.text.trim().isEmpty ||
-                          summaryCtrl.text.trim().isEmpty) {
-                        setDialogState(() => err = 'Enter headline and details.');
-                        return;
-                      }
-                      setDialogState(() {
-                        saving = true;
-                        err = null;
-                      });
-                      final error = await service.createNotice(
-                        title: titleCtrl.text,
-                        summary: summaryCtrl.text,
-                        category: category,
-                        isImportant: isImportant,
-                      );
-                      if (!ctx.mounted) return;
-                      if (error == null) {
-                        Navigator.of(ctx).pop();
-                        setState(() => _activeTab = 2);
-                      } else {
-                        setDialogState(() {
-                          saving = false;
-                          err = error;
-                        });
-                      }
-                    },
-              child: saving
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Text('Publish'),
-            ),
-          ],
         ),
       ),
     );
-    titleCtrl.dispose();
-    summaryCtrl.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final service = ref.watch(academicsServiceProvider);
+    final isDark = AppColors.isDark(context);
+    final card = AppColors.card(context);
+    final border = AppColors.cardBorder(context);
+    final textMain = AppColors.textMain(context);
+    final textMuted = AppColors.textMuted(context);
+
     final overallAttendance = computeOverallAttendancePct(service.attendance);
     final isWarning = overallAttendance < 75;
 
@@ -148,45 +139,36 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
     final activeDay = days.isNotEmpty ? days[effectiveDayIndex] : null;
     final todayClasses = (todayIdx >= 0 ? days[todayIdx].slots.length : 0);
 
-    return Scaffold(
-      backgroundColor: AppColors.bg(context),
-      appBar: AppBar(
-        backgroundColor: AppColors.card(context),
-        foregroundColor: AppColors.textMain(context),
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        title: const Text(
-          'Campus Academics',
-          style: TextStyle(fontWeight: FontWeight.w800),
+    final extendedTabs = [
+      (idx: 3, label: 'Tasks (${service.tasks.where((t) => !t.isCompleted).length})'),
+      (idx: 4, label: 'Assignments (${service.assignments.length})'),
+      (idx: 5, label: 'Exams & Labs'),
+      (idx: 6, label: 'Notes & Q&A'),
+      (idx: 7, label: 'Events (${service.events.length})'),
+      (idx: 8, label: 'Campus Desk'),
+    ];
+
+    final content = RefreshIndicator(
+      onRefresh: service.fetchAll,
+      child: ListView(
+        padding: EdgeInsets.fromLTRB(
+          16,
+          10,
+          16,
+          widget.embedded ? 116 : 36,
         ),
-        actions: [
-          IconButton(
-            tooltip: 'Post notice',
-            icon: const Icon(Icons.campaign_outlined),
-            onPressed: () => _openCreateNoticeDialog(service),
-          ),
-        ],
-      ),
-      body: RefreshIndicator(
-        onRefresh: service.fetchAll,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
-          children: [
-            // Bento Hero Card
+        children: [
+            // Pastel Studio Bento Progress Hero (Image 4 & 6 style)
             Container(
               padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFF0F172A), Color(0xFF1E3A8A), Color(0xFF312E81)],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                borderRadius: BorderRadius.circular(24),
-                boxShadow: const [
+                color: AppColors.pastelPeriwinkle(context),
+                borderRadius: BorderRadius.circular(28),
+                boxShadow: [
                   BoxShadow(
-                    color: Color(0x1E0F172A),
+                    color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.05),
                     blurRadius: 18,
-                    offset: Offset(0, 8),
+                    offset: const Offset(0, 8),
                   ),
                 ],
               ),
@@ -195,60 +177,94 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
                 children: [
                   Row(
                     children: [
-                      const Icon(Icons.school_rounded, color: Color(0xFF93C5FD), size: 16),
-                      const SizedBox(width: 6),
-                      Text(
-                        '${service.selectedBranch} · Sem ${service.selectedSemester} · ${service.roomNo}',
-                        style: const TextStyle(
-                          color: Color(0xFFBFDBFE),
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(
-                        '$overallAttendance%',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 32,
-                          fontWeight: FontWeight.w800,
-                          height: 1,
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: isDark
+                                    ? Colors.white.withValues(alpha: 0.14)
+                                    : Colors.white.withValues(alpha: 0.78),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                '${service.selectedBranch} · Sem ${service.selectedSemester} · ${service.roomNo}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: textMain,
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.end,
+                              children: [
+                                Text(
+                                  '$overallAttendance%',
+                                  style: TextStyle(
+                                    color: textMain,
+                                    fontSize: 34,
+                                    fontWeight: FontWeight.w800,
+                                    height: 1,
+                                    letterSpacing: -0.8,
+                                  ),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: isWarning
+                                        ? const Color(0xFFFEF3C7)
+                                        : const Color(0xFFD1FAE5),
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: Text(
+                                    isWarning
+                                        ? 'Below 75% goal'
+                                        : '75% Statutory Safe',
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: isWarning
+                                          ? const Color(0xFFB45309)
+                                          : const Color(0xFF047857),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
                       ),
                       const SizedBox(width: 10),
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 4),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: isWarning
-                                ? const Color(0x33F59E0B)
-                                : const Color(0x3310B981),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Text(
-                            isWarning ? 'Below 75% goal' : '75% Statutory Safe',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: isWarning
-                                  ? const Color(0xFFFCD34D)
-                                  : const Color(0xFF6EE7B7),
-                            ),
-                          ),
-                        ),
+                      RadialProgressRing(
+                        percentage: overallAttendance.toDouble(),
+                        centerTitle: isWarning ? 'Goal' : 'Safe',
+                        centerSubtitle: '75%+',
+                        size: 76,
+                        strokeWidth: 7.5,
+                        progressColor: isWarning
+                            ? AppColors.warning
+                            : AppColors.pastelHighlightInk(context),
+                        trackColor: isDark
+                            ? Colors.white.withValues(alpha: 0.14)
+                            : Colors.white.withValues(alpha: 0.65),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 14),
                   Row(
                     children: [
                       Expanded(
@@ -257,14 +273,14 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
                           value: '$todayClasses',
                         ),
                       ),
-                      const SizedBox(width: 10),
+                      const SizedBox(width: 8),
                       Expanded(
                         child: _AcademicHeroStat(
                           label: 'Tracked Courses',
                           value: '${service.attendance.length}',
                         ),
                       ),
-                      const SizedBox(width: 10),
+                      const SizedBox(width: 8),
                       Expanded(
                         child: _AcademicHeroStat(
                           label: 'Bulletins',
@@ -294,11 +310,11 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
                     decoration: InputDecoration(
                       isDense: true,
                       filled: true,
-                      fillColor: Colors.white,
+                      fillColor: card,
                       labelText: 'Branch',
                       border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        borderSide: const BorderSide(color: AppColors.border),
+                        borderRadius: BorderRadius.circular(16),
+                        borderSide: BorderSide(color: border),
                       ),
                     ),
                   ),
@@ -321,11 +337,11 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
                     decoration: InputDecoration(
                       isDense: true,
                       filled: true,
-                      fillColor: Colors.white,
+                      fillColor: card,
                       labelText: 'Semester',
                       border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        borderSide: const BorderSide(color: AppColors.border),
+                        borderRadius: BorderRadius.circular(16),
+                        borderSide: BorderSide(color: border),
                       ),
                     ),
                   ),
@@ -335,7 +351,7 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
 
             const SizedBox(height: 12),
 
-            // Section Switcher
+            // Primary 3-Chip Section Switcher (preserves core academic tabs)
             Row(
               children: [
                 Expanded(
@@ -364,6 +380,29 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
               ],
             ),
 
+            const SizedBox(height: 8),
+
+            // Full University Hub Pill Bar
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: extendedTabs
+                    .map(
+                      (tab) => Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                          label: Text(tab.label,
+                              style: const TextStyle(fontSize: 11.5)),
+                          selected: _activeTab == tab.idx,
+                          onSelected: (_) =>
+                              setState(() => _activeTab = tab.idx),
+                        ),
+                      ),
+                    )
+                    .toList(),
+              ),
+            ),
+
             const SizedBox(height: 14),
 
             if (service.errorMessage != null)
@@ -372,7 +411,7 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   color: const Color(0xFFFEF2F2),
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(16),
                   border: Border.all(color: const Color(0xFFFECACA)),
                 ),
                 child: Text(
@@ -387,7 +426,49 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
                 child: Center(child: CircularProgressIndicator()),
               )
             else if (_activeTab == 0) ...[
-              if (days.isNotEmpty)
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'Weekly Class Load',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: textMain,
+                    ),
+                  ),
+                  FilledButton.tonalIcon(
+                    onPressed: () => showAddTimetableSlotDialog(context, service),
+                    icon: const Icon(Icons.add_rounded, size: 16),
+                    label: const Text('Add Slot', style: TextStyle(fontSize: 12)),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              if (days.isNotEmpty) ...[
+                if (days.length > 1)
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+                    margin: const EdgeInsets.only(bottom: 12),
+                    decoration: BoxDecoration(
+                      color: card,
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(color: border),
+                    ),
+                    child: HatchedBarChart(
+                      height: 128,
+                      selectedIndex: effectiveDayIndex,
+                      activeColor: const Color(0xFFB388FF),
+                      entries: days
+                          .map((d) => HatchedBarEntry(
+                                label: d.day.substring(0, d.day.length >= 3 ? 3 : d.day.length),
+                                value: d.slots.length.toDouble(),
+                                tooltipText: '${d.slots.length} cls',
+                              ))
+                          .toList(),
+                      onSelect: (i) => setState(() => _selectedDayIndex = i),
+                    ),
+                  ),
                 SizedBox(
                   height: 38,
                   child: ListView.separated(
@@ -400,24 +481,26 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
                       return ChoiceChip(
                         label: Text(day.isToday ? '${day.day} • Today' : day.day),
                         selected: selected,
-                        onSelected: (_) => setState(() => _selectedDayIndex = idx),
+                        onSelected: (_) =>
+                            setState(() => _selectedDayIndex = idx),
                       );
                     },
                   ),
                 ),
+              ],
               const SizedBox(height: 12),
               if (activeDay == null || activeDay.slots.isEmpty)
                 Container(
                   padding: const EdgeInsets.all(24),
                   decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: AppColors.border),
+                    color: card,
+                    borderRadius: BorderRadius.circular(22),
+                    border: Border.all(color: border),
                   ),
-                  child: const Center(
+                  child: Center(
                     child: Text(
                       'No classes scheduled for this day.',
-                      style: TextStyle(color: AppColors.textSecondary),
+                      style: TextStyle(color: textMuted),
                     ),
                   ),
                 )
@@ -427,9 +510,11 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
                     margin: const EdgeInsets.only(bottom: 10),
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: AppColors.border),
+                      color: slot.type.toLowerCase().contains('practical')
+                          ? AppColors.pastelMint(context)
+                          : card,
+                      borderRadius: BorderRadius.circular(22),
+                      border: Border.all(color: border),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -443,28 +528,26 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
                               ),
                               decoration: BoxDecoration(
                                 color: slot.type.toLowerCase().contains('practical')
-                                    ? const Color(0xFFF3E8FF)
-                                    : AppColors.primaryContainer,
+                                    ? Colors.white.withValues(alpha: 0.78)
+                                    : AppColors.pastelPeriwinkle(context),
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               child: Text(
                                 slot.type,
                                 style: TextStyle(
                                   fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                  color: slot.type.toLowerCase().contains('practical')
-                                      ? const Color(0xFF7E22CE)
-                                      : AppColors.primary,
+                                  fontWeight: FontWeight.w800,
+                                  color: textMain,
                                 ),
                               ),
                             ),
                             const Spacer(),
                             Text(
                               '${slot.startTime} – ${slot.endTime}',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,
-                                color: AppColors.textSecondary,
+                                color: textMuted,
                               ),
                             ),
                           ],
@@ -472,17 +555,18 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
                         const SizedBox(height: 8),
                         Text(
                           slot.subjectName,
-                          style: const TextStyle(
-                            fontSize: 15,
+                          style: TextStyle(
+                            fontSize: 15.5,
                             fontWeight: FontWeight.w800,
+                            color: textMain,
                           ),
                         ),
                         const SizedBox(height: 4),
                         Text(
                           '${slot.room} • ${slot.faculty}',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
-                            color: AppColors.textSecondary,
+                            color: textMuted,
                           ),
                         ),
                       ],
@@ -490,18 +574,39 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
                   ),
                 ),
             ] else if (_activeTab == 1) ...[
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'Statutory 75% Attendance',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: textMain,
+                    ),
+                  ),
+                  FilledButton.tonalIcon(
+                    onPressed: () =>
+                        showAdjustAttendanceDialog(context, service),
+                    icon: const Icon(Icons.add_rounded, size: 16),
+                    label: const Text('Track Subject',
+                        style: TextStyle(fontSize: 12)),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
               if (service.attendance.isEmpty)
                 Container(
                   padding: const EdgeInsets.all(24),
                   decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: AppColors.border),
+                    color: card,
+                    borderRadius: BorderRadius.circular(22),
+                    border: Border.all(color: border),
                   ),
-                  child: const Center(
+                  child: Center(
                     child: Text(
                       'No attendance records synced yet.',
-                      style: TextStyle(color: AppColors.textSecondary),
+                      style: TextStyle(color: textMuted),
                     ),
                   ),
                 )
@@ -512,10 +617,10 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
                     margin: const EdgeInsets.only(bottom: 12),
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(20),
+                      color: below75 ? AppColors.pastelApricot(context) : card,
+                      borderRadius: BorderRadius.circular(22),
                       border: Border.all(
-                        color: below75 ? AppColors.warning : AppColors.border,
+                        color: below75 ? AppColors.warning : border,
                       ),
                     ),
                     child: Column(
@@ -526,9 +631,10 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
                             Expanded(
                               child: Text(
                                 sub.subject,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 15,
                                   fontWeight: FontWeight.w800,
+                                  color: textMain,
                                 ),
                               ),
                             ),
@@ -537,21 +643,31 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
                               style: TextStyle(
                                 fontSize: 18,
                                 fontWeight: FontWeight.w800,
-                                color: below75 ? AppColors.warning : AppColors.success,
+                                color: below75
+                                    ? AppColors.warning
+                                    : AppColors.success,
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'Adjust numbers',
+                              icon: Icon(Icons.edit_outlined,
+                                  size: 18, color: textMuted),
+                              onPressed: () => showAdjustAttendanceDialog(
+                                context,
+                                service,
+                                existing: sub,
                               ),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 4),
+                        const SizedBox(height: 2),
                         Text(
                           below75 && sub.classesNeededFor75 > 0
                               ? '${sub.attended}/${sub.totalClasses} classes • Attend next ${sub.classesNeededFor75} for 75%'
                               : '${sub.attended}/${sub.totalClasses} classes attended',
                           style: TextStyle(
                             fontSize: 12,
-                            color: below75
-                                ? AppColors.warning
-                                : AppColors.textSecondary,
+                            color: below75 ? AppColors.warning : textMuted,
                           ),
                         ),
                         const SizedBox(height: 8),
@@ -559,8 +675,9 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
                           value: (sub.attendancePct.clamp(0, 100)) / 100,
                           minHeight: 7,
                           borderRadius: BorderRadius.circular(8),
-                          backgroundColor: AppColors.inputFill,
-                          color: below75 ? AppColors.warning : AppColors.success,
+                          backgroundColor: Colors.black.withValues(alpha: 0.08),
+                          color:
+                              below75 ? AppColors.warning : AppColors.success,
                         ),
                         const SizedBox(height: 10),
                         Row(
@@ -588,19 +705,66 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
                     ),
                   );
                 }),
-            ] else ...[
+            ] else if (_activeTab == 2) ...[
+              Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: AppColors.pastelSky(context),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: border),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.mark_email_read_outlined, color: textMain),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            service.gmailConnected
+                                ? 'Gmail Synced (${service.gmailEmail ?? 'Connected'})'
+                                : 'Campus Gmail Inbox Sync',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                              color: textMain,
+                            ),
+                          ),
+                          Text(
+                            service.lastSyncStatus ??
+                                'Scan official college circulars directly into Notices',
+                            style: TextStyle(fontSize: 11.5, color: textMuted),
+                          ),
+                        ],
+                      ),
+                    ),
+                    FilledButton.tonal(
+                      onPressed: () async {
+                        final msg = await service.runGmailInboxSync();
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(msg)),
+                        );
+                      },
+                      child: const Text('Sync'),
+                    ),
+                  ],
+                ),
+              ),
               if (service.notices.isEmpty)
                 Container(
                   padding: const EdgeInsets.all(24),
                   decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: AppColors.border),
+                    color: card,
+                    borderRadius: BorderRadius.circular(22),
+                    border: Border.all(color: border),
                   ),
-                  child: const Center(
+                  child: Center(
                     child: Text(
                       'No campus notices published yet.',
-                      style: TextStyle(color: AppColors.textSecondary),
+                      style: TextStyle(color: textMuted),
                     ),
                   ),
                 )
@@ -610,12 +774,14 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
                     margin: const EdgeInsets.only(bottom: 12),
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(20),
+                      color: notice.isImportant
+                          ? AppColors.pastelBlush(context)
+                          : card,
+                      borderRadius: BorderRadius.circular(22),
                       border: Border.all(
                         color: notice.isImportant
                             ? const Color(0xFFFCA5A5)
-                            : AppColors.border,
+                            : border,
                       ),
                     ),
                     child: Column(
@@ -629,9 +795,7 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
                                 vertical: 3,
                               ),
                               decoration: BoxDecoration(
-                                color: notice.isImportant
-                                    ? const Color(0xFFFEF2F2)
-                                    : AppColors.primaryContainer,
+                                color: Colors.white.withValues(alpha: 0.78),
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               child: Text(
@@ -648,37 +812,75 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
                             const Spacer(),
                             Text(
                               notice.dateStr,
-                              style: const TextStyle(
-                                fontSize: 11,
-                                color: AppColors.textSecondary,
-                              ),
+                              style: TextStyle(fontSize: 11, color: textMuted),
                             ),
                           ],
                         ),
                         const SizedBox(height: 8),
                         Text(
                           notice.title,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w800,
+                            color: textMain,
                           ),
                         ),
                         const SizedBox(height: 4),
                         Text(
                           notice.summary,
-                          style: const TextStyle(
-                            fontSize: 12.5,
-                            color: AppColors.textSecondary,
-                          ),
+                          style: TextStyle(fontSize: 12.5, color: textMuted),
                         ),
                       ],
                     ),
                   ),
                 ),
-            ],
-          ],
-        ),
+            ] else if (_activeTab == 3)
+              TasksSection(service: service)
+            else if (_activeTab == 4)
+              AssignmentsSection(service: service)
+            else if (_activeTab == 5)
+              ExamsAndPracticalsSection(service: service)
+            else if (_activeTab == 6)
+              NotesAndForumSection(service: service)
+            else if (_activeTab == 7)
+              EventsSection(service: service)
+            else
+              CampusDeskSection(service: service),
+        ],
       ),
+    );
+
+    if (widget.embedded) return content;
+
+    return Scaffold(
+      backgroundColor: AppColors.bg(context),
+      appBar: AppBar(
+        backgroundColor: AppColors.bg(context),
+        foregroundColor: textMain,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        title: const Text(
+          'Campus Academics',
+          style: TextStyle(fontWeight: FontWeight.w800),
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'Quick Add',
+            icon: const Icon(Icons.add_circle_outline_rounded),
+            onPressed: () => _openQuickCreateMenu(service),
+          ),
+          IconButton(
+            tooltip: 'Post notice',
+            icon: const Icon(Icons.campaign_outlined),
+            onPressed: () => showCreateNoticeDialog(
+              context,
+              service,
+              onSuccess: () => setState(() => _activeTab = 2),
+            ),
+          ),
+        ],
+      ),
+      body: content,
     );
   }
 }
@@ -691,10 +893,13 @@ class _AcademicHeroStat extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = AppColors.isDark(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.1),
+        color: isDark
+            ? Colors.white.withValues(alpha: 0.08)
+            : Colors.white.withValues(alpha: 0.65),
         borderRadius: BorderRadius.circular(14),
       ),
       child: Column(
@@ -702,13 +907,19 @@ class _AcademicHeroStat extends StatelessWidget {
         children: [
           Text(
             label,
-            style: const TextStyle(color: Colors.white70, fontSize: 10.5),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: AppColors.textMuted(context),
+              fontSize: 10.5,
+              fontWeight: FontWeight.w600,
+            ),
           ),
           const SizedBox(height: 2),
           Text(
             value,
-            style: const TextStyle(
-              color: Colors.white,
+            style: TextStyle(
+              color: AppColors.textMain(context),
               fontSize: 15,
               fontWeight: FontWeight.w800,
             ),
@@ -732,17 +943,18 @@ class _AcademicTabChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final activeColor = AppColors.pastelHighlightInk(context);
     return InkWell(
       borderRadius: BorderRadius.circular(14),
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 10),
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: selected ? AppColors.secondary : Colors.white,
+          color: selected ? activeColor : AppColors.card(context),
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: selected ? AppColors.secondary : AppColors.border,
+            color: selected ? activeColor : AppColors.cardBorder(context),
           ),
         ),
         child: Text(
@@ -752,7 +964,7 @@ class _AcademicTabChip extends StatelessWidget {
           style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w700,
-            color: selected ? Colors.white : AppColors.textPrimary,
+            color: selected ? Colors.white : AppColors.textMain(context),
           ),
         ),
       ),

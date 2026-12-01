@@ -6,9 +6,7 @@ import '../../../../core/network/api_client.dart';
 import '../models/academics_models.dart';
 
 final academicsServiceProvider = ChangeNotifierProvider<AcademicsService>((ref) {
-  final service = AcademicsService(dio: ref.watch(apiClientProvider));
-  ref.onDispose(service.dispose);
-  return service;
+  return AcademicsService(dio: ref.watch(apiClientProvider));
 });
 
 class AcademicsService extends ChangeNotifier {
@@ -22,6 +20,21 @@ class AcademicsService extends ChangeNotifier {
   List<TimetableDayModel> timetable = const [];
   List<AttendanceSubjectModel> attendance = const [];
   List<CampusNoticeModel> notices = const [];
+  List<AssignmentModel> assignments = const [];
+  List<PracticalModel> practicals = const [];
+  List<ExamModel> exams = const [];
+  List<DriveNoteModel> notes = const [];
+  List<AcademicTaskModel> tasks = const [];
+  List<CampusEventModel> events = const [];
+  List<QuestionForumModel> questions = const [];
+  List<FacultyModel> facultyList = const [];
+  List<LostFoundModel> lostItems = const [];
+  List<ComplaintModel> complaints = const [];
+  AcademicOverviewModel overview = const AcademicOverviewModel();
+
+  bool gmailConnected = false;
+  String? gmailEmail;
+  String? lastSyncStatus;
 
   bool isLoading = false;
   String? errorMessage;
@@ -43,25 +56,56 @@ class AcademicsService extends ChangeNotifier {
     }
   }
 
+  List<T> _parseList<T>(dynamic raw, T Function(Map<String, dynamic>) mapper) {
+    if (raw is List) {
+      return raw.whereType<Map<String, dynamic>>().map(mapper).toList();
+    }
+    if (raw is Map<String, dynamic> && raw['data'] is List) {
+      return (raw['data'] as List)
+          .whereType<Map<String, dynamic>>()
+          .map(mapper)
+          .toList();
+    }
+    return const [];
+  }
+
+  String _extractDioError(Object error, String fallback) {
+    if (error is DioException) {
+      final data = error.response?.data;
+      if (data is Map && data['message'] != null) {
+        return data['message'].toString();
+      }
+    }
+    return fallback;
+  }
+
+  Future<Response<dynamic>?> _safeGet(
+    String path, {
+    Map<String, dynamic>? query,
+  }) async {
+    try {
+      return await dio.get<dynamic>(path, queryParameters: query);
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> fetchAll() async {
     isLoading = true;
     errorMessage = null;
     _safeNotify();
 
     try {
-      final responses = await Future.wait([
-        dio.get<dynamic>(
+      final coreResults = await Future.wait([
+        _safeGet(
           ApiEndpoints.timetable,
-          queryParameters: {
-            'branch': selectedBranch,
-            'semester': selectedSemester,
-          },
+          query: {'branch': selectedBranch, 'semester': selectedSemester},
         ),
-        dio.get<dynamic>(ApiEndpoints.attendance),
-        dio.get<dynamic>(ApiEndpoints.notices),
+        _safeGet(ApiEndpoints.attendance),
+        _safeGet(ApiEndpoints.notices),
       ]);
 
-      final ttData = responses[0].data;
+      final ttData = coreResults[0]?.data;
       if (ttData is Map<String, dynamic>) {
         final rawSchedule = ttData['schedule'];
         if (rawSchedule is List) {
@@ -76,31 +120,72 @@ class AcademicsService extends ChangeNotifier {
         }
       }
 
-      final attData = responses[1].data;
-      if (attData is List) {
-        attendance = attData
-            .whereType<Map<String, dynamic>>()
-            .map(AttendanceSubjectModel.fromJson)
-            .toList();
-      } else if (attData is Map<String, dynamic> && attData['data'] is List) {
-        attendance = (attData['data'] as List)
-            .whereType<Map<String, dynamic>>()
-            .map(AttendanceSubjectModel.fromJson)
-            .toList();
+      if (coreResults[1]?.data != null) {
+        attendance = _parseList(
+          coreResults[1]!.data,
+          AttendanceSubjectModel.fromJson,
+        );
       }
 
-      final noticeData = responses[2].data;
-      if (noticeData is List) {
-        notices = noticeData
-            .whereType<Map<String, dynamic>>()
-            .map(CampusNoticeModel.fromJson)
-            .toList();
-      } else if (noticeData is Map<String, dynamic> &&
-          noticeData['data'] is List) {
-        notices = (noticeData['data'] as List)
-            .whereType<Map<String, dynamic>>()
-            .map(CampusNoticeModel.fromJson)
-            .toList();
+      if (coreResults[2]?.data != null) {
+        notices = _parseList(
+          coreResults[2]!.data,
+          CampusNoticeModel.fromJson,
+        );
+      }
+
+      // Parallel fetch of complete PostgreSQL university workspace
+      final extResults = await Future.wait([
+        _safeGet(ApiEndpoints.assignments),
+        _safeGet(ApiEndpoints.practicals),
+        _safeGet(ApiEndpoints.exams),
+        _safeGet(ApiEndpoints.notes),
+        _safeGet(ApiEndpoints.tasks),
+        _safeGet(ApiEndpoints.events),
+        _safeGet(ApiEndpoints.questions),
+        _safeGet(ApiEndpoints.resources),
+        _safeGet(ApiEndpoints.complaints),
+        _safeGet(ApiEndpoints.academicSummary),
+        _safeGet(ApiEndpoints.gmailStatus),
+      ]);
+
+      if (extResults[0]?.data != null) {
+        assignments = _parseList(extResults[0]!.data, AssignmentModel.fromJson);
+      }
+      if (extResults[1]?.data != null) {
+        practicals = _parseList(extResults[1]!.data, PracticalModel.fromJson);
+      }
+      if (extResults[2]?.data != null) {
+        exams = _parseList(extResults[2]!.data, ExamModel.fromJson);
+      }
+      if (extResults[3]?.data != null) {
+        notes = _parseList(extResults[3]!.data, DriveNoteModel.fromJson);
+      }
+      if (extResults[4]?.data != null) {
+        tasks = _parseList(extResults[4]!.data, AcademicTaskModel.fromJson);
+      }
+      if (extResults[5]?.data != null) {
+        events = _parseList(extResults[5]!.data, CampusEventModel.fromJson);
+      }
+      if (extResults[6]?.data != null) {
+        questions = _parseList(extResults[6]!.data, QuestionForumModel.fromJson);
+      }
+      final resData = extResults[7]?.data;
+      if (resData is Map<String, dynamic>) {
+        facultyList = _parseList(resData['faculty'], FacultyModel.fromJson);
+        lostItems = _parseList(resData['lostItems'], LostFoundModel.fromJson);
+      }
+      if (extResults[8]?.data != null) {
+        complaints = _parseList(extResults[8]!.data, ComplaintModel.fromJson);
+      }
+      final sumData = extResults[9]?.data;
+      if (sumData is Map<String, dynamic>) {
+        overview = AcademicOverviewModel.fromJson(sumData);
+      }
+      final gmailData = extResults[10]?.data;
+      if (gmailData is Map<String, dynamic>) {
+        gmailConnected = gmailData['connected'] as bool? ?? false;
+        gmailEmail = gmailData['email'] as String?;
       }
     } catch (_) {
       errorMessage = 'Could not sync live academic data. Pull down to retry.';
@@ -116,29 +201,39 @@ class AcademicsService extends ChangeNotifier {
     await fetchAll();
   }
 
+  // --- ATTENDANCE ---
   Future<void> logClassAttendance(String subjectName, bool attended) async {
-    // Optimistic update while syncing to backend API
-    attendance = attendance.map((item) {
-      if (item.subject != subjectName) return item;
-      final nextAttended = item.attended + (attended ? 1 : 0);
-      final nextTotal = item.totalClasses + 1;
-      final nextPct =
-          nextTotal > 0 ? ((nextAttended / nextTotal) * 100).round() : 100;
-      return item.copyWith(
-        attended: nextAttended,
-        totalClasses: nextTotal,
-        attendancePct: nextPct,
-      );
-    }).toList();
+    final exists = attendance.any((item) => item.subject == subjectName);
+    if (exists) {
+      attendance = attendance.map((item) {
+        if (item.subject != subjectName) return item;
+        final nextAttended = item.attended + (attended ? 1 : 0);
+        final nextTotal = item.totalClasses + 1;
+        final nextPct =
+            nextTotal > 0 ? ((nextAttended / nextTotal) * 100).round() : 100;
+        return item.copyWith(
+          attended: nextAttended,
+          totalClasses: nextTotal,
+          attendancePct: nextPct,
+        );
+      }).toList();
+    } else {
+      attendance = [
+        ...attendance,
+        AttendanceSubjectModel(
+          subject: subjectName,
+          attended: attended ? 1 : 0,
+          totalClasses: 1,
+          attendancePct: attended ? 100 : 0,
+        ),
+      ];
+    }
     _safeNotify();
 
     try {
       final res = await dio.post<dynamic>(
         ApiEndpoints.logAttendance,
-        data: {
-          'subjectName': subjectName,
-          'attended': attended,
-        },
+        data: {'subjectName': subjectName, 'attended': attended},
       );
       if (res.data is Map<String, dynamic>) {
         final serverItem =
@@ -153,6 +248,47 @@ class AcademicsService extends ChangeNotifier {
     }
   }
 
+  Future<String?> adjustAttendance({
+    required String subjectName,
+    required int attended,
+    required int total,
+  }) async {
+    try {
+      final res = await dio.post<dynamic>(
+        ApiEndpoints.adjustAttendance,
+        data: {
+          'subjectName': subjectName.trim(),
+          'attended': attended,
+          'total': total,
+        },
+      );
+      if (res.data is Map<String, dynamic>) {
+        final item =
+            AttendanceSubjectModel.fromJson(res.data as Map<String, dynamic>);
+        final exists = attendance.any((a) => a.subject == item.subject);
+        attendance = exists
+            ? attendance.map((a) => a.subject == item.subject ? item : a).toList()
+            : [item, ...attendance];
+        _safeNotify();
+        return null;
+      }
+      return 'Could not save attendance.';
+    } catch (e) {
+      return _extractDioError(e, 'Could not adjust attendance.');
+    }
+  }
+
+  Future<void> deleteAttendance(String subjectName) async {
+    attendance = attendance.where((a) => a.subject != subjectName).toList();
+    _safeNotify();
+    try {
+      await dio.delete<void>(ApiEndpoints.deleteAttendance(subjectName));
+    } catch (_) {
+      await fetchAll();
+    }
+  }
+
+  // --- NOTICES & EMAIL SYNC ---
   Future<String?> createNotice({
     required String title,
     required String summary,
@@ -178,13 +314,531 @@ class AcademicsService extends ChangeNotifier {
         return null;
       }
       return 'Unexpected response creating notice.';
-    } on DioException catch (e) {
-      final msg = e.response?.data is Map
-          ? (e.response?.data as Map)['message']?.toString()
-          : null;
-      return msg ?? 'Could not post campus notice.';
+    } catch (e) {
+      return _extractDioError(e, 'Could not post campus notice.');
+    }
+  }
+
+  Future<String> runGmailInboxSync() async {
+    try {
+      final res = await dio.post<dynamic>(ApiEndpoints.emailSyncRun, data: {});
+      final data = res.data;
+      if (data is Map<String, dynamic>) {
+        if (data['success'] == true) {
+          final count = (data['scannedCount'] as num?)?.toInt() ?? 0;
+          lastSyncStatus = 'Synced $count campus emails from Gmail';
+          _safeNotify();
+          return lastSyncStatus!;
+        }
+        return (data['message'] as String?) ??
+            'Connect Gmail in Web Plugins to sync campus inbox.';
+      }
+      return 'Unable to sync Gmail right now.';
+    } catch (e) {
+      return _extractDioError(e, 'Unable to reach Gmail sync endpoint.');
+    }
+  }
+
+  // --- ASSIGNMENTS ---
+  Future<String?> createAssignment({
+    required String title,
+    required String subject,
+    required String dueDate,
+    String priority = 'Medium',
+    String description = '',
+  }) async {
+    try {
+      final res = await dio.post<dynamic>(
+        ApiEndpoints.assignments,
+        data: {
+          'title': title.trim(),
+          'subject': subject.trim(),
+          'dueDate': dueDate.trim(),
+          'priority': priority,
+          'description': description.trim(),
+        },
+      );
+      if (res.data is Map<String, dynamic>) {
+        assignments = [
+          AssignmentModel.fromJson(res.data as Map<String, dynamic>),
+          ...assignments,
+        ];
+        _safeNotify();
+        return null;
+      }
+      return 'Could not save assignment.';
+    } catch (e) {
+      return _extractDioError(e, 'Failed to create assignment.');
+    }
+  }
+
+  Future<void> updateAssignmentStatus(String id, String status) async {
+    assignments = assignments
+        .map((a) => a.id == id ? a.copyWith(status: status) : a)
+        .toList();
+    _safeNotify();
+    try {
+      await dio.patch<dynamic>(
+        ApiEndpoints.assignmentStatus(id),
+        data: {'status': status},
+      );
     } catch (_) {
-      return 'Could not post campus notice.';
+      await fetchAll();
+    }
+  }
+
+  // --- PRACTICALS ---
+  Future<String?> createPractical({
+    required String title,
+    required String subject,
+    String labName = 'Lab 1',
+    String faculty = 'Faculty In-Charge',
+    String dueInDaysText = 'Due this week',
+  }) async {
+    try {
+      final res = await dio.post<dynamic>(
+        ApiEndpoints.practicals,
+        data: {
+          'title': title.trim(),
+          'subject': subject.trim(),
+          'labName': labName.trim(),
+          'faculty': faculty.trim(),
+          'dueInDaysText': dueInDaysText.trim(),
+          'tags': ['Lab Manual'],
+        },
+      );
+      if (res.data is Map<String, dynamic>) {
+        practicals = [
+          PracticalModel.fromJson(res.data as Map<String, dynamic>),
+          ...practicals,
+        ];
+        _safeNotify();
+        return null;
+      }
+      return 'Could not save practical.';
+    } catch (e) {
+      return _extractDioError(e, 'Failed to add lab practical.');
+    }
+  }
+
+  Future<void> togglePracticalComplete(String id, bool completed) async {
+    practicals = practicals
+        .map((p) => p.id == id ? p.copyWith(completed: completed) : p)
+        .toList();
+    _safeNotify();
+    try {
+      await dio.patch<dynamic>(
+        ApiEndpoints.practicalComplete(id),
+        data: {'completed': completed},
+      );
+    } catch (_) {
+      await fetchAll();
+    }
+  }
+
+  // --- EXAMS ---
+  Future<String?> createExam({
+    required String title,
+    required String subject,
+    required String dateStr,
+    String type = 'Mid-Sem',
+    String timeStr = '10:00 AM',
+    String room = 'Main Hall',
+    String syllabus = '',
+  }) async {
+    try {
+      final res = await dio.post<dynamic>(
+        ApiEndpoints.exams,
+        data: {
+          'title': title.trim(),
+          'subject': subject.trim(),
+          'type': type,
+          'dateStr': dateStr.trim(),
+          'timeStr': timeStr.trim(),
+          'room': room.trim(),
+          'syllabus': syllabus.trim(),
+        },
+      );
+      if (res.data is Map<String, dynamic>) {
+        exams = [
+          ExamModel.fromJson(res.data as Map<String, dynamic>),
+          ...exams,
+        ];
+        _safeNotify();
+        return null;
+      }
+      return 'Could not schedule exam.';
+    } catch (e) {
+      return _extractDioError(e, 'Failed to schedule exam.');
+    }
+  }
+
+  // --- NOTES & FORUM QUESTIONS ---
+  Future<String?> createNote({
+    required String title,
+    required String subject,
+    required String fileUrl,
+  }) async {
+    try {
+      final res = await dio.post<dynamic>(
+        ApiEndpoints.notes,
+        data: {
+          'title': title.trim(),
+          'subject': subject.trim(),
+          'branch': selectedBranch,
+          'semester': selectedSemester,
+          'fileUrl': fileUrl.trim(),
+        },
+      );
+      if (res.data is Map<String, dynamic>) {
+        notes = [
+          DriveNoteModel.fromJson(res.data as Map<String, dynamic>),
+          ...notes,
+        ];
+        _safeNotify();
+        return null;
+      }
+      return 'Could not upload note link.';
+    } catch (e) {
+      return _extractDioError(e, 'Failed to share note URL.');
+    }
+  }
+
+  Future<void> recordNoteDownload(String id) async {
+    notes = notes
+        .map((n) => n.id == id ? n.copyWith(downloads: n.downloads + 1) : n)
+        .toList();
+    _safeNotify();
+    try {
+      await dio.post<dynamic>(ApiEndpoints.noteDownload(id));
+    } catch (_) {}
+  }
+
+  Future<String?> createQuestion({
+    required String title,
+    required String subject,
+    required String description,
+  }) async {
+    try {
+      final res = await dio.post<dynamic>(
+        ApiEndpoints.questions,
+        data: {
+          'title': title.trim(),
+          'subject': subject.trim(),
+          'description': description.trim(),
+        },
+      );
+      if (res.data is Map<String, dynamic>) {
+        questions = [
+          QuestionForumModel.fromJson(res.data as Map<String, dynamic>),
+          ...questions,
+        ];
+        _safeNotify();
+        return null;
+      }
+      return 'Could not post question.';
+    } catch (e) {
+      return _extractDioError(e, 'Failed to post forum question.');
+    }
+  }
+
+  // --- PERSONAL STUDENT TASKS ---
+  Future<String?> createTask({
+    required String title,
+    String category = 'Academic',
+    String priority = 'NORMAL',
+    String? dueDate,
+  }) async {
+    try {
+      final res = await dio.post<dynamic>(
+        ApiEndpoints.tasks,
+        data: {
+          'title': title.trim(),
+          'category': category,
+          'priority': priority,
+          if (dueDate != null && dueDate.trim().isNotEmpty)
+            'dueDate': dueDate.trim(),
+        },
+      );
+      if (res.data is Map<String, dynamic>) {
+        tasks = [
+          AcademicTaskModel.fromJson(res.data as Map<String, dynamic>),
+          ...tasks,
+        ];
+        _safeNotify();
+        return null;
+      }
+      return 'Could not create task.';
+    } catch (e) {
+      return _extractDioError(e, 'Failed to create task.');
+    }
+  }
+
+  Future<void> toggleTask(String id, bool completed) async {
+    tasks = tasks
+        .map((t) => t.id == id ? t.copyWith(isCompleted: completed) : t)
+        .toList();
+    _safeNotify();
+    try {
+      await dio.patch<dynamic>(
+        ApiEndpoints.taskById(id),
+        data: {'isCompleted': completed},
+      );
+    } catch (_) {
+      await fetchAll();
+    }
+  }
+
+  Future<void> deleteTask(String id) async {
+    tasks = tasks.where((t) => t.id != id).toList();
+    _safeNotify();
+    try {
+      await dio.delete<void>(ApiEndpoints.taskById(id));
+    } catch (_) {
+      await fetchAll();
+    }
+  }
+
+  // --- CAMPUS EVENTS ---
+  Future<String?> createEvent({
+    required String title,
+    required String description,
+    required String dateTimeStr,
+    required String venue,
+    String category = 'Club',
+  }) async {
+    try {
+      final res = await dio.post<dynamic>(
+        ApiEndpoints.events,
+        data: {
+          'title': title.trim(),
+          'category': category,
+          'description': description.trim(),
+          'dateTimeStr': dateTimeStr.trim(),
+          'venue': venue.trim(),
+        },
+      );
+      if (res.data is Map<String, dynamic>) {
+        events = [
+          CampusEventModel.fromJson(res.data as Map<String, dynamic>),
+          ...events,
+        ];
+        _safeNotify();
+        return null;
+      }
+      return 'Could not create event.';
+    } catch (e) {
+      return _extractDioError(e, 'Failed to publish event.');
+    }
+  }
+
+  Future<void> toggleEventRsvp(CampusEventModel evt) async {
+    final nextInterested = !evt.isInterested;
+    try {
+      final res = await dio.post<dynamic>(
+        ApiEndpoints.eventInterest(evt.id),
+        data: {'interested': nextInterested},
+      );
+      if (res.data is Map<String, dynamic>) {
+        final updated =
+            CampusEventModel.fromJson(res.data as Map<String, dynamic>);
+        events = events.map((e) => e.id == evt.id ? updated : e).toList();
+        _safeNotify();
+      }
+    } catch (_) {
+      await fetchAll();
+    }
+  }
+
+  // --- FACULTY, LOST & FOUND, COMPLAINTS ---
+  Future<String?> addFaculty({
+    required String name,
+    required String department,
+    String cabin = '',
+    String officeHours = '',
+    String email = '',
+  }) async {
+    try {
+      final res = await dio.post<dynamic>(
+        ApiEndpoints.faculty,
+        data: {
+          'name': name.trim(),
+          'department': department.trim(),
+          'cabin': cabin.trim(),
+          'officeHours': officeHours.trim(),
+          'email': email.trim(),
+        },
+      );
+      if (res.data is Map<String, dynamic>) {
+        facultyList = [
+          FacultyModel.fromJson(res.data as Map<String, dynamic>),
+          ...facultyList,
+        ];
+        _safeNotify();
+        return null;
+      }
+      return 'Could not save faculty profile.';
+    } catch (e) {
+      return _extractDioError(e, 'Failed to add faculty.');
+    }
+  }
+
+  Future<String?> createLostFound({
+    required String title,
+    required String location,
+    String status = 'Found',
+  }) async {
+    try {
+      final res = await dio.post<dynamic>(
+        ApiEndpoints.lostFound,
+        data: {
+          'title': title.trim(),
+          'location': location.trim(),
+          'status': status,
+        },
+      );
+      if (res.data is Map<String, dynamic>) {
+        lostItems = [
+          LostFoundModel.fromJson(res.data as Map<String, dynamic>),
+          ...lostItems,
+        ];
+        _safeNotify();
+        return null;
+      }
+      return 'Could not report item.';
+    } catch (e) {
+      return _extractDioError(e, 'Failed to post lost/found item.');
+    }
+  }
+
+  Future<void> markLostFoundClaimed(String id) async {
+    lostItems = lostItems
+        .map((i) => i.id == id ? i.copyWith(status: 'Claimed') : i)
+        .toList();
+    _safeNotify();
+    try {
+      await dio.patch<dynamic>(
+        ApiEndpoints.lostFoundStatus(id),
+        data: {'status': 'Claimed'},
+      );
+    } catch (_) {
+      await fetchAll();
+    }
+  }
+
+  Future<String?> createComplaint({
+    required String title,
+    required String description,
+    String category = 'Hostel',
+  }) async {
+    try {
+      final res = await dio.post<dynamic>(
+        ApiEndpoints.complaints,
+        data: {
+          'title': title.trim(),
+          'description': description.trim(),
+          'category': category,
+        },
+      );
+      if (res.data is Map<String, dynamic>) {
+        complaints = [
+          ComplaintModel.fromJson(res.data as Map<String, dynamic>),
+          ...complaints,
+        ];
+        _safeNotify();
+        return null;
+      }
+      return 'Could not submit ticket.';
+    } catch (e) {
+      return _extractDioError(e, 'Failed to submit complaint.');
+    }
+  }
+
+  Future<void> updateComplaintStatus(String id, String status) async {
+    complaints = complaints
+        .map((c) => c.id == id ? c.copyWith(status: status) : c)
+        .toList();
+    _safeNotify();
+    try {
+      await dio.patch<dynamic>(
+        ApiEndpoints.complaintStatus(id),
+        data: {'status': status},
+      );
+    } catch (_) {
+      await fetchAll();
+    }
+  }
+
+  Future<String?> addTimetableSlot({
+    required String dayName,
+    required String subjectName,
+    required String startTime,
+    required String endTime,
+    String type = 'Theory',
+    String room = '',
+    String faculty = '',
+  }) async {
+    final slot = TimetableSlotModel(
+      id: 'slot-${DateTime.now().millisecondsSinceEpoch}',
+      subjectName: subjectName.trim(),
+      type: type,
+      startTime: startTime.trim(),
+      endTime: endTime.trim(),
+      room: room.trim().isEmpty ? roomNo : room.trim(),
+      faculty: faculty.trim().isEmpty ? 'Faculty' : faculty.trim(),
+    );
+
+    final updatedDays = List<TimetableDayModel>.from(timetable);
+    final idx = updatedDays.indexWhere(
+      (d) => d.day.toLowerCase() == dayName.toLowerCase(),
+    );
+    if (idx >= 0) {
+      final existing = updatedDays[idx];
+      updatedDays[idx] = TimetableDayModel(
+        day: existing.day,
+        dateStr: existing.dateStr,
+        isToday: existing.isToday,
+        slots: [...existing.slots, slot],
+      );
+    } else {
+      updatedDays.add(
+        TimetableDayModel(day: dayName, slots: [slot]),
+      );
+    }
+
+    try {
+      await dio.post<dynamic>(
+        ApiEndpoints.timetable,
+        data: {
+          'branch': selectedBranch,
+          'semester': selectedSemester,
+          'roomNo': roomNo,
+          'schedule': updatedDays
+              .map((d) => {
+                    'day': d.day,
+                    'dateStr': d.dateStr,
+                    'isToday': d.isToday,
+                    'slots': d.slots
+                        .map((s) => {
+                              'id': s.id,
+                              'subjectName': s.subjectName,
+                              'code': s.code,
+                              'type': s.type,
+                              'startTime': s.startTime,
+                              'endTime': s.endTime,
+                              'room': s.room,
+                              'faculty': s.faculty,
+                            })
+                        .toList(),
+                  })
+              .toList(),
+        },
+      );
+      timetable = updatedDays;
+      _safeNotify();
+      return null;
+    } catch (e) {
+      return _extractDioError(e, 'Could not save timetable slot.');
     }
   }
 
@@ -196,6 +850,7 @@ class AcademicsService extends ChangeNotifier {
 
   @override
   void dispose() {
+    if (_disposed) return;
     _disposed = true;
     super.dispose();
   }
