@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../shared/widgets/pastel_bento_widgets.dart';
 import '../../data/models/freelance_models.dart';
 import '../../data/services/freelance_service.dart';
 
@@ -256,6 +257,103 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
     budgetCtrl.dispose();
   }
 
+  Future<void> _openSubmitProposalDialog(
+    FreelanceService service,
+    CampusGigModel gig,
+  ) async {
+    final bidCtrl = TextEditingController(text: gig.budget.toString());
+    final coverCtrl = TextEditingController();
+    final daysCtrl = TextEditingController(text: '5');
+    bool saving = false;
+    String? err;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          backgroundColor: AppColors.card(ctx),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          title: Text(
+            'Bid on ${gig.title}',
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: bidCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'Bid Amount (₹)'),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: daysCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'Delivery Days'),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: coverCtrl,
+                  maxLines: 3,
+                  decoration: const InputDecoration(
+                    labelText: 'Cover Letter / Approach',
+                  ),
+                ),
+                if (err != null) ...[
+                  const SizedBox(height: 8),
+                  Text(err!,
+                      style:
+                          const TextStyle(color: AppColors.error, fontSize: 12)),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: saving ? null : () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: saving
+                  ? null
+                  : () async {
+                      if (coverCtrl.text.trim().isEmpty) {
+                        setDialogState(
+                            () => err = 'Enter a short proposal note.');
+                        return;
+                      }
+                      setDialogState(() {
+                        saving = true;
+                        err = null;
+                      });
+                      final error = await service.submitProposal(
+                        gigId: gig.id,
+                        bidAmount: int.tryParse(bidCtrl.text.trim()) ?? gig.budget,
+                        coverLetter: coverCtrl.text,
+                        deliveryDays: int.tryParse(daysCtrl.text.trim()) ?? 5,
+                      );
+                      if (!ctx.mounted) return;
+                      if (error == null) {
+                        Navigator.pop(ctx);
+                      } else {
+                        setDialogState(() {
+                          saving = false;
+                          err = error;
+                        });
+                      }
+                    },
+              child: const Text('Submit Bid'),
+            ),
+          ],
+        ),
+      ),
+    );
+    bidCtrl.dispose();
+    coverCtrl.dispose();
+    daysCtrl.dispose();
+  }
+
   void _openContractDetailSheet(String contractId) {
     showModalBottomSheet<void>(
       context: context,
@@ -380,10 +478,16 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
                           ),
                           if (!ms.isCompleted)
                             FilledButton.tonal(
-                              onPressed: () => service.releaseMilestone(
-                                contract.id,
-                                ms.id,
-                              ),
+                              onPressed: () {
+                                if (contract.isBackedByDb) {
+                                  service.releaseDbEscrow(contract.id);
+                                } else {
+                                  service.releaseMilestone(
+                                    contract.id,
+                                    ms.id,
+                                  );
+                                }
+                              },
                               child: const Text('Release'),
                             )
                           else
@@ -462,52 +566,68 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
           children: [
-            // Bento Hero Card
+            // Image 5 Pastel Bento Escrow Hero Card
             Container(
               padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFF0F172A), Color(0xFF1E1B4B), Color(0xFF064E3B)],
+                gradient: LinearGradient(
+                  colors: AppColors.isDark(context)
+                      ? const [Color(0xFF26234B), Color(0xFF3B202E)]
+                      : const [Color(0xFFE5DEFF), Color(0xFFFAD7E5)],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),
-                borderRadius: BorderRadius.circular(24),
-                boxShadow: const [
+                borderRadius: BorderRadius.circular(28),
+                boxShadow: [
                   BoxShadow(
-                    color: Color(0x1E0F172A),
+                    color: Colors.black.withValues(
+                      alpha: AppColors.isDark(context) ? 0.25 : 0.05,
+                    ),
                     blurRadius: 18,
-                    offset: Offset(0, 8),
+                    offset: const Offset(0, 8),
                   ),
                 ],
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Row(
+                  Row(
                     children: [
-                      Icon(Icons.verified_user_rounded, color: Color(0xFF34D399), size: 16),
-                      SizedBox(width: 6),
-                      Text(
-                        '0% Take-Rate Escrow & Gigs',
-                        style: TextStyle(
-                          color: Color(0xFF6EE7B7),
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: AppColors.pastelHighlightInk(context),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: const Text(
+                          '0% Take-Rate Escrow & Gigs',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 8),
-                  const Text(
+                  const SizedBox(height: 10),
+                  Text(
                     'Turn campus skills into verified escrow payouts',
                     style: TextStyle(
-                      color: Colors.white,
+                      color: AppColors.textMain(context),
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
                       height: 1.25,
                     ),
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 8),
+                  const WaveSparkline(
+                    values: [12, 24, 18, 36, 30, 48, 42],
+                    lineColor: Color(0xFF4F46E5),
+                    height: 36,
+                  ),
+                  const SizedBox(height: 10),
                   Row(
                     children: [
                       Expanded(
@@ -542,15 +662,16 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
             TextField(
               controller: _searchController,
               onChanged: (_) => setState(() {}),
+              style: TextStyle(color: AppColors.textMain(context)),
               decoration: InputDecoration(
                 isDense: true,
                 filled: true,
-                fillColor: Colors.white,
+                fillColor: AppColors.card(context),
                 prefixIcon: const Icon(Icons.search_rounded, size: 18),
                 hintText: 'Search campus gigs, contracts, or peers...',
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  borderSide: const BorderSide(color: AppColors.border),
+                  borderRadius: BorderRadius.circular(18),
+                  borderSide: BorderSide(color: AppColors.cardBorder(context)),
                 ),
               ),
             ),
@@ -611,24 +732,24 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
                 Container(
                   padding: const EdgeInsets.all(24),
                   decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: AppColors.border),
+                    color: AppColors.card(context),
+                    borderRadius: BorderRadius.circular(22),
+                    border: Border.all(color: AppColors.cardBorder(context)),
                   ),
                   child: Column(
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.work_history_outlined,
                         size: 36,
-                        color: AppColors.textSecondary,
+                        color: AppColors.textMuted(context),
                       ),
                       const SizedBox(height: 10),
                       Text(
                         service.errorMessage ?? 'No open gigs match this filter yet.',
                         textAlign: TextAlign.center,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontWeight: FontWeight.w700,
-                          color: AppColors.textPrimary,
+                          color: AppColors.textMain(context),
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -646,9 +767,9 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
                     margin: const EdgeInsets.only(bottom: 12),
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: AppColors.border),
+                      color: AppColors.card(context),
+                      borderRadius: BorderRadius.circular(22),
+                      border: Border.all(color: AppColors.cardBorder(context)),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -661,25 +782,25 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
                                 vertical: 4,
                               ),
                               decoration: BoxDecoration(
-                                color: const Color(0xFFECFDF5),
+                                color: AppColors.pastelMint(context),
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               child: Text(
                                 gig.category,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w800,
-                                  color: Color(0xFF047857),
+                                  color: AppColors.textMain(context),
                                 ),
                               ),
                             ),
                             const Spacer(),
                             Text(
                               '₹${gig.budget}',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.w800,
-                                color: AppColors.textPrimary,
+                                color: AppColors.textMain(context),
                               ),
                             ),
                           ],
@@ -687,9 +808,10 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
                         const SizedBox(height: 10),
                         Text(
                           gig.title,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w800,
+                            color: AppColors.textMain(context),
                           ),
                         ),
                         const SizedBox(height: 4),
@@ -697,31 +819,63 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
                           gig.description,
                           maxLines: 3,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12.5,
-                            color: AppColors.textSecondary,
+                            color: AppColors.textMuted(context),
                           ),
                         ),
                         const SizedBox(height: 12),
                         Row(
                           children: [
-                            Text(
-                              '${gig.clientName} • ${gig.proposalCount} bids',
-                              style: const TextStyle(
-                                fontSize: 11.5,
-                                color: AppColors.textSecondary,
+                            Expanded(
+                              child: Text(
+                                '${gig.clientName} • ${gig.proposalCount} bids',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: AppColors.textMuted(context),
+                                ),
                               ),
                             ),
-                            const Spacer(),
+                            OutlinedButton(
+                              onPressed: () =>
+                                  _openSubmitProposalDialog(service, gig),
+                              child: const Text('Bid'),
+                            ),
+                            const SizedBox(width: 8),
                             FilledButton.tonal(
-                              onPressed: () => _openCreateContractDialog(
-                                service,
-                                prefillTitle: gig.title,
-                                prefillClient: gig.clientName,
-                                prefillCategory: gig.category,
-                                prefillDesc: gig.description,
-                                prefillBudget: gig.budget,
-                              ),
+                              onPressed: () {
+                                if (gig.proposals.isNotEmpty) {
+                                  service
+                                      .acceptProposal(
+                                        gig.id,
+                                        gig.proposals.first.id,
+                                      )
+                                      .then((err) {
+                                    if (!context.mounted) return;
+                                    if (err == null) {
+                                      setState(() => _activeTab = 1);
+                                    } else {
+                                      _openCreateContractDialog(
+                                        service,
+                                        prefillTitle: gig.title,
+                                        prefillClient: gig.clientName,
+                                        prefillCategory: gig.category,
+                                        prefillDesc: gig.description,
+                                        prefillBudget: gig.budget,
+                                      );
+                                    }
+                                  });
+                                } else {
+                                  _openCreateContractDialog(
+                                    service,
+                                    prefillTitle: gig.title,
+                                    prefillClient: gig.clientName,
+                                    prefillCategory: gig.category,
+                                    prefillDesc: gig.description,
+                                    prefillBudget: gig.budget,
+                                  );
+                                }
+                              },
                               child: const Text('Start Escrow'),
                             ),
                           ],
@@ -738,9 +892,11 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
                     margin: const EdgeInsets.only(bottom: 12),
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: AppColors.border),
+                      color: contract.isSettled
+                          ? AppColors.pastelMint(context)
+                          : AppColors.card(context),
+                      borderRadius: BorderRadius.circular(22),
+                      border: Border.all(color: AppColors.cardBorder(context)),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -753,15 +909,15 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
                                 vertical: 4,
                               ),
                               decoration: BoxDecoration(
-                                color: AppColors.primaryContainer,
+                                color: AppColors.pastelPeriwinkle(context),
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               child: Text(
                                 contract.category,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w800,
-                                  color: AppColors.primary,
+                                  color: AppColors.textMain(context),
                                 ),
                               ),
                             ),
@@ -779,9 +935,10 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
                         const SizedBox(height: 10),
                         Text(
                           contract.title,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w800,
+                            color: AppColors.textMain(context),
                           ),
                         ),
                         const SizedBox(height: 4),
@@ -789,9 +946,9 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
                           contract.description,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12.5,
-                            color: AppColors.textSecondary,
+                            color: AppColors.textMuted(context),
                           ),
                         ),
                         const SizedBox(height: 12),
@@ -799,7 +956,7 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
                           value: contract.progress,
                           minHeight: 6,
                           borderRadius: BorderRadius.circular(8),
-                          backgroundColor: AppColors.inputFill,
+                          backgroundColor: Colors.black.withValues(alpha: 0.08),
                           color: contract.isSettled
                               ? AppColors.success
                               : AppColors.accentIndigo,
@@ -809,9 +966,9 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
                           children: [
                             Text(
                               'Client: ${contract.clientName}',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 11.5,
-                                color: AppColors.textSecondary,
+                                color: AppColors.textMuted(context),
                               ),
                             ),
                             const Spacer(),
@@ -850,10 +1007,13 @@ class _HeroStat extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = AppColors.isDark(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.1),
+        color: isDark
+            ? Colors.white.withValues(alpha: 0.1)
+            : Colors.white.withValues(alpha: 0.72),
         borderRadius: BorderRadius.circular(14),
       ),
       child: Column(
@@ -861,13 +1021,13 @@ class _HeroStat extends StatelessWidget {
         children: [
           Text(
             label,
-            style: const TextStyle(color: Colors.white70, fontSize: 10.5),
+            style: TextStyle(color: AppColors.textMuted(context), fontSize: 10.5),
           ),
           const SizedBox(height: 2),
           Text(
             value,
-            style: const TextStyle(
-              color: Colors.white,
+            style: TextStyle(
+              color: AppColors.textMain(context),
               fontSize: 14.5,
               fontWeight: FontWeight.w800,
             ),
@@ -891,6 +1051,7 @@ class _ModeTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final active = AppColors.pastelHighlightInk(context);
     return InkWell(
       borderRadius: BorderRadius.circular(14),
       onTap: onTap,
@@ -898,10 +1059,10 @@ class _ModeTab extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 11),
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: selected ? AppColors.secondary : Colors.white,
+          color: selected ? active : AppColors.card(context),
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: selected ? AppColors.secondary : AppColors.border,
+            color: selected ? active : AppColors.cardBorder(context),
           ),
         ),
         child: Text(
@@ -909,7 +1070,7 @@ class _ModeTab extends StatelessWidget {
           style: TextStyle(
             fontSize: 12.5,
             fontWeight: FontWeight.w700,
-            color: selected ? Colors.white : AppColors.textPrimary,
+            color: selected ? Colors.white : AppColors.textMain(context),
           ),
         ),
       ),

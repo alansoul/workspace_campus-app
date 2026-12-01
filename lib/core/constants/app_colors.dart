@@ -26,26 +26,47 @@ class AppColors {
   static const Color darkTextPrimary = Color(0xFFF1F5F9);
   static const Color darkTextSecondary = Color(0xFF94A3B8);
 
-  // Fluid Pastel Mesh Colors
+  // Fluid Pastel Studio Bento Colors (Inspired by modern pastel Bento UI)
   static const Color auroraPink = Color(0xFFFDE7F3);
   static const Color auroraLavender = Color(0xFFEEF2FF);
   static const Color auroraSky = Color(0xFFE0F2FE);
+  static const Color pastelCream = Color(0xFFF6F3FA);
+  static const Color inkNavy = Color(0xFF1A192E);
+  static const Color petrolTeal = Color(0xFF0E4D64);
 
   static bool isDark(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark;
 
   static Color bg(BuildContext context) =>
-      isDark(context) ? darkBackground : const Color(0xFFF5F7FB);
+      isDark(context) ? darkBackground : pastelCream;
 
   static Color card(BuildContext context) =>
       isDark(context) ? darkSurface : Colors.white;
 
   static Color cardBorder(BuildContext context) =>
-      isDark(context) ? darkBorder : border;
+      isDark(context) ? darkBorder : const Color(0xFFEAE5F3);
 
   static Color textMain(BuildContext context) =>
-      isDark(context) ? darkTextPrimary : textPrimary;
+      isDark(context) ? darkTextPrimary : inkNavy;
 
   static Color textMuted(BuildContext context) =>
       isDark(context) ? darkTextSecondary : textSecondary;
+
+  static Color pastelPeriwinkle(BuildContext context) =>
+      isDark(context) ? const Color(0xFF26234B) : const Color(0xFFDFDCFF);
+
+  static Color pastelBlush(BuildContext context) =>
+      isDark(context) ? const Color(0xFF3B202E) : const Color(0xFFF9DCE8);
+
+  static Color pastelMint(BuildContext context) =>
+      isDark(context) ? const Color(0xFF17362E) : const Color(0xFFCCF2E6);
+
+  static Color pastelApricot(BuildContext context) =>
+      isDark(context) ? const Color(0xFF3D291C) : const Color(0xFFFEE4CC);
+
+  static Color pastelSky(BuildContext context) =>
+      isDark(context) ? const Color(0xFF192F45) : const Color(0xFFDCEFFE);
+
+  static Color pastelHighlightInk(BuildContext context) =>
+      isDark(context) ? const Color(0xFF6366F1) : inkNavy;
 }

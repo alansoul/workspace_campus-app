@@ -4,11 +4,13 @@ import '../../../chat/presentation/screens/campus_chat_screen.dart';
 import '../../../freelance/presentation/screens/campus_freelance_screen.dart';
 
 class DedicatedAcademicsScreen extends StatelessWidget {
-  const DedicatedAcademicsScreen({super.key});
+  const DedicatedAcademicsScreen({super.key, this.initialTab = 0});
+
+  final int initialTab;
 
   @override
   Widget build(BuildContext context) {
-    return const CampusAcademicsScreen();
+    return CampusAcademicsScreen(initialTab: initialTab);
   }
 }
 
