@@ -194,9 +194,26 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'Academic Hub Directory',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: textMain),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Academic Hub Directory',
+                          style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800, color: textMain),
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: AppColors.pastelPeriwinkle(ctx),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          '${service.selectedBranch} · Sem ${service.selectedSemester}',
+                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: textMain),
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 12),
                   Flexible(
@@ -204,16 +221,17 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
                       shrinkWrap: true,
                       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                         crossAxisCount: 3,
-                        crossAxisSpacing: 8,
-                        mainAxisSpacing: 8,
-                        childAspectRatio: 1.25,
+                        crossAxisSpacing: 9,
+                        mainAxisSpacing: 9,
+                        childAspectRatio: 1.18,
                       ),
                       itemCount: allTools.length,
                       itemBuilder: (_, i) {
                         final tool = allTools[i];
                         final selected = _activeTab == tool.idx;
+                        final activeColor = AppColors.pastelHighlightInk(ctx);
                         return InkWell(
-                          borderRadius: BorderRadius.circular(18),
+                          borderRadius: BorderRadius.circular(20),
                           onTap: () {
                             setState(() => _activeTab = tool.idx);
                             Navigator.pop(ctx);
@@ -221,14 +239,17 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
                           child: Container(
                             padding: const EdgeInsets.all(8),
                             decoration: BoxDecoration(
-                              color: selected ? const Color(0xFF6366F1) : tool.tint,
-                              borderRadius: BorderRadius.circular(18),
+                              color: selected ? activeColor : tool.tint,
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(
+                                color: selected ? activeColor : border,
+                              ),
                             ),
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 Icon(tool.icon, size: 22, color: selected ? Colors.white : textMain),
-                                const SizedBox(height: 5),
+                                const SizedBox(height: 6),
                                 Text(
                                   tool.label,
                                   maxLines: 1,
@@ -573,20 +594,50 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Row(
-                children: extendedTabs
-                    .map(
-                      (tab) => Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: ChoiceChip(
-                          label: Text(tab.label,
-                              style: const TextStyle(fontSize: 11.5)),
-                          selected: _activeTab == tab.idx,
-                          onSelected: (_) =>
-                              setState(() => _activeTab = tab.idx),
+                children: extendedTabs.map((tab) {
+                  final selected = _activeTab == tab.idx;
+                  final activeColor = AppColors.pastelHighlightInk(context);
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: () => setState(() => _activeTab = tab.idx),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: selected ? activeColor : card,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: selected ? activeColor : border,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              tab.icon,
+                              size: 14,
+                              color: selected ? Colors.white : textMuted,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              tab.label,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: selected ? Colors.white : textMain,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    )
-                    .toList(),
+                    ),
+                  );
+                }).toList(),
               ),
             ),
 
@@ -716,11 +767,13 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
                             Container(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 9,
-                                vertical: 3,
+                                vertical: 4,
                               ),
                               decoration: BoxDecoration(
                                 color: slot.type.toLowerCase().contains('practical')
-                                    ? Colors.white.withValues(alpha: 0.78)
+                                    ? (isDark
+                                        ? Colors.white.withValues(alpha: 0.14)
+                                        : Colors.white.withValues(alpha: 0.85))
                                     : AppColors.pastelPeriwinkle(context),
                                 borderRadius: BorderRadius.circular(10),
                               ),
@@ -792,6 +845,58 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
                 ],
               ),
               const SizedBox(height: 10),
+              if (service.attendance.isNotEmpty)
+                Container(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isWarning
+                        ? AppColors.pastelApricot(context)
+                        : AppColors.pastelMint(context),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: isWarning
+                          ? AppColors.warning.withValues(alpha: 0.45)
+                          : AppColors.success.withValues(alpha: 0.45),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        isWarning
+                            ? Icons.warning_amber_rounded
+                            : Icons.verified_rounded,
+                        size: 20,
+                        color: isWarning ? AppColors.warning : AppColors.success,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Aggregate $overallAttendance% · ${service.attendance.where((a) => a.isBelowStatutory75).length} below 75%',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
+                                color: textMain,
+                              ),
+                            ),
+                            Text(
+                              isWarning
+                                  ? 'Attend upcoming lectures cleanly to restore 75% safe status'
+                                  : 'Meeting university 75% statutory requirement',
+                              style: TextStyle(fontSize: 11, color: textMuted),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               if (service.attendance.isEmpty)
                 Container(
                   padding: const EdgeInsets.all(24),
@@ -988,11 +1093,13 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
                           children: [
                             Container(
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 3,
+                                horizontal: 9,
+                                vertical: 4,
                               ),
                               decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.78),
+                                color: isDark
+                                    ? Colors.white.withValues(alpha: 0.14)
+                                    : Colors.white.withValues(alpha: 0.85),
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               child: Text(
@@ -1002,7 +1109,7 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
                                   fontWeight: FontWeight.w800,
                                   color: notice.isImportant
                                       ? AppColors.error
-                                      : AppColors.primary,
+                                      : AppColors.pastelHighlightInk(context),
                                 ),
                               ),
                             ),
@@ -1065,42 +1172,210 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
         ? Row(
             children: [
               Container(
-                width: 236,
+                width: 264,
                 decoration: BoxDecoration(
                   color: card,
                   border: Border(right: BorderSide(color: border)),
                 ),
                 child: Column(
                   children: [
-                    Expanded(
-                      child: ListView(
-                        padding: const EdgeInsets.all(10),
-                        children: [
-                          for (final railItem in [
-                            (idx: 9, label: 'Overview Hub', icon: Icons.dashboard_customize_outlined),
-                            (idx: 0, label: 'Timetable', icon: Icons.calendar_today_outlined),
-                            (idx: 1, label: 'Attendance (${service.attendance.length})', icon: Icons.verified_user_outlined),
-                            (idx: 2, label: 'Notices (${service.notices.length})', icon: Icons.campaign_outlined),
-                            ...extendedTabs.where((e) => e.idx != 9),
-                          ])
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 3),
-                              child: ListTile(
-                                dense: true,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                selected: _activeTab == railItem.idx,
-                                selectedTileColor: const Color(0xFF6366F1).withValues(alpha: 0.14),
-                                leading: Icon(railItem.icon, size: 18),
-                                title: Text(
-                                  railItem.label,
-                                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
-                                ),
-                                onTap: () => setState(() => _activeTab = railItem.idx),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 14, 14, 8),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.pastelPeriwinkle(context),
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: border),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.school_rounded,
+                              size: 18,
+                              color: AppColors.pastelHighlightInk(context),
+                            ),
+                            const SizedBox(width: 9),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Academic Hub',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w800,
+                                      color: textMain,
+                                    ),
+                                  ),
+                                  Text(
+                                    '${service.selectedBranch} · Sem ${service.selectedSemester}',
+                                    style: TextStyle(fontSize: 10.5, color: textMuted),
+                                  ),
+                                ],
                               ),
                             ),
+                            IconButton(
+                              tooltip: 'Quick Add',
+                              visualDensity: VisualDensity.compact,
+                              icon: Icon(
+                                Icons.add_circle_outline_rounded,
+                                size: 19,
+                                color: textMain,
+                              ),
+                              onPressed: () => _openQuickCreateMenu(service),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: ListView(
+                        padding: const EdgeInsets.fromLTRB(10, 4, 10, 10),
+                        children: [
+                          for (final group in [
+                            (
+                              header: 'CORE WORKSPACE',
+                              items: [
+                                (idx: 9, label: 'Overview Hub', icon: Icons.dashboard_customize_outlined),
+                                (idx: 0, label: 'Timetable', icon: Icons.calendar_today_outlined),
+                                (idx: 1, label: 'Attendance (${service.attendance.length})', icon: Icons.verified_user_outlined),
+                                (idx: 10, label: 'Calendar', icon: Icons.event_note_outlined),
+                                (idx: 11, label: 'Subjects', icon: Icons.menu_book_outlined),
+                              ],
+                            ),
+                            (
+                              header: 'COURSEWORK & EXAMS',
+                              items: [
+                                (idx: 3, label: 'Tasks (${service.tasks.where((t) => !t.isCompleted).length})', icon: Icons.task_alt_rounded),
+                                (idx: 4, label: 'Assignments (${service.assignments.length})', icon: Icons.assignment_outlined),
+                                (idx: 5, label: 'Exams & Labs', icon: Icons.school_outlined),
+                                (idx: 6, label: 'Notes & Q&A', icon: Icons.folder_copy_outlined),
+                              ],
+                            ),
+                            (
+                              header: 'CAMPUS & IDENTITY',
+                              items: [
+                                (idx: 2, label: 'Notices (${service.notices.length})', icon: Icons.campaign_outlined),
+                                (idx: 7, label: 'Events (${service.events.length})', icon: Icons.celebration_outlined),
+                                (idx: 8, label: 'Campus Desk', icon: Icons.support_agent_outlined),
+                                (idx: 12, label: 'Info & Profile', icon: Icons.badge_outlined),
+                                (idx: 13, label: 'MCP & Sync', icon: Icons.hub_outlined),
+                              ],
+                            ),
+                          ]) ...[
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(10, 10, 10, 5),
+                              child: Text(
+                                group.header,
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 0.7,
+                                  color: textMuted,
+                                ),
+                              ),
+                            ),
+                            for (final railItem in group.items)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 3),
+                                child: ListTile(
+                                  dense: true,
+                                  visualDensity: VisualDensity.compact,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(13),
+                                  ),
+                                  selected: _activeTab == railItem.idx,
+                                  selectedTileColor: AppColors.pastelHighlightInk(context)
+                                      .withValues(alpha: 0.14),
+                                  leading: Icon(
+                                    railItem.icon,
+                                    size: 17,
+                                    color: _activeTab == railItem.idx
+                                        ? AppColors.pastelHighlightInk(context)
+                                        : textMuted,
+                                  ),
+                                  title: Text(
+                                    railItem.label,
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: _activeTab == railItem.idx
+                                          ? FontWeight.w800
+                                          : FontWeight.w600,
+                                      color: textMain,
+                                    ),
+                                  ),
+                                  onTap: () => setState(() => _activeTab = railItem.idx),
+                                ),
+                              ),
+                          ],
                         ],
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(10, 4, 10, 12),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(16),
+                        onTap: () => setState(() => _activeTab = 12),
+                        child: Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: _activeTab == 12
+                                ? AppColors.pastelPeriwinkle(context)
+                                : (isDark
+                                    ? const Color(0xFF141B2D)
+                                    : const Color(0xFFF8FAFC)),
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: border),
+                          ),
+                          child: Row(
+                            children: [
+                              CircleAvatar(
+                                radius: 15,
+                                backgroundColor: AppColors.pastelHighlightInk(context),
+                                child: Text(
+                                  (user?.fullName.isNotEmpty == true
+                                          ? user!.fullName[0]
+                                          : 'A')
+                                      .toUpperCase(),
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 9),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      user?.fullName ?? 'Student Info',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w800,
+                                        color: textMain,
+                                      ),
+                                    ),
+                                    Text(
+                                      user?.rollNumber ?? '${service.selectedBranch} · Sem ${service.selectedSemester}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(fontSize: 10, color: textMuted),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Icon(Icons.chevron_right_rounded, size: 17, color: textMuted),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                   ],

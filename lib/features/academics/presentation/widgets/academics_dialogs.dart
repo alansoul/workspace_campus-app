@@ -18,78 +18,130 @@ Future<void> _showFormDialog({
   await showDialog<void>(
     context: context,
     builder: (ctx) => StatefulBuilder(
-      builder: (ctx, setDialogState) => AlertDialog(
-        backgroundColor: AppColors.card(ctx),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
-        title: Text(
-          title,
-          style: TextStyle(
-            fontWeight: FontWeight.w800,
-            fontSize: 17,
-            color: AppColors.textMain(ctx),
+      builder: (ctx, setDialogState) {
+        final textMain = AppColors.textMain(ctx);
+        final border = AppColors.cardBorder(ctx);
+        final isDark = AppColors.isDark(ctx);
+        return AlertDialog(
+          backgroundColor: AppColors.card(ctx),
+          surfaceTintColor: Colors.transparent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(28),
+            side: BorderSide(color: border),
           ),
-        ),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          titlePadding: const EdgeInsets.fromLTRB(22, 20, 22, 8),
+          contentPadding: const EdgeInsets.fromLTRB(22, 8, 22, 8),
+          actionsPadding: const EdgeInsets.fromLTRB(18, 6, 18, 16),
+          title: Row(
             children: [
-              bodyBuilder(ctx, setDialogState),
-              if (error != null) ...[
-                const SizedBox(height: 10),
-                Text(
-                  error!,
-                  style: const TextStyle(color: AppColors.error, fontSize: 12),
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: AppColors.pastelPeriwinkle(ctx),
+                  borderRadius: BorderRadius.circular(11),
                 ),
-              ],
+                child: Icon(
+                  Icons.auto_awesome_rounded,
+                  size: 18,
+                  color: AppColors.pastelHighlightInk(ctx),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  title,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 16.5,
+                    letterSpacing: -0.3,
+                    color: textMain,
+                  ),
+                ),
+              ),
             ],
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: saving ? null : () => Navigator.of(ctx).pop(),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: AppColors.pastelHighlightInk(ctx),
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  bodyBuilder(ctx, setDialogState),
+                  if (error != null) ...[
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? const Color(0xFF450A0A)
+                            : const Color(0xFFFEF2F2),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        error!,
+                        style: const TextStyle(color: AppColors.error, fontSize: 12),
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
-            onPressed: saving
-                ? null
-                : () async {
-                    setDialogState(() {
-                      saving = true;
-                      error = null;
-                    });
-                    final err = await onSubmit();
-                    if (!ctx.mounted) return;
-                    if (err == null) {
-                      Navigator.of(ctx).pop();
-                      onSuccess?.call();
-                    } else {
-                      setDialogState(() {
-                        saving = false;
-                        error = err;
-                      });
-                    }
-                  },
-            child: saving
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
-                    ),
-                  )
-                : Text(submitLabel),
           ),
-        ],
-      ),
+          actions: [
+            TextButton(
+              onPressed: saving ? null : () => Navigator.of(ctx).pop(),
+              style: TextButton.styleFrom(
+                foregroundColor: AppColors.textMuted(ctx),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.pastelHighlightInk(ctx),
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              onPressed: saving
+                  ? null
+                  : () async {
+                      setDialogState(() {
+                        saving = true;
+                        error = null;
+                      });
+                      final err = await onSubmit();
+                      if (!ctx.mounted) return;
+                      if (err == null) {
+                        Navigator.of(ctx).pop();
+                        onSuccess?.call();
+                      } else {
+                        setDialogState(() {
+                          saving = false;
+                          error = err;
+                        });
+                      }
+                    },
+              child: saving
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : Text(submitLabel, style: const TextStyle(fontWeight: FontWeight.w700)),
+            ),
+          ],
+        );
+      },
     ),
   );
 }

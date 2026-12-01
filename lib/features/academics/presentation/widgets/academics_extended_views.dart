@@ -19,27 +19,60 @@ class _EmptyStateCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = AppColors.isDark(context);
     return Container(
-      padding: const EdgeInsets.all(22),
+      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 26),
       decoration: BoxDecoration(
         color: AppColors.card(context),
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(26),
         border: Border.all(color: AppColors.cardBorder(context)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.22 : 0.03),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
+          ),
+        ],
       ),
       child: Column(
         children: [
-          Icon(icon, size: 32, color: AppColors.textMuted(context)),
-          const SizedBox(height: 8),
+          Container(
+            width: 52,
+            height: 52,
+            decoration: BoxDecoration(
+              color: AppColors.pastelPeriwinkle(context),
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Icon(
+              icon,
+              size: 26,
+              color: AppColors.pastelHighlightInk(context),
+            ),
+          ),
+          const SizedBox(height: 12),
           Text(
             message,
             textAlign: TextAlign.center,
-            style: TextStyle(color: AppColors.textMuted(context), fontSize: 13),
+            style: TextStyle(
+              color: AppColors.textMuted(context),
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
           ),
           if (actionLabel != null && onAction != null) ...[
-            const SizedBox(height: 12),
-            FilledButton.tonal(
+            const SizedBox(height: 14),
+            FilledButton.tonalIcon(
               onPressed: onAction,
-              child: Text(actionLabel!),
+              icon: const Icon(Icons.add_rounded, size: 16),
+              label: Text(
+                actionLabel!,
+                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+              ),
+              style: FilledButton.styleFrom(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
             ),
           ],
         ],
@@ -63,45 +96,137 @@ class _SectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.textMain(context),
-                ),
-              ),
-              Text(
-                subtitle,
-                style: TextStyle(
-                  fontSize: 11.5,
-                  color: AppColors.textMuted(context),
-                ),
-              ),
-            ],
+    final isDark = AppColors.isDark(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
+      decoration: BoxDecoration(
+        color: AppColors.card(context),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: AppColors.cardBorder(context)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.18 : 0.03),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
           ),
-        ),
-        if (actionLabel != null && onAction != null)
-          FilledButton.icon(
-            onPressed: onAction,
-            icon: const Icon(Icons.add_rounded, size: 16),
-            label: Text(actionLabel!, style: const TextStyle(fontSize: 12)),
-            style: FilledButton.styleFrom(
-              backgroundColor: AppColors.pastelHighlightInk(context),
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.3,
+                    color: AppColors.textMain(context),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.textMuted(context),
+                  ),
+                ),
+              ],
             ),
           ),
-      ],
+          if (actionLabel != null && onAction != null) ...[
+            const SizedBox(width: 10),
+            FilledButton.icon(
+              onPressed: onAction,
+              icon: const Icon(Icons.add_rounded, size: 16),
+              label: Text(
+                actionLabel!,
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+              ),
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.pastelHighlightInk(context),
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _SegmentedPillBar extends StatelessWidget {
+  const _SegmentedPillBar({
+    required this.items,
+    required this.selectedIdx,
+    required this.onSelect,
+  });
+
+  final List<({int idx, String label, IconData icon})> items;
+  final int selectedIdx;
+  final ValueChanged<int> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = AppColors.isDark(context);
+    final activeColor = AppColors.pastelHighlightInk(context);
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF141B2D) : const Color(0xFFEEF2FF),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.cardBorder(context)),
+      ),
+      child: Row(
+        children: items.map((item) {
+          final selected = item.idx == selectedIdx;
+          return Expanded(
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: () => onSelect(item.idx),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                decoration: BoxDecoration(
+                  color: selected ? activeColor : Colors.transparent,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      item.icon,
+                      size: 15,
+                      color: selected ? Colors.white : AppColors.textMuted(context),
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        item.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: selected ? Colors.white : AppColors.textMain(context),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }).toList(),
+      ),
     );
   }
 }
@@ -537,18 +662,19 @@ class _NotesAndForumSectionState extends State<NotesAndForumSection> {
               : showCreateQuestionDialog(context, widget.service),
         ),
         const SizedBox(height: 10),
-        Row(
-          children: [
-            ChoiceChip(
-              label: Text('Notes & PYQs (${widget.service.notes.length})'),
-              selected: _subTab == 0,
-              onSelected: (_) => setState(() => _subTab = 0),
+        _SegmentedPillBar(
+          selectedIdx: _subTab,
+          onSelect: (idx) => setState(() => _subTab = idx),
+          items: [
+            (
+              idx: 0,
+              label: 'Notes & PYQs (${widget.service.notes.length})',
+              icon: Icons.folder_copy_rounded,
             ),
-            const SizedBox(width: 8),
-            ChoiceChip(
-              label: Text('Q&A Forum (${widget.service.questions.length})'),
-              selected: _subTab == 1,
-              onSelected: (_) => setState(() => _subTab = 1),
+            (
+              idx: 1,
+              label: 'Q&A Forum (${widget.service.questions.length})',
+              icon: Icons.forum_rounded,
             ),
           ],
         ),
@@ -572,6 +698,22 @@ class _NotesAndForumSectionState extends State<NotesAndForumSection> {
                   ),
                   child: Row(
                     children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(
+                            alpha: AppColors.isDark(context) ? 0.14 : 0.78,
+                          ),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Icon(
+                          Icons.description_outlined,
+                          size: 20,
+                          color: textMain,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -591,13 +733,14 @@ class _NotesAndForumSectionState extends State<NotesAndForumSection> {
                                   TextStyle(fontSize: 11.5, color: textMuted),
                             ),
                             Text(
-                              'By ${n.authorName}',
+                              'Shared by ${n.authorName}',
                               style:
                                   TextStyle(fontSize: 11, color: textMuted),
                             ),
                           ],
                         ),
                       ),
+                      const SizedBox(width: 8),
                       FilledButton.tonalIcon(
                         onPressed: () async {
                           await widget.service.recordNoteDownload(n.id);
@@ -607,8 +750,13 @@ class _NotesAndForumSectionState extends State<NotesAndForumSection> {
                                 mode: LaunchMode.externalApplication);
                           }
                         },
-                        icon: const Icon(Icons.download_rounded, size: 16),
-                        label: const Text('Open'),
+                        icon: const Icon(Icons.open_in_new_rounded, size: 15),
+                        label: const Text('Open', style: TextStyle(fontSize: 12)),
+                        style: FilledButton.styleFrom(
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(13),
+                          ),
+                        ),
                       ),
                     ],
                   ),
@@ -729,25 +877,39 @@ class EventsSection extends StatelessWidget {
                           padding: const EdgeInsets.symmetric(
                               horizontal: 9, vertical: 3),
                           decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.78),
+                            color: AppColors.isDark(context)
+                                ? Colors.white.withValues(alpha: 0.14)
+                                : Colors.white.withValues(alpha: 0.85),
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: Text(
                             evt.category,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 10.5,
                               fontWeight: FontWeight.w800,
-                              color: AppColors.inkNavy,
+                              color: AppColors.isDark(context)
+                                  ? Colors.white
+                                  : AppColors.inkNavy,
                             ),
                           ),
                         ),
                         const Spacer(),
-                        Text(
-                          '${evt.registeredCount} going',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w700,
-                            color: textMain,
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(
+                              alpha: AppColors.isDark(context) ? 0.25 : 0.05,
+                            ),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            '${evt.registeredCount} going',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: textMain,
+                            ),
                           ),
                         ),
                       ],
@@ -838,29 +1000,26 @@ class _CampusDeskSectionState extends State<CampusDeskSection> {
                   : showCreateComplaintDialog(context, widget.service),
         ),
         const SizedBox(height: 10),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              ChoiceChip(
-                label: Text('Faculty (${widget.service.facultyList.length})'),
-                selected: _subTab == 0,
-                onSelected: (_) => setState(() => _subTab = 0),
-              ),
-              const SizedBox(width: 8),
-              ChoiceChip(
-                label: Text('Lost & Found (${widget.service.lostItems.length})'),
-                selected: _subTab == 1,
-                onSelected: (_) => setState(() => _subTab = 1),
-              ),
-              const SizedBox(width: 8),
-              ChoiceChip(
-                label: Text('Help Desk (${widget.service.complaints.length})'),
-                selected: _subTab == 2,
-                onSelected: (_) => setState(() => _subTab = 2),
-              ),
-            ],
-          ),
+        _SegmentedPillBar(
+          selectedIdx: _subTab,
+          onSelect: (idx) => setState(() => _subTab = idx),
+          items: [
+            (
+              idx: 0,
+              label: 'Faculty (${widget.service.facultyList.length})',
+              icon: Icons.badge_rounded,
+            ),
+            (
+              idx: 1,
+              label: 'Lost & Found (${widget.service.lostItems.length})',
+              icon: Icons.find_in_page_rounded,
+            ),
+            (
+              idx: 2,
+              label: 'Help Desk (${widget.service.complaints.length})',
+              icon: Icons.support_agent_rounded,
+            ),
+          ],
         ),
         const SizedBox(height: 12),
         if (_subTab == 0) ...[
@@ -880,25 +1039,51 @@ class _CampusDeskSectionState extends State<CampusDeskSection> {
                     borderRadius: BorderRadius.circular(22),
                     border: Border.all(color: border),
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  child: Row(
                     children: [
-                      Text(
-                        f.name,
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                          color: textMain,
+                      Container(
+                        width: 42,
+                        height: 42,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(
+                            alpha: AppColors.isDark(context) ? 0.14 : 0.78,
+                          ),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        alignment: Alignment.center,
+                        child: Text(
+                          f.name.isNotEmpty ? f.name[0].toUpperCase() : 'F',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                            color: textMain,
+                          ),
                         ),
                       ),
-                      const SizedBox(height: 3),
-                      Text(
-                        '${f.department} · ${f.cabin}',
-                        style: TextStyle(fontSize: 12, color: textMuted),
-                      ),
-                      Text(
-                        'Hours: ${f.officeHours}${f.email.isNotEmpty ? ' · ${f.email}' : ''}',
-                        style: TextStyle(fontSize: 11.5, color: textMain),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              f.name,
+                              style: TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w800,
+                                color: textMain,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${f.department} · ${f.cabin}',
+                              style: TextStyle(fontSize: 12, color: textMuted),
+                            ),
+                            Text(
+                              'Hours: ${f.officeHours}${f.email.isNotEmpty ? ' · ${f.email}' : ''}',
+                              style: TextStyle(fontSize: 11.5, color: textMain),
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
