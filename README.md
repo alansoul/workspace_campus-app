@@ -1,114 +1,107 @@
 # Campus Mobile & Desktop (`campus_mobile`)
 
-> Native **Android (`.apk`)** and **Windows Desktop (`.exe`)** Flutter client for **Northstar Campus**, backed by `campus-api`.
+**Cross-platform Flutter client for Northstar Campus — serving global universities and students on Android (`.apk`), Windows Desktop (`.exe`), iOS, and Web from a unified Dart/Riverpod codebase.**
 
 ---
 
-## 1. Tech Stack & Capabilities
+## Key Features & Adaptive UI
 
-- **Framework:** Flutter (`sdk: ^3.13.7`)
-- **State Management:** `flutter_riverpod` (`StateNotifierProvider` + `Provider`)
-- **Networking:** `dio` with `AuthInterceptor` (`QueuedInterceptor` for Bearer injection, cookie capture, and automatic `401` token refresh)
-- **Secure Storage:** `flutter_secure_storage` (Android `encryptedSharedPreferences`, iOS Keychain, Windows Credential Manager)
-- **Real-Time & Media:** `socket_io_client`, `livekit_client`
-- **UI & Assets:** `google_fonts` (Inter), `flutter_svg`, `image_picker`, Material 3
+| Feature Area | Description | Adaptive Presentation |
+| :--- | :--- | :--- |
+| **Multi-Tenant Authentication** | Institutional email domain resolution, OTP login/registration, Google OAuth, password recovery, and campus linking | Glassmorphic fluid backdrop, 6-digit OTP autofill boxes, hardware keystore persistence (`FlutterSecureStorage`) |
+| **Mobile Pastel Studio Bento (`< 900px`)** | Progress ring hero (`RadialProgressRing`), Mochi card, diagonal-hatched weekly activity chart (`HatchedBarChart`), `2x2` `PastelBentoTile` launchpad, and `FloatingPastelDock` | Touch-ergonomic cards, bottom quick-create sheet (`+`), safe-area bottom insets |
+| **Desktop Bento Workspace (`>= 900px`)** | Full-width rail + workspace Bento grid, live question activity pulse, customizable Light/Dark Obsidian Moon theme (`appThemeProvider`) | Keyboard navigation, wide-screen grid cards, quick-jump drawers |
+| **University Academics Hub** | Attendance `75%` recovery calculator, timetables, tasks, assignments, exams, practicals, lecture drive notes, Q&A forum, events + RSVPs, faculty directory, lost & found, grievances, Gmail circular sync | Tabbed hub with native dialogs wired to live PostgreSQL CRUD endpoints |
+| **Freelance & Escrow Marketplace** | Campus project listings, peer proposal bidding, transactional contract award, and client-authorized escrow release ledger (`WaveSparkline` summary) | Real-time status pills and contract milestone sheets |
+| **Real-Time Chat & Calls** | Socket.IO workspace channels, direct messaging, file sharing, presence indicators, and LiveKit WebRTC call rooms | Adaptive Light/Dark chat bubbles and call sheets |
+| **Mochi AI Copilot & Studio** | Native interactive `MochiAvatarWidget` with coat customization (`mochi_settings.dart`), live activity tracking, and BYOK/system copilot sheet | Animated canvas companion with Dark/Light contrast adaptation |
+| **Institution Admin Console** | Live tenant overview KPIs, user account status moderation (`ACTIVE`/`SUSPENDED`), and grievance workflow triage | Dedicated `AdminConsoleView` gated to institutional admins |
 
 ---
 
-## 2. Architecture Overview
+## Architecture Overview
+
+Source: [campus-mobile-architecture.mmd](docs/diagrams/campus-mobile-architecture.mmd)
 
 ```mermaid
-flowchart TD
-  Main["lib/main.dart<br/>ProviderScope + CampusWorkspaceApp"]
+flowchart TB
+  Boot["main.dart<br/>ProviderScope + SentryFlutter + Light/Dark Themes"]
+  AuthCtrl["AuthController -> LoginScreen | DashboardShell"]
 
-  subgraph Core["lib/core/ (Shared Infrastructure)"]
-    Endpoints["constants/api_endpoints.dart"]
-    Colors["constants/app_colors.dart"]
-    DioClient["network/api_client.dart<br/>(Dio Provider)"]
-    AuthInt["network/auth_interceptor.dart<br/>(Bearer + Cookie + 401 Refresh)"]
-    Storage["storage/secure_storage_service.dart<br/>(FlutterSecureStorage)"]
+  subgraph Core["lib/core/ & lib/shared/"]
+    API["network/api_client.dart + AuthInterceptor (401 Refresh)"]
+    Storage["storage/secure_storage_service.dart (Keystore / Keychain)"]
+    Theme["theme/app_theme.dart + constants/app_colors.dart"]
+    Pastel["shared/widgets/pastel_bento_widgets.dart"]
   end
 
-  subgraph AuthFeature["features/auth/"]
-    AuthCtrl["AuthController<br/>(StateNotifierProvider)"]
-    AuthRepo["AuthRepository"]
-    UserMod["UserModel"]
-    LoginUI["LoginScreen"]
+  subgraph Shell["Adaptive DashboardShell (900px Breakpoint)"]
+    Desktop["Desktop Bento Dashboard (>= 900px)"]
+    Mobile["Mobile Pastel Studio Home (< 900px)"]
   end
 
-  subgraph DashFeature["features/dashboard/"]
-    DashShell["DashboardShell<br/>(NavigationBar + Admin/Profile Tabs)"]
-    EdgeOverlay["EdgeSwitcherOverlay"]
-    Capsule["CapsuleCard"]
-    ModuleScreens["module_screens.dart<br/>(Academics, Channels, Freelance Placeholders)"]
+  subgraph Modules["Implemented Features (lib/features/*)"]
+    Acad["academics/"]
+    Admin["admin/"]
+    Chat["chat/"]
+    Copilot["copilot/ & settings/"]
+    Freelance["freelance/"]
   end
 
-  subgraph Planned["Empty Feature Folders (Planned)"]
-    AcadF["features/academics/"]
-    ChatF["features/chat/"]
-    FreeF["features/freelance/"]
-    AiF["features/ai/"]
-  end
-
-  subgraph Targets["Platform Targets"]
-    Android["android/ -> .apk"]
-    Windows["windows/ -> .exe"]
-    iOSWeb["ios/ & web/"]
-  end
-
-  Main --> AuthCtrl
-  AuthCtrl --> LoginUI
-  AuthCtrl --> DashShell
-
-  AuthCtrl --> AuthRepo
-  AuthRepo --> DioClient
-  AuthRepo --> Storage
-  AuthRepo --> UserMod
-
-  DioClient --> Endpoints
-  DioClient --> AuthInt
-  AuthInt --> Storage
-
-  DashShell --> EdgeOverlay
-  DashShell --> Capsule
-  DashShell --> ModuleScreens
-
-  ModuleScreens -.-> Planned
-  Main --> Targets
+  Boot --> AuthCtrl --> Shell --> Modules
+  Modules --> Core
 ```
 
 ---
 
-## 3. Source Structure
+## Local Development Setup
 
-- [lib/main.dart](lib/main.dart) — `ProviderScope` bootstrap and `CampusWorkspaceApp` auth router
-- `lib/core/`
-  - `constants/` — [api_endpoints.dart](lib/core/constants/api_endpoints.dart), [app_colors.dart](lib/core/constants/app_colors.dart)
-  - `network/` — [api_client.dart](lib/core/network/api_client.dart), [auth_interceptor.dart](lib/core/network/auth_interceptor.dart)
-  - `storage/` — [secure_storage_service.dart](lib/core/storage/secure_storage_service.dart)
-- `lib/features/`
-  - `auth/` — [user_model.dart](lib/features/auth/data/models/user_model.dart), [auth_repository.dart](lib/features/auth/data/auth_repository.dart), [auth_controller.dart](lib/features/auth/presentation/controllers/auth_controller.dart), [login_screen.dart](lib/features/auth/presentation/screens/login_screen.dart)
-  - `dashboard/` — [dashboard_shell.dart](lib/features/dashboard/presentation/screens/dashboard_shell.dart), [module_screens.dart](lib/features/dashboard/presentation/screens/module_screens.dart), [capsule_card.dart](lib/features/dashboard/presentation/widgets/capsule_card.dart), [edge_switcher_overlay.dart](lib/features/dashboard/presentation/widgets/edge_switcher_overlay.dart)
-  - `academics/`, `ai/`, `chat/`, `freelance/` — Reserved feature directories
+### Prerequisites
+- Flutter SDK `^3.13.7` (with Dart SDK)
+- Visual Studio C++ workload (Windows Desktop builds) or Android SDK/Emulator
+- Optional: local `campus-api` running on port `4000` (otherwise defaults to `https://workspace-campus-api.onrender.com/api`)
 
----
-
-## 4. Development & Release Builds
+### Run Locally
 
 ```powershell
-# Install packages & run static checks
+cd campus_mobile
 flutter pub get
-flutter analyze
+
+# Windows Desktop connecting to local campus-api
+flutter run -d windows --dart-define=API_URL=http://localhost:4000/api
+
+# Android Emulator connecting to host machine localhost:4000
+flutter run -d android --dart-define=API_URL=http://10.0.2.2:4000/api
+
+# Browser Live Preview
+flutter run -d web-server --web-hostname 0.0.0.0 --web-port 8080 --dart-define=API_URL=http://localhost:4000/api
+```
+
+*Security Note:* `ApiEndpoints.isSecureEndpoint()` requires `https://` for all remote hosts and restricts cleartext `http://` to `localhost`, `127.0.0.1`, and `10.0.2.2`. Pass `--dart-define=SENTRY_DSN=...` for optional release crash telemetry (`sendDefaultPii = false`).
+
+---
+
+## Testing & Release Builds
+
+```powershell
+dart format --output=none --set-exit-if-changed lib test
+flutter analyze --no-fatal-infos
 flutter test
 
-# Run locally
-flutter run -d windows
-flutter run -d android
-
-# Build Android APK -> build/app/outputs/flutter-apk/app-release.apk
-flutter build apk --release
-
-# Build Windows EXE -> build/windows/x64/runner/Release/campus_mobile.exe
-# Note: Distribute the entire Release/ directory (EXE + DLLs + data/)
-flutter build windows --release
+# Build release artifacts
+flutter build apk --release        # build/app/outputs/flutter-apk/app-release.apk
+flutter build windows --release    # build/windows/x64/runner/Release/campus_mobile.exe
 ```
+
+*(Note: Distribute the entire `Release/` folder for Windows, as `campus_mobile.exe` requires its sibling DLLs and `data/` directory.)*
+
+---
+
+## Documentation Hub
+
+- **[Mobile & Desktop Architecture](docs/architecture/mobile-desktop-architecture.md)**
+- **[Local Setup Guide](docs/dev/local-setup.md)**
+- **[Testing & CI Guide](docs/dev/testing-guide.md)**
+- **[Architecture Decision Records](docs/adr/README.md)**
+- **[Project Structure Reference](docs/project-structure.md)** · **[File Map](FILE_MAP.md)**
+- **[Contributing](CONTRIBUTING.md)** · **[Security Policy](SECURITY.md)**
