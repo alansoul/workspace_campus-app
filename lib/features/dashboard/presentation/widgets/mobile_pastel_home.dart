@@ -155,7 +155,7 @@ class _MobilePastelHomeState extends ConsumerState<MobilePastelHome> {
     return RefreshIndicator(
       onRefresh: academics.fetchAll,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 16, 18, 118),
+        padding: const EdgeInsets.fromLTRB(18, 16, 18, 138),
         children: [
           // Top Greeting & Status Pill (Image 1 & 6 style)
           Row(

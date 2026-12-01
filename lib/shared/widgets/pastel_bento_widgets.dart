@@ -434,7 +434,7 @@ class PastelBentoTile extends StatelessWidget {
         borderRadius: BorderRadius.circular(26),
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             color: backgroundColor,
             borderRadius: BorderRadius.circular(26),
@@ -468,10 +468,11 @@ class PastelBentoTile extends StatelessWidget {
                       Expanded(
                         child: Text(
                           title,
-                          maxLines: 1,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 13.5,
+                            fontSize: 12.8,
+                            height: 1.15,
                             fontWeight: FontWeight.w800,
                             color: textMain,
                           ),
@@ -479,8 +480,8 @@ class PastelBentoTile extends StatelessWidget {
                       ),
                       const SizedBox(width: 6),
                       Container(
-                        width: 30,
-                        height: 30,
+                        width: 28,
+                        height: 28,
                         decoration: BoxDecoration(
                           color: isDark
                               ? Colors.white.withValues(alpha: 0.14)

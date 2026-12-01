@@ -75,7 +75,9 @@ class _ObsidianMoonToggleState extends ConsumerState<ObsidianMoonToggle>
       }
     }
 
-    final height = widget.width * (360 / 560);
+    final height = themeCfg.studioBackdrop
+        ? widget.width * (360 / 560)
+        : widget.width * (176 / 316);
 
     return Semantics(
       toggled: isDark,
@@ -126,10 +128,20 @@ class _ObsidianMoonPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final sx = size.width / 560.0;
-    final sy = size.height / 360.0;
-    canvas.save();
-    canvas.scale(sx, sy);
+    final double sx;
+    final double sy;
+    if (studioBackdrop) {
+      sx = size.width / 560.0;
+      sy = size.height / 360.0;
+      canvas.save();
+      canvas.scale(sx, sy);
+    } else {
+      sx = size.width / 316.0;
+      sy = size.height / 176.0;
+      canvas.save();
+      canvas.scale(sx, sy);
+      canvas.translate(-122.0, -92.0);
+    }
 
     final glowColor = Color(accent.glow.toARGB32() | 0xFF000000);
 

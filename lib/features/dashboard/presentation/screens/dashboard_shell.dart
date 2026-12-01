@@ -220,9 +220,11 @@ class DashboardShell extends ConsumerWidget {
           elevation: 0,
           shape: Border(bottom: BorderSide(color: border)),
           actions: [
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              child: ObsidianMoonToggle(width: isDesktop ? 68 : 54),
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: ObsidianMoonToggle(width: isDesktop ? 68 : 62),
+              ),
             ),
             const SizedBox(width: 2),
             if (isDesktop)

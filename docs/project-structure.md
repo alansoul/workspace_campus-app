@@ -7,18 +7,18 @@
 
 | Status | File | What It Is For |
 | :--- | :--- | :--- |
-| `✏️ Edited` | [`lib/core/constants/api_endpoints.dart`](../lib/core/constants/api_endpoints.dart) | ✅ Backend base URL & auth/university API routes |
 | `✏️ Edited` | [`lib/features/academics/presentation/screens/campus_academics_screen.dart`](../lib/features/academics/presentation/screens/campus_academics_screen.dart) | 🎨 Screen UI (CampusAcademicsScreen) |
-| `🆕 New` | [`lib/features/academics/presentation/widgets/academics_sidebar_sections.dart`](../lib/features/academics/presentation/widgets/academics_sidebar_sections.dart) | 🎨 Academic Hub Overview Bento — Clean summary + quick-launch tiles |
+| `✏️ Edited` | [`lib/features/academics/presentation/widgets/academics_dialogs.dart`](../lib/features/academics/presentation/widgets/academics_dialogs.dart) | 🎨 UI widget |
+| `✏️ Edited` | [`lib/features/academics/presentation/widgets/academics_extended_views.dart`](../lib/features/academics/presentation/widgets/academics_extended_views.dart) | 🎨 UI widget (_EmptyStateCard) |
+| `✏️ Edited` | [`lib/features/academics/presentation/widgets/academics_sidebar_sections.dart`](../lib/features/academics/presentation/widgets/academics_sidebar_sections.dart) | 🎨 Academic Hub Overview Bento — Clean summary + quick-launch tiles |
+| `✏️ Edited` | [`lib/features/dashboard/presentation/screens/dashboard_shell.dart`](../lib/features/dashboard/presentation/screens/dashboard_shell.dart) | 🎨 Top AppBar, Home/Admin/Profile tabs & Copilot sheet |
+| `✏️ Edited` | [`lib/features/dashboard/presentation/widgets/mobile_pastel_home.dart`](../lib/features/dashboard/presentation/widgets/mobile_pastel_home.dart) | 🎨 UI widget (MobilePastelHome) |
+| `✏️ Edited` | [`lib/shared/widgets/obsidian_moon_toggle.dart`](../lib/shared/widgets/obsidian_moon_toggle.dart) | 🎨 3D Brushed Liquid-Chrome <-> Depressed Obsidian Crescent Pill Toggle |
+| `✏️ Edited` | [`lib/shared/widgets/pastel_bento_widgets.dart`](../lib/shared/widgets/pastel_bento_widgets.dart) | 🎨 Circular radial gauge widget matching pastel progress hero cards. |
+| `✏️ Edited` | [`lib/core/constants/api_endpoints.dart`](../lib/core/constants/api_endpoints.dart) | ✅ Backend base URL & auth/university API routes |
 | `🆕 New` | [`lib/features/copilot/data/models/atlas_animations.dart`](../lib/features/copilot/data/models/atlas_animations.dart) | ✅ Dart module (AtlasExpression) |
 | `✏️ Edited` | [`lib/features/copilot/data/models/mochi_settings.dart`](../lib/features/copilot/data/models/mochi_settings.dart) | ✅ Dart module (MochiMood) |
 | `🆕 New` | [`lib/features/copilot/presentation/screens/atlas_copilot_screen.dart`](../lib/features/copilot/presentation/screens/atlas_copilot_screen.dart) | 🎨 Screen UI (AtlasSidebarSection) |
-| `✏️ Edited` | [`lib/features/copilot/presentation/screens/mochi_copilot_sheet.dart`](../lib/features/copilot/presentation/screens/mochi_copilot_sheet.dart) | 🎨 Screen UI (MochiCopilotSheet) |
-| `🆕 New` | [`lib/features/copilot/presentation/widgets/atlas_avatar_widget.dart`](../lib/features/copilot/presentation/widgets/atlas_avatar_widget.dart) | 🎨 UI widget (_EmojiParticle) |
-| `✏️ Edited` | [`lib/features/copilot/presentation/widgets/mochi_avatar_widget.dart`](../lib/features/copilot/presentation/widgets/mochi_avatar_widget.dart) | 🎨 UI widget (MochiAvatarWidget) |
-| `✏️ Edited` | [`lib/features/dashboard/presentation/screens/dashboard_shell.dart`](../lib/features/dashboard/presentation/screens/dashboard_shell.dart) | 🎨 Top AppBar, Home/Admin/Profile tabs & Copilot sheet |
-| `✏️ Edited` | [`lib/features/dashboard/presentation/widgets/desktop_bento_dashboard.dart`](../lib/features/dashboard/presentation/widgets/desktop_bento_dashboard.dart) | 🎨 UI widget (DesktopBentoDashboard) |
-| `✏️ Edited` | [`lib/features/dashboard/presentation/widgets/mobile_pastel_home.dart`](../lib/features/dashboard/presentation/widgets/mobile_pastel_home.dart) | 🎨 UI widget (MobilePastelHome) |
 
 ---
 
@@ -26,7 +26,7 @@
 
 ```text
 campus_mobile/                                         # Flutter multi-platform app (Android APK, Windows EXE, Web)
-├── pubspec.yaml                                       # Dependencies, SDK version & bundled asset paths [Edited]
+├── pubspec.yaml                                       # Dependencies, SDK version & bundled asset paths
 ├── analysis_options.yaml                              # Dart static analyzer & lint rules
 ├── README.md                                          # Architecture diagram & setup guide [Edited]
 ├── lib/                                               # Your main Dart & Flutter app code
@@ -54,9 +54,9 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │       ├── screens/                           # 🎨 Screen UI pages
 │   │   │       │   └── campus_academics_screen.dart   # 🎨 Screen UI (CampusAcademicsScreen) [Edited]
 │   │   │       └── widgets/                           # 🎨 Reusable UI widgets
-│   │   │           ├── academics_dialogs.dart         # 🎨 UI widget [New]
-│   │   │           ├── academics_extended_views.dart  # 🎨 UI widget (_EmptyStateCard) [New]
-│   │   │           └── academics_sidebar_sections.dart   # 🎨 Academic Hub Overview Bento — Clean summary + quick-launch tiles [New]
+│   │   │           ├── academics_dialogs.dart         # 🎨 UI widget [Edited]
+│   │   │           ├── academics_extended_views.dart  # 🎨 UI widget (_EmptyStateCard) [Edited]
+│   │   │           └── academics_sidebar_sections.dart   # 🎨 Academic Hub Overview Bento — Clean summary + quick-launch tiles [Edited]
 │   │   ├── admin/                                     # Feature module folder
 │   │   │   ├── data/                                  # Data layer
 │   │   │   │   └── services/                          # API & platform services
@@ -137,8 +137,8 @@ campus_mobile/                                         # Flutter multi-platform 
 │   ├── shared/                                        # Shared UI components used across screens
 │   │   └── widgets/                                   # Reusable UI widgets
 │   │       ├── northstar_logo.dart                    # 🎨 Custom vector Northstar logo (3D tilt, 60 sparkles, 4 modes)
-│   │       ├── obsidian_moon_toggle.dart              # 🎨 3D Brushed Liquid-Chrome <-> Depressed Obsidian Crescent Pill Toggle [New]
-│   │       └── pastel_bento_widgets.dart              # 🎨 Circular radial gauge widget matching pastel progress hero cards. [New]
+│   │       ├── obsidian_moon_toggle.dart              # 🎨 3D Brushed Liquid-Chrome <-> Depressed Obsidian Crescent Pill Toggle [Edited]
+│   │       └── pastel_bento_widgets.dart              # 🎨 Circular radial gauge widget matching pastel progress hero cards. [Edited]
 │   └── main.dart                                      # ✅ App entry: Sentry setup, Material 3 theme, Splash & Auth gate [Edited]
 ├── assets/logo/                                       # 🖼️ Northstar vector SVG logo files (static, mark & 4.4s animated)
 │   ├── northstar-logo-animated.svg                    # 🖼️ Exact 4.4s CSS-animated SVG (60 sparkles + comet)
