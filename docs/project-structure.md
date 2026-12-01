@@ -7,18 +7,18 @@
 
 | Status | File | What It Is For |
 | :--- | :--- | :--- |
+| `🆕 New` | [`CONTRIBUTING.md`](../CONTRIBUTING.md) | 📘 Doc: Contributing to Campus Mobile & Desktop (`workspace_campus-app`) |
+| `✏️ Edited` | [`README.md`](../README.md) | Architecture diagram & setup guide |
+| `🆕 New` | [`SECURITY.md`](../SECURITY.md) | 📘 Doc: Security Policy (`campus_mobile`) |
+| `🆕 New` | [`docs/adr/README.md`](../docs/adr/README.md) | 📘 Doc: Architecture Decision Records (`campus_mobile`) |
+| `🆕 New` | [`docs/architecture/mobile-desktop-architecture.md`](../docs/architecture/mobile-desktop-architecture.md) | 📘 Doc: Mobile & Desktop Architecture (`campus_mobile`) |
+| `🆕 New` | [`docs/dev/local-setup.md`](../docs/dev/local-setup.md) | 📘 Doc: Local Setup Guide (`campus_mobile`) |
+| `🆕 New` | [`docs/diagrams/campus-mobile-architecture.mmd`](../docs/diagrams/campus-mobile-architecture.mmd) | Project file |
 | `✏️ Edited` | [`lib/core/constants/api_endpoints.dart`](../lib/core/constants/api_endpoints.dart) | ✅ Backend base URL & auth/university API routes |
 | `✏️ Edited` | [`lib/core/constants/app_colors.dart`](../lib/core/constants/app_colors.dart) | 🎨 Global UI colors (primary, aurora pastels, text, borders) |
 | `✏️ Edited` | [`lib/features/academics/data/models/academics_models.dart`](../lib/features/academics/data/models/academics_models.dart) | ✅ Model (TimetableSlotModel) |
 | `✏️ Edited` | [`lib/features/academics/data/services/academics_service.dart`](../lib/features/academics/data/services/academics_service.dart) | ✅ Service (AcademicsService) |
 | `✏️ Edited` | [`lib/features/academics/presentation/screens/campus_academics_screen.dart`](../lib/features/academics/presentation/screens/campus_academics_screen.dart) | 🎨 Screen UI (CampusAcademicsScreen) |
-| `🆕 New` | [`lib/features/academics/presentation/widgets/academics_dialogs.dart`](../lib/features/academics/presentation/widgets/academics_dialogs.dart) | 🎨 UI widget |
-| `🆕 New` | [`lib/features/academics/presentation/widgets/academics_extended_views.dart`](../lib/features/academics/presentation/widgets/academics_extended_views.dart) | 🎨 UI widget (_EmptyStateCard) |
-| `🆕 New` | [`lib/features/admin/data/services/admin_service.dart`](../lib/features/admin/data/services/admin_service.dart) | ✅ Service (AdminUserRow) |
-| `🆕 New` | [`lib/features/admin/presentation/views/admin_console_view.dart`](../lib/features/admin/presentation/views/admin_console_view.dart) | 🎨 Widget (AdminConsoleView) |
-| `✏️ Edited` | [`lib/features/auth/data/models/user_model.dart`](../lib/features/auth/data/models/user_model.dart) | ✅ Campus UserModel (role, university, profile) |
-| `✏️ Edited` | [`lib/features/auth/data/services/auth_api_service.dart`](../lib/features/auth/data/services/auth_api_service.dart) | ✅ Login, register, OTP, password reset & domain check calls |
-| `✏️ Edited` | [`lib/features/auth/presentation/controllers/auth_controller.dart`](../lib/features/auth/presentation/controllers/auth_controller.dart) | ✅ Multi-step AuthController & AuthFlowController |
 
 ---
 
@@ -28,7 +28,7 @@
 campus_mobile/                                         # Flutter multi-platform app (Android APK, Windows EXE, Web)
 ├── pubspec.yaml                                       # Dependencies, SDK version & bundled asset paths [Edited]
 ├── analysis_options.yaml                              # Dart static analyzer & lint rules
-├── README.md                                          # Architecture diagram & setup guide
+├── README.md                                          # Architecture diagram & setup guide [Edited]
 ├── lib/                                               # Your main Dart & Flutter app code
 │   ├── core/                                          # Shared app-wide foundations
 │   │   ├── constants/                                 # API URLs & global UI color palette
@@ -147,13 +147,20 @@ campus_mobile/                                         # Flutter multi-platform 
 │   ├── auth_flow_test.dart                            # 🧪 Auth flow, OTP & onboarding widget tests
 │   ├── chat_screen_test.dart                          # 🧪 Tests (_StubAuthRepository)
 │   ├── desktop_theme_test.dart                        # 🧪 Tests (_SignedInFakeAuthRepository) [New]
-│   ├── freelance_screen_test.dart                     # 🧪 Tests [New]
+│   ├── freelance_screen_test.dart                     # 🧪 Tests
 │   ├── mochi_settings_test.dart                       # 🧪 Tests
 │   ├── university_pastel_test.dart                    # 🧪 Tests (_StudentFakeAuthRepo) [New]
 │   └── widget_test.dart                               # 🧪 App boot & login screen smoke tests
 ├── docs/                                              # 📘 Guides & this auto-filtered structure map
-│   └── dev/                                           # Developer guides
-│       └── testing-guide.md                           # 📘 Testing & APK/EXE cloud build guide
+│   ├── adr/                                           # Feature module folder
+│   │   └── README.md                                  # 📘 Doc: Architecture Decision Records (`campus_mobile`) [New]
+│   ├── architecture/                                  # Feature module folder
+│   │   └── mobile-desktop-architecture.md             # 📘 Doc: Mobile & Desktop Architecture (`campus_mobile`) [New]
+│   ├── dev/                                           # Developer guides
+│   │   ├── local-setup.md                             # 📘 Doc: Local Setup Guide (`campus_mobile`) [New]
+│   │   └── testing-guide.md                           # 📘 Testing & APK/EXE cloud build guide
+│   └── diagrams/                                      # Feature module folder
+│       └── campus-mobile-architecture.mmd             # Project file [New]
 ├── scripts/                                           # ⚙️ Automation scripts
 │   ├── install_hooks.mjs                              # ⚙️ Installs pre-commit / post-checkout / post-merge git hooks
 │   └── update_project_structure.mjs                   # ⚙️ Auto-updates & watches this filtered project map

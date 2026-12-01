@@ -1,0 +1,26 @@
+flowchart TB
+  Boot["main.dart<br/>ProviderScope + SentryFlutter + Adaptive Light/Dark Theme"]
+  AuthCtrl["AuthController -> LoginScreen | DashboardShell"]
+
+  subgraph Core["lib/core/ & lib/shared/"]
+    Net["ApiClient (Dio) + AuthInterceptor (401 Refresh)"]
+    Storage["SecureStorageService (FlutterSecureStorage)"]
+    Tokens["AppColors (Pastel + Dark Tokens) & AppTheme"]
+    Pastel["PastelBentoWidgets (Ring, HatchedChart, Sparkline, Dock)"]
+  end
+
+  subgraph Shell["Responsive DashboardShell (< 900px vs >= 900px)"]
+    Mobile["MobilePastelHome<br/>Ring Hero + Pulse Chart + 2x2 Bento + FloatingPastelDock"]
+    Desktop["Desktop Bento Workspace<br/>Side Rail + Mochi Card + Workspace Modules"]
+  end
+
+  subgraph Features["Implemented Features (lib/features/*)"]
+    Acad["academics/ (Tasks, Assignments, Exams, Practicals, Notes, Events, Desk)"]
+    Admin["admin/ (AdminConsoleView, User & Grievance Moderation)"]
+    Chat["chat/ (Socket.IO Channels, DMs, LiveKit Calls)"]
+    Copilot["copilot/ & settings/ (MochiAvatarWidget, MochiCoat, ActivityTracker)"]
+    Free["freelance/ (Gigs, Bids, Escrow Ledger)"]
+  end
+
+  Boot --> AuthCtrl --> Shell --> Features
+  Features --> Core
