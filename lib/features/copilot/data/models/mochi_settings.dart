@@ -166,6 +166,20 @@ class MochiConfig {
     this.environment = 'transparent',
     this.gpuFurEnabled = false,
     this.reactionSensitivity = 1.0,
+    this.persona = 'atlas',
+    this.atlasPresetName = 'Cosmic Purple',
+    this.atlasBodyColor = 0xFF2D1B69,
+    this.atlasGlowColor = 0xFFA855F7,
+    this.atlasRingColor = 0xFFC084FC,
+    this.atlasStarColor = 0xFFE9D5FF,
+    this.atlasEarStyle = 'cat',
+    this.atlasAccessory = 'none',
+    this.atlasParticleStyle = 'stardust',
+    this.atlasBgTheme = 'cosmic',
+    this.atlasScale = 1.0,
+    this.atlasAnimSpeed = 1.0,
+    this.atlasAutoAct = true,
+    this.atlasDoubleRing = true,
   });
 
   final bool enabled;
@@ -187,6 +201,20 @@ class MochiConfig {
   final String environment;
   final bool gpuFurEnabled;
   final double reactionSensitivity;
+  final String persona;
+  final String atlasPresetName;
+  final int atlasBodyColor;
+  final int atlasGlowColor;
+  final int atlasRingColor;
+  final int atlasStarColor;
+  final String atlasEarStyle;
+  final String atlasAccessory;
+  final String atlasParticleStyle;
+  final String atlasBgTheme;
+  final double atlasScale;
+  final double atlasAnimSpeed;
+  final bool atlasAutoAct;
+  final bool atlasDoubleRing;
 
   MochiConfig copyWith({
     bool? enabled,
@@ -208,6 +236,20 @@ class MochiConfig {
     String? environment,
     bool? gpuFurEnabled,
     double? reactionSensitivity,
+    String? persona,
+    String? atlasPresetName,
+    int? atlasBodyColor,
+    int? atlasGlowColor,
+    int? atlasRingColor,
+    int? atlasStarColor,
+    String? atlasEarStyle,
+    String? atlasAccessory,
+    String? atlasParticleStyle,
+    String? atlasBgTheme,
+    double? atlasScale,
+    double? atlasAnimSpeed,
+    bool? atlasAutoAct,
+    bool? atlasDoubleRing,
   }) {
     return MochiConfig(
       enabled: enabled ?? this.enabled,
@@ -229,6 +271,20 @@ class MochiConfig {
       environment: environment ?? this.environment,
       gpuFurEnabled: gpuFurEnabled ?? this.gpuFurEnabled,
       reactionSensitivity: reactionSensitivity ?? this.reactionSensitivity,
+      persona: persona ?? this.persona,
+      atlasPresetName: atlasPresetName ?? this.atlasPresetName,
+      atlasBodyColor: atlasBodyColor ?? this.atlasBodyColor,
+      atlasGlowColor: atlasGlowColor ?? this.atlasGlowColor,
+      atlasRingColor: atlasRingColor ?? this.atlasRingColor,
+      atlasStarColor: atlasStarColor ?? this.atlasStarColor,
+      atlasEarStyle: atlasEarStyle ?? this.atlasEarStyle,
+      atlasAccessory: atlasAccessory ?? this.atlasAccessory,
+      atlasParticleStyle: atlasParticleStyle ?? this.atlasParticleStyle,
+      atlasBgTheme: atlasBgTheme ?? this.atlasBgTheme,
+      atlasScale: atlasScale ?? this.atlasScale,
+      atlasAnimSpeed: atlasAnimSpeed ?? this.atlasAnimSpeed,
+      atlasAutoAct: atlasAutoAct ?? this.atlasAutoAct,
+      atlasDoubleRing: atlasDoubleRing ?? this.atlasDoubleRing,
     );
   }
 
@@ -255,6 +311,20 @@ class MochiConfig {
         'environment': environment,
         'gpuFurEnabled': gpuFurEnabled,
         'reactionSensitivity': reactionSensitivity,
+        'persona': persona,
+        'atlasPresetName': atlasPresetName,
+        'atlasBodyColor': atlasBodyColor,
+        'atlasGlowColor': atlasGlowColor,
+        'atlasRingColor': atlasRingColor,
+        'atlasStarColor': atlasStarColor,
+        'atlasEarStyle': atlasEarStyle,
+        'atlasAccessory': atlasAccessory,
+        'atlasParticleStyle': atlasParticleStyle,
+        'atlasBgTheme': atlasBgTheme,
+        'atlasScale': atlasScale,
+        'atlasAnimSpeed': atlasAnimSpeed,
+        'atlasAutoAct': atlasAutoAct,
+        'atlasDoubleRing': atlasDoubleRing,
       };
 
   Map<String, dynamic> toWebJsConfig() => {
@@ -273,9 +343,24 @@ class MochiConfig {
         'rimIntensity': rimIntensity,
         'environment': environment,
         'gpuFurEnabled': gpuFurEnabled,
+        'persona': persona,
+        'atlasPresetName': atlasPresetName,
+        'atlasBodyColor': toHex(atlasBodyColor),
+        'atlasGlowColor': toHex(atlasGlowColor),
+        'atlasRingColor': toHex(atlasRingColor),
+        'atlasStarColor': toHex(atlasStarColor),
+        'atlasEarStyle': atlasEarStyle,
+        'atlasAccessory': atlasAccessory,
+        'atlasParticleStyle': atlasParticleStyle,
+        'atlasBgTheme': atlasBgTheme,
+        'atlasScale': atlasScale,
+        'atlasAnimSpeed': atlasAnimSpeed,
+        'atlasAutoAct': atlasAutoAct,
+        'atlasRingDouble': atlasDoubleRing,
       };
 
   factory MochiConfig.fromJson(Map<String, dynamic> map) {
+    final rawPersona = map['persona'] as String?;
     return MochiConfig(
       enabled: map['enabled'] as bool? ?? true,
       useWeb3D: map['useWeb3D'] as bool? ?? true,
@@ -296,6 +381,20 @@ class MochiConfig {
       environment: map['environment'] as String? ?? 'transparent',
       gpuFurEnabled: map['gpuFurEnabled'] as bool? ?? true,
       reactionSensitivity: ((map['reactionSensitivity'] as num?)?.toDouble() ?? 1.0).clamp(0.4, 2.0),
+      persona: (rawPersona == 'mochi' || rawPersona == 'atlas') ? rawPersona! : 'atlas',
+      atlasPresetName: map['atlasPresetName'] as String? ?? 'Cosmic Purple',
+      atlasBodyColor: map['atlasBodyColor'] as int? ?? 0xFF2D1B69,
+      atlasGlowColor: map['atlasGlowColor'] as int? ?? 0xFFA855F7,
+      atlasRingColor: map['atlasRingColor'] as int? ?? 0xFFC084FC,
+      atlasStarColor: map['atlasStarColor'] as int? ?? 0xFFE9D5FF,
+      atlasEarStyle: map['atlasEarStyle'] as String? ?? 'cat',
+      atlasAccessory: map['atlasAccessory'] as String? ?? 'none',
+      atlasParticleStyle: map['atlasParticleStyle'] as String? ?? 'stardust',
+      atlasBgTheme: map['atlasBgTheme'] as String? ?? 'cosmic',
+      atlasScale: ((map['atlasScale'] as num?)?.toDouble() ?? 1.0).clamp(0.7, 1.35),
+      atlasAnimSpeed: ((map['atlasAnimSpeed'] as num?)?.toDouble() ?? 1.0).clamp(0.5, 2.0),
+      atlasAutoAct: map['atlasAutoAct'] as bool? ?? true,
+      atlasDoubleRing: map['atlasDoubleRing'] as bool? ?? true,
     );
   }
 }
@@ -352,6 +451,18 @@ class MochiConfigNotifier extends StateNotifier<MochiConfig> {
     );
   }
 
+  void applyAtlasPreset(AtlasPreset preset) {
+    _persist(
+      state.copyWith(
+        atlasPresetName: preset.name,
+        atlasBodyColor: preset.bodyColor,
+        atlasGlowColor: preset.glowColor,
+        atlasRingColor: preset.ringColor,
+        atlasStarColor: preset.starColor,
+      ),
+    );
+  }
+
   void reset() {
     _persist(const MochiConfig());
   }
@@ -361,6 +472,117 @@ final mochiConfigProvider =
     StateNotifierProvider<MochiConfigNotifier, MochiConfig>(
   (ref) => MochiConfigNotifier(),
 );
+
+class AtlasPreset {
+  const AtlasPreset({
+    required this.name,
+    required this.bodyColor,
+    required this.glowColor,
+    required this.ringColor,
+    required this.starColor,
+  });
+
+  final String name;
+  final int bodyColor;
+  final int glowColor;
+  final int ringColor;
+  final int starColor;
+}
+
+const List<AtlasPreset> kAtlasPresets = [
+  AtlasPreset(
+    name: 'Cosmic Purple',
+    bodyColor: 0xFF2D1B69,
+    glowColor: 0xFFA855F7,
+    ringColor: 0xFFC084FC,
+    starColor: 0xFFE9D5FF,
+  ),
+  AtlasPreset(
+    name: 'Cyber Neon',
+    bodyColor: 0xFF0B2545,
+    glowColor: 0xFF38BDF8,
+    ringColor: 0xFF22D3EE,
+    starColor: 0xFFE0F2FE,
+  ),
+  AtlasPreset(
+    name: 'Sakura Blush',
+    bodyColor: 0xFF5B1B42,
+    glowColor: 0xFFF472B6,
+    ringColor: 0xFFF9A8D4,
+    starColor: 0xFFFDF2F8,
+  ),
+  AtlasPreset(
+    name: 'Sunset Gold',
+    bodyColor: 0xFF4C1D24,
+    glowColor: 0xFFFB923C,
+    ringColor: 0xFFFACC15,
+    starColor: 0xFFFEF08A,
+  ),
+  AtlasPreset(
+    name: 'Obsidian Stealth',
+    bodyColor: 0xFF111827,
+    glowColor: 0xFF94A3B8,
+    ringColor: 0xFFCBD5E1,
+    starColor: 0xFFF8FAFC,
+  ),
+  AtlasPreset(
+    name: 'Holo Rainbow',
+    bodyColor: 0xFF311042,
+    glowColor: 0xFFEC4899,
+    ringColor: 0xFF38BDF8,
+    starColor: 0xFFFDE047,
+  ),
+  AtlasPreset(
+    name: 'Frost Mint',
+    bodyColor: 0xFF064E3B,
+    glowColor: 0xFF34D399,
+    ringColor: 0xFF6EE7B7,
+    starColor: 0xFFECFDF5,
+  ),
+  AtlasPreset(
+    name: 'Emerald Core',
+    bodyColor: 0xFF0F2922,
+    glowColor: 0xFF10B981,
+    ringColor: 0xFF5EEAD4,
+    starColor: 0xFFCCFBF1,
+  ),
+];
+
+const List<({String id, String label})> kAtlasEarStyles = [
+  (id: 'cat', label: '🐱 Cat Ears'),
+  (id: 'bunny', label: '🐰 Bunny'),
+  (id: 'bear', label: '🐻 Bear Puffs'),
+  (id: 'halo', label: '😇 Angel Halo'),
+  (id: 'horns', label: '😈 Devil Horns'),
+  (id: 'antenna', label: '📡 Sci-Fi Antenna'),
+];
+
+const List<({String id, String label})> kAtlasAccessories = [
+  (id: 'none', label: 'None'),
+  (id: 'crown', label: '👑 Royal Crown'),
+  (id: 'shades', label: '🕶️ Cool Shades'),
+  (id: 'wizard', label: '🧙 Wizard Hat'),
+  (id: 'headphones', label: '🎧 Studio Headphones'),
+  (id: 'bowtie', label: '🎀 Ribbon Bow'),
+  (id: 'hairpin', label: '⭐ Star Pin'),
+];
+
+const List<({String id, String label})> kAtlasParticleStyles = [
+  (id: 'stardust', label: '✨ Stardust'),
+  (id: 'hearts', label: '💖 Hearts'),
+  (id: 'cyber', label: '💠 Cyber'),
+  (id: 'fireflies', label: '🌟 Fireflies'),
+  (id: 'snow', label: '❄️ Snowflakes'),
+];
+
+const List<({String id, String label})> kAtlasBgThemes = [
+  (id: 'workspace', label: 'Transparent'),
+  (id: 'cosmic', label: 'Cosmic Void'),
+  (id: 'nebula', label: 'Neon Nebula'),
+  (id: 'aurora', label: 'Polar Aurora'),
+  (id: 'midnight', label: 'Obsidian Slate'),
+  (id: 'frosted', label: 'Soft Cloud'),
+];
 
 MochiMood inferMochiMoodFromText(String prompt, [String? reply]) {
   final combined = '$prompt ${reply ?? ''}'.toLowerCase();

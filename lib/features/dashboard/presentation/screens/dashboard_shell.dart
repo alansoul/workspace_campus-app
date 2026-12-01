@@ -126,7 +126,7 @@ class DashboardShell extends ConsumerWidget {
               ),
               ListTile(
                 leading: const Icon(Icons.auto_awesome),
-                title: const Text('Ask Mochi AI Copilot'),
+                title: const Text('Ask Atlas AI Copilot'),
                 onTap: () {
                   Navigator.pop(ctx);
                   _openAiSheet(context, ref);

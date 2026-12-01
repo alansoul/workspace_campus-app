@@ -362,7 +362,9 @@ class _MobilePastelHomeState extends ConsumerState<MobilePastelHome> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Mochi AI · ${mochiConfig.presetName}',
+                        mochiConfig.persona == 'mochi'
+                            ? 'Mochi AI · ${mochiConfig.presetName}'
+                            : 'Atlas AI · ${mochiConfig.atlasPresetName}',
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w800,
@@ -371,7 +373,9 @@ class _MobilePastelHomeState extends ConsumerState<MobilePastelHome> {
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        'Ask about schedules, notes, exams or customize coat.',
+                        mochiConfig.persona == 'mochi'
+                            ? 'Ask about schedules, notes, exams or customize coat.'
+                            : '56+ acts · Tap, rub, or ask about academics & tasks.',
                         style: TextStyle(
                           fontSize: 11.5,
                           color: textMuted,
@@ -395,7 +399,10 @@ class _MobilePastelHomeState extends ConsumerState<MobilePastelHome> {
                                 borderRadius: BorderRadius.circular(12),
                               ),
                             ),
-                            child: const Text('Ask Mochi', style: TextStyle(fontSize: 11)),
+                            child: Text(
+                              mochiConfig.persona == 'mochi' ? 'Ask Mochi' : 'Ask Atlas',
+                              style: const TextStyle(fontSize: 11),
+                            ),
                           ),
                           const SizedBox(width: 8),
                           OutlinedButton(

@@ -7,18 +7,18 @@
 
 | Status | File | What It Is For |
 | :--- | :--- | :--- |
-| `🆕 New` | [`CONTRIBUTING.md`](../CONTRIBUTING.md) | 📘 Doc: Contributing to Campus Mobile & Desktop (`workspace_campus-app`) |
-| `✏️ Edited` | [`README.md`](../README.md) | Architecture diagram & setup guide |
-| `🆕 New` | [`SECURITY.md`](../SECURITY.md) | 📘 Doc: Security Policy (`campus_mobile`) |
-| `🆕 New` | [`docs/adr/README.md`](../docs/adr/README.md) | 📘 Doc: Architecture Decision Records (`campus_mobile`) |
-| `🆕 New` | [`docs/architecture/mobile-desktop-architecture.md`](../docs/architecture/mobile-desktop-architecture.md) | 📘 Doc: Mobile & Desktop Architecture (`campus_mobile`) |
-| `🆕 New` | [`docs/dev/local-setup.md`](../docs/dev/local-setup.md) | 📘 Doc: Local Setup Guide (`campus_mobile`) |
-| `🆕 New` | [`docs/diagrams/campus-mobile-architecture.mmd`](../docs/diagrams/campus-mobile-architecture.mmd) | Project file |
 | `✏️ Edited` | [`lib/core/constants/api_endpoints.dart`](../lib/core/constants/api_endpoints.dart) | ✅ Backend base URL & auth/university API routes |
-| `✏️ Edited` | [`lib/core/constants/app_colors.dart`](../lib/core/constants/app_colors.dart) | 🎨 Global UI colors (primary, aurora pastels, text, borders) |
-| `✏️ Edited` | [`lib/features/academics/data/models/academics_models.dart`](../lib/features/academics/data/models/academics_models.dart) | ✅ Model (TimetableSlotModel) |
-| `✏️ Edited` | [`lib/features/academics/data/services/academics_service.dart`](../lib/features/academics/data/services/academics_service.dart) | ✅ Service (AcademicsService) |
 | `✏️ Edited` | [`lib/features/academics/presentation/screens/campus_academics_screen.dart`](../lib/features/academics/presentation/screens/campus_academics_screen.dart) | 🎨 Screen UI (CampusAcademicsScreen) |
+| `🆕 New` | [`lib/features/academics/presentation/widgets/academics_sidebar_sections.dart`](../lib/features/academics/presentation/widgets/academics_sidebar_sections.dart) | 🎨 Academic Hub Overview Bento — Clean summary + quick-launch tiles |
+| `🆕 New` | [`lib/features/copilot/data/models/atlas_animations.dart`](../lib/features/copilot/data/models/atlas_animations.dart) | ✅ Dart module (AtlasExpression) |
+| `✏️ Edited` | [`lib/features/copilot/data/models/mochi_settings.dart`](../lib/features/copilot/data/models/mochi_settings.dart) | ✅ Dart module (MochiMood) |
+| `🆕 New` | [`lib/features/copilot/presentation/screens/atlas_copilot_screen.dart`](../lib/features/copilot/presentation/screens/atlas_copilot_screen.dart) | 🎨 Screen UI (AtlasSidebarSection) |
+| `✏️ Edited` | [`lib/features/copilot/presentation/screens/mochi_copilot_sheet.dart`](../lib/features/copilot/presentation/screens/mochi_copilot_sheet.dart) | 🎨 Screen UI (MochiCopilotSheet) |
+| `🆕 New` | [`lib/features/copilot/presentation/widgets/atlas_avatar_widget.dart`](../lib/features/copilot/presentation/widgets/atlas_avatar_widget.dart) | 🎨 UI widget (_EmojiParticle) |
+| `✏️ Edited` | [`lib/features/copilot/presentation/widgets/mochi_avatar_widget.dart`](../lib/features/copilot/presentation/widgets/mochi_avatar_widget.dart) | 🎨 UI widget (MochiAvatarWidget) |
+| `✏️ Edited` | [`lib/features/dashboard/presentation/screens/dashboard_shell.dart`](../lib/features/dashboard/presentation/screens/dashboard_shell.dart) | 🎨 Top AppBar, Home/Admin/Profile tabs & Copilot sheet |
+| `✏️ Edited` | [`lib/features/dashboard/presentation/widgets/desktop_bento_dashboard.dart`](../lib/features/dashboard/presentation/widgets/desktop_bento_dashboard.dart) | 🎨 UI widget (DesktopBentoDashboard) |
+| `✏️ Edited` | [`lib/features/dashboard/presentation/widgets/mobile_pastel_home.dart`](../lib/features/dashboard/presentation/widgets/mobile_pastel_home.dart) | 🎨 UI widget (MobilePastelHome) |
 
 ---
 
@@ -55,7 +55,8 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │       │   └── campus_academics_screen.dart   # 🎨 Screen UI (CampusAcademicsScreen) [Edited]
 │   │   │       └── widgets/                           # 🎨 Reusable UI widgets
 │   │   │           ├── academics_dialogs.dart         # 🎨 UI widget [New]
-│   │   │           └── academics_extended_views.dart  # 🎨 UI widget (_EmptyStateCard) [New]
+│   │   │           ├── academics_extended_views.dart  # 🎨 UI widget (_EmptyStateCard) [New]
+│   │   │           └── academics_sidebar_sections.dart   # 🎨 Academic Hub Overview Bento — Clean summary + quick-launch tiles [New]
 │   │   ├── admin/                                     # Feature module folder
 │   │   │   ├── data/                                  # Data layer
 │   │   │   │   └── services/                          # API & platform services
@@ -101,11 +102,14 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   ├── copilot/                                   # Feature module folder
 │   │   │   ├── data/                                  # Data layer
 │   │   │   │   └── models/                            # Data models
+│   │   │   │       ├── atlas_animations.dart          # ✅ Dart module (AtlasExpression) [New]
 │   │   │   │       └── mochi_settings.dart            # ✅ Dart module (MochiMood) [Edited]
 │   │   │   └── presentation/                          # UI presentation layer
 │   │   │       ├── screens/                           # 🎨 Screen UI pages
-│   │   │       │   └── mochi_copilot_sheet.dart       # 🎨 Screen UI (_CopilotEntry) [Edited]
+│   │   │       │   ├── atlas_copilot_screen.dart      # 🎨 Screen UI (AtlasSidebarSection) [New]
+│   │   │       │   └── mochi_copilot_sheet.dart       # 🎨 Screen UI (MochiCopilotSheet) [Edited]
 │   │   │       └── widgets/                           # 🎨 Reusable UI widgets
+│   │   │           ├── atlas_avatar_widget.dart       # 🎨 UI widget (_EmojiParticle) [New]
 │   │   │           └── mochi_avatar_widget.dart       # 🎨 UI widget (MochiAvatarWidget) [Edited]
 │   │   ├── dashboard/                                 # ✅ Post-login Home Hub, Bottom Nav, Cards & Starter Modules
 │   │   │   └── presentation/                          # Dashboard screens & cards
@@ -114,9 +118,9 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │       │   └── module_screens.dart            # 🎨 Starter screens for Academics, Channels & Freelance [Edited]
 │   │   │       └── widgets/                           # Dashboard cards & overlays
 │   │   │           ├── capsule_card.dart              # 🎨 Feature launcher gradient cards [Edited]
-│   │   │           ├── desktop_bento_dashboard.dart   # 🎨 UI widget (DesktopBentoDashboard) [New]
+│   │   │           ├── desktop_bento_dashboard.dart   # 🎨 UI widget (DesktopBentoDashboard) [Edited]
 │   │   │           ├── edge_switcher_overlay.dart     # 🎨 Right-edge slide-out quick app switcher
-│   │   │           └── mobile_pastel_home.dart        # 🎨 UI widget (MobilePastelHome) [New]
+│   │   │           └── mobile_pastel_home.dart        # 🎨 UI widget (MobilePastelHome) [Edited]
 │   │   ├── freelance/                                 # Feature module folder
 │   │   │   ├── data/                                  # Data layer
 │   │   │   │   ├── models/                            # Data models
@@ -143,10 +147,11 @@ campus_mobile/                                         # Flutter multi-platform 
 ├── test/                                              # 🧪 Automated tests (smoke, auth UI, security hardening)
 │   ├── core/                                          # Core security tests
 │   │   └── security_hardening_test.dart               # 🧪 Enforces HTTPS config, allowBackup=false & safe OAuth
-│   ├── academics_screen_test.dart                     # 🧪 Tests [New]
+│   ├── academics_screen_test.dart                     # 🧪 Tests
+│   ├── atlas_copilot_test.dart                        # 🧪 Tests (_StudentTestAuthRepo) [New]
 │   ├── auth_flow_test.dart                            # 🧪 Auth flow, OTP & onboarding widget tests
 │   ├── chat_screen_test.dart                          # 🧪 Tests (_StubAuthRepository)
-│   ├── desktop_theme_test.dart                        # 🧪 Tests (_SignedInFakeAuthRepository) [New]
+│   ├── desktop_theme_test.dart                        # 🧪 Tests (_SignedInFakeAuthRepository) [Edited]
 │   ├── freelance_screen_test.dart                     # 🧪 Tests
 │   ├── mochi_settings_test.dart                       # 🧪 Tests
 │   ├── university_pastel_test.dart                    # 🧪 Tests (_StudentFakeAuthRepo) [New]
