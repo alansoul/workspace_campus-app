@@ -3,7 +3,9 @@ import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../core/constants/api_endpoints.dart';
@@ -15,16 +17,80 @@ import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../data/models/atlas_animations.dart';
 import '../../data/models/mochi_settings.dart';
 import '../widgets/atlas_avatar_widget.dart';
+import '../widgets/atlas_markdown_view.dart';
 import '../widgets/mochi_avatar_widget.dart';
 
 enum AtlasSidebarSection {
   orchestrator,
+  scheduled,
+  library,
   acts,
   studio,
   campusMind,
   materials,
   bookmarks,
   history,
+}
+
+class _CopilotAttachment {
+  const _CopilotAttachment({
+    required this.id,
+    required this.name,
+    required this.mimeType,
+    required this.kind,
+    required this.size,
+    this.base64DataUrl,
+    this.bytes,
+    this.extractedText,
+  });
+
+  final String id;
+  final String name;
+  final String mimeType;
+  final String kind; // image | video | document | file
+  final int size;
+  final String? base64DataUrl;
+  final Uint8List? bytes;
+  final String? extractedText;
+
+  Map<String, dynamic> toApiJson() => {
+        'name': name,
+        'mimeType': mimeType,
+        'kind': kind,
+        'size': size,
+        if (base64DataUrl != null) 'dataUrlOrBase64': base64DataUrl,
+        if (extractedText != null) 'extractedText': extractedText,
+      };
+
+  Map<String, dynamic> toStorageJson() => {
+        'id': id,
+        'name': name,
+        'mimeType': mimeType,
+        'kind': kind,
+        'size': size,
+        if (extractedText != null) 'extractedText': extractedText,
+        if (base64DataUrl != null && size < 140000) 'base64DataUrl': base64DataUrl,
+      };
+
+  factory _CopilotAttachment.fromJson(Map<String, dynamic> map) {
+    final dataUrl = map['base64DataUrl'] as String?;
+    Uint8List? decoded;
+    if (dataUrl != null && dataUrl.contains('base64,')) {
+      try {
+        decoded = base64Decode(dataUrl.split('base64,').last);
+      } catch (_) {}
+    }
+    return _CopilotAttachment(
+      id: map['id'] as String? ?? '${DateTime.now().millisecondsSinceEpoch}',
+      name: map['name'] as String? ?? 'attachment',
+      mimeType: map['mimeType'] as String? ?? 'application/octet-stream',
+      kind: map['kind'] as String? ?? 'file',
+      size: (map['size'] as num?)?.toInt() ?? 0,
+      base64DataUrl: dataUrl,
+      bytes: decoded,
+      extractedText: map['extractedText'] as String?,
+    );
+  }
 }
 
 class _CopilotMsg {
@@ -36,6 +102,10 @@ class _CopilotMsg {
     this.actIcon,
     this.actName,
     this.writingStyle,
+    this.citations = const [],
+    this.followUps = const [],
+    this.attachments = const [],
+    this.activeModel,
   });
 
   final String id;
@@ -45,6 +115,10 @@ class _CopilotMsg {
   final String? actIcon;
   final String? actName;
   final String? writingStyle;
+  final List<String> citations;
+  final List<String> followUps;
+  final List<_CopilotAttachment> attachments;
+  final String? activeModel;
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -54,6 +128,9 @@ class _CopilotMsg {
         'actIcon': actIcon,
         'actName': actName,
         'writingStyle': writingStyle,
+        'citations': citations,
+        'followUps': followUps,
+        'activeModel': activeModel,
       };
 
   factory _CopilotMsg.fromJson(Map<String, dynamic> map) => _CopilotMsg(
@@ -64,8 +141,149 @@ class _CopilotMsg {
         actIcon: map['actIcon'] as String?,
         actName: map['actName'] as String?,
         writingStyle: map['writingStyle'] as String?,
+        citations: (map['citations'] as List<dynamic>?)
+                ?.map((e) => e.toString())
+                .toList() ??
+            const [],
+        followUps: (map['followUps'] as List<dynamic>?)
+                ?.map((e) => e.toString())
+                .toList() ??
+            const [],
+        activeModel: map['activeModel'] as String?,
       );
 }
+
+class _CopilotSuggestion {
+  const _CopilotSuggestion({
+    required this.text,
+    required this.category,
+  });
+
+  final String text;
+  final String category;
+}
+
+class _ScheduledPromptItem {
+  const _ScheduledPromptItem({
+    required this.id,
+    required this.title,
+    required this.prompt,
+    required this.cadence,
+    required this.enabled,
+  });
+
+  final String id;
+  final String title;
+  final String prompt;
+  final String cadence;
+  final bool enabled;
+
+  _ScheduledPromptItem copyWith({bool? enabled}) => _ScheduledPromptItem(
+        id: id,
+        title: title,
+        prompt: prompt,
+        cadence: cadence,
+        enabled: enabled ?? this.enabled,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'prompt': prompt,
+        'cadence': cadence,
+        'enabled': enabled,
+      };
+
+  factory _ScheduledPromptItem.fromJson(Map<String, dynamic> m) => _ScheduledPromptItem(
+        id: m['id'] as String? ?? '${DateTime.now().millisecondsSinceEpoch}',
+        title: m['title'] as String? ?? 'Routine',
+        prompt: m['prompt'] as String? ?? '',
+        cadence: m['cadence'] as String? ?? 'Daily',
+        enabled: m['enabled'] as bool? ?? true,
+      );
+}
+
+class _CopilotFolder {
+  const _CopilotFolder({
+    required this.id,
+    required this.name,
+  });
+
+  final String id;
+  final String name;
+
+  Map<String, dynamic> toJson() => {'id': id, 'name': name};
+
+  factory _CopilotFolder.fromJson(Map<String, dynamic> m) => _CopilotFolder(
+        id: m['id'] as String? ?? '',
+        name: m['name'] as String? ?? 'Project',
+      );
+}
+
+class _CopilotModelOption {
+  const _CopilotModelOption({
+    required this.id,
+    required this.label,
+    required this.provider,
+    required this.badge,
+  });
+
+  final String id;
+  final String label;
+  final String provider;
+  final String badge;
+}
+
+const List<_CopilotModelOption> _kModelOptions = [
+  _CopilotModelOption(
+    id: 'auto',
+    label: 'Northstar Auto Cascade',
+    provider: 'system',
+    badge: 'Smart Route',
+  ),
+  _CopilotModelOption(
+    id: 'gemini-2.5-flash',
+    label: 'Gemini 2.5 Flash',
+    provider: 'gemini',
+    badge: 'Vision + PDF',
+  ),
+  _CopilotModelOption(
+    id: 'gemini-2.5-pro',
+    label: 'Gemini 2.5 Pro',
+    provider: 'gemini',
+    badge: 'Deep Reasoning',
+  ),
+  _CopilotModelOption(
+    id: 'gemini-3.8-flash',
+    label: 'Gemini 3.8 Flash',
+    provider: 'gemini',
+    badge: 'Balanced',
+  ),
+  _CopilotModelOption(
+    id: 'llama-3.3-70b-versatile',
+    label: 'Llama 3.3 70B',
+    provider: 'groq',
+    badge: 'Groq LPU',
+  ),
+  _CopilotModelOption(
+    id: 'deepseek-r1-distill-llama-70b',
+    label: 'DeepSeek R1 70B',
+    provider: 'groq',
+    badge: 'Reasoning',
+  ),
+  _CopilotModelOption(
+    id: 'Qwen/Qwen2.5-7B-Instruct',
+    label: 'Qwen 2.5 7B',
+    provider: 'huggingface',
+    badge: 'Open Weights',
+  ),
+  _CopilotModelOption(
+    id: 'gpt-4o-mini',
+    label: 'GPT-4o Mini',
+    provider: 'openai',
+    badge: 'BYOK Omni',
+  ),
+];
 
 class AtlasCopilotScreen extends ConsumerStatefulWidget {
   const AtlasCopilotScreen({
@@ -80,24 +298,38 @@ class AtlasCopilotScreen extends ConsumerStatefulWidget {
 }
 
 class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
-  static const _bookmarksKey = 'atlas_copilot_bookmarks_v1';
+  static const _bookmarksKey = 'atlas_copilot_bookmarks_v2';
+  static const _libraryKey = 'atlas_copilot_library_v1';
+  static const _scheduledKey = 'atlas_copilot_scheduled_v1';
+  static const _foldersKey = 'atlas_copilot_folders_v1';
+  static const _modelKey = 'atlas_copilot_model_v1';
+  static const _providerKey = 'atlas_copilot_provider_v1';
+
   static const _writingStyles = [
-    (id: 'balanced', label: 'Balanced'),
-    (id: 'concise', label: 'Concise'),
-    (id: 'deep', label: 'Deep Breakdown'),
-    (id: 'exam', label: 'Exam Prep'),
+    (id: 'balanced', label: 'Clarity: Balanced'),
+    (id: 'concise', label: 'Clarity: Concise'),
+    (id: 'academic', label: 'Clarity: Deep Academic'),
+    (id: 'coding', label: 'Clarity: Code & Arch'),
+    (id: 'tutor', label: 'Clarity: Step Tutor'),
   ];
 
   final _inputCtrl = TextEditingController();
   final _actSearchCtrl = TextEditingController();
   final _threadSearchCtrl = TextEditingController();
   final _scrollCtrl = ScrollController();
+  final _picker = ImagePicker();
 
   AtlasSidebarSection _section = AtlasSidebarSection.orchestrator;
   String _writingStyle = 'balanced';
+  String _selectedProvider = 'system';
+  String _selectedModelId = 'auto';
+  String _userApiKey = '';
   bool _attachContext = true;
   bool _includeCitations = true;
   bool _sending = false;
+  bool _loadingSuggestions = false;
+  int _suggestionSeed = 0;
+
   MochiMood _mood = MochiMood.happy;
   String? _actId;
   int _actTrigger = 0;
@@ -108,40 +340,209 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
   String _threadSearch = '';
 
   final List<_CopilotMsg> _messages = [];
+  final List<_CopilotAttachment> _pendingAttachments = [];
+  List<_CopilotAttachment> _library = [];
   List<_CopilotMsg> _bookmarks = [];
+  List<_CopilotSuggestion> _serverSuggestions = [];
+  List<_CopilotFolder> _folders = [];
+  List<_ScheduledPromptItem> _scheduled = [
+    const _ScheduledPromptItem(
+      id: 'sched-1',
+      title: 'Morning Lecture & Attendance Brief',
+      prompt: 'Give me a structured summary of today’s lectures and flag courses below 75%.',
+      cadence: 'Weekdays',
+      enabled: true,
+    ),
+    const _ScheduledPromptItem(
+      id: 'sched-2',
+      title: 'Weekend Exam & Task Audit',
+      prompt: 'Prioritize my open tasks and upcoming exams into a revision checklist.',
+      cadence: 'Weekly',
+      enabled: false,
+    ),
+  ];
   final List<String> _recentActIds = [];
 
   @override
   void initState() {
     super.initState();
-    _loadBookmarks();
+    _loadPersisted();
+    final isTest =
+        WidgetsBinding.instance.runtimeType.toString().contains('TestWidgetsFlutterBinding');
+    if (!isTest) {
+      _fetchServerSuggestions();
+    }
   }
 
-  Future<void> _loadBookmarks() async {
+  Future<void> _loadPersisted() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(_bookmarksKey);
-      if (raw != null && raw.isNotEmpty) {
-        final list = jsonDecode(raw) as List<dynamic>;
-        if (!mounted) return;
-        setState(() {
+      final rawBm = prefs.getString(_bookmarksKey);
+      final rawLib = prefs.getString(_libraryKey);
+      final rawSched = prefs.getString(_scheduledKey);
+      final rawFolders = prefs.getString(_foldersKey);
+      final savedModel = prefs.getString(_modelKey);
+      final savedProv = prefs.getString(_providerKey);
+
+      if (!mounted) return;
+      setState(() {
+        if (savedModel != null && savedModel.isNotEmpty) _selectedModelId = savedModel;
+        if (savedProv != null && savedProv.isNotEmpty) _selectedProvider = savedProv;
+        if (rawBm != null && rawBm.isNotEmpty) {
+          final list = jsonDecode(rawBm) as List<dynamic>;
           _bookmarks = list
               .whereType<Map<String, dynamic>>()
               .map(_CopilotMsg.fromJson)
               .toList();
-        });
-      }
+        }
+        if (rawLib != null && rawLib.isNotEmpty) {
+          final list = jsonDecode(rawLib) as List<dynamic>;
+          _library = list
+              .whereType<Map<String, dynamic>>()
+              .map(_CopilotAttachment.fromJson)
+              .toList();
+        }
+        if (rawSched != null && rawSched.isNotEmpty) {
+          final list = jsonDecode(rawSched) as List<dynamic>;
+          _scheduled = list
+              .whereType<Map<String, dynamic>>()
+              .map(_ScheduledPromptItem.fromJson)
+              .toList();
+        }
+        if (rawFolders != null && rawFolders.isNotEmpty) {
+          final list = jsonDecode(rawFolders) as List<dynamic>;
+          _folders = list
+              .whereType<Map<String, dynamic>>()
+              .map(_CopilotFolder.fromJson)
+              .toList();
+        }
+      });
     } catch (_) {}
   }
 
-  Future<void> _saveBookmarks() async {
+  Future<void> _saveJsonList(String key, List<Map<String, dynamic>> data) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(
-        _bookmarksKey,
-        jsonEncode(_bookmarks.map((e) => e.toJson()).toList()),
-      );
+      await prefs.setString(key, jsonEncode(data));
     } catch (_) {}
+  }
+
+  Future<void> _fetchServerSuggestions({String mode = 'telemetry'}) async {
+    setState(() {
+      _loadingSuggestions = true;
+      _suggestionSeed++;
+    });
+    try {
+      final dio = ref.read(apiClientProvider);
+      final res = await dio.get<dynamic>(
+        ApiEndpoints.copilotSuggestions,
+        queryParameters: {'seed': '$_suggestionSeed', 'mode': mode},
+        options: Options(
+          sendTimeout: const Duration(seconds: 4),
+          receiveTimeout: const Duration(seconds: 5),
+        ),
+      );
+      final data = res.data;
+      if (data is Map<String, dynamic> && data['suggestions'] is List) {
+        final parsed = (data['suggestions'] as List<dynamic>)
+            .whereType<Map<String, dynamic>>()
+            .map(
+              (m) => _CopilotSuggestion(
+                text: (m['text'] ?? '').toString(),
+                category: (m['category'] ?? 'Workspace').toString(),
+              ),
+            )
+            .where((s) => s.text.isNotEmpty)
+            .toList();
+        if (mounted && parsed.isNotEmpty) {
+          setState(() => _serverSuggestions = parsed);
+        }
+      }
+    } catch (_) {
+      // Smoothly falls back to live local telemetry suggestions
+    } finally {
+      if (mounted) setState(() => _loadingSuggestions = false);
+    }
+  }
+
+  List<_CopilotSuggestion> _buildDynamicStarterSuggestions(
+    AcademicsService academics,
+    String branch,
+    int semester,
+    List<String> skills,
+  ) {
+    if (_serverSuggestions.isNotEmpty) return _serverSuggestions;
+
+    final list = <_CopilotSuggestion>[];
+    if (academics.attendance.isNotEmpty) {
+      final sorted = [...academics.attendance]
+        ..sort((a, b) => a.attendancePct.compareTo(b.attendancePct));
+      final risk = sorted.first;
+      list.add(
+        _CopilotSuggestion(
+          text: risk.attendancePct < 75
+              ? 'How many consecutive classes do I need in ${risk.subject} (${risk.attendancePct.round()}%) to cross 75%?'
+              : 'Audit my attendance safety margin across ${risk.subject} (${risk.attendancePct.round()}%) and other subjects',
+          category: 'Attendance',
+        ),
+      );
+    }
+    if (academics.assignments.isNotEmpty) {
+      final a = academics.assignments.first;
+      list.add(
+        _CopilotSuggestion(
+          text: 'Break down deliverables and a study plan for "${a.title}" (${a.subject})',
+          category: 'Coursework',
+        ),
+      );
+    }
+    if (academics.exams.isNotEmpty) {
+      final ex = academics.exams.first;
+      list.add(
+        _CopilotSuggestion(
+          text: 'Create an active-recall checklist for ${ex.subject} (${ex.dateStr})',
+          category: 'Exams',
+        ),
+      );
+    }
+    if (academics.notices.isNotEmpty) {
+      final notice = academics.notices.first;
+      list.add(
+        _CopilotSuggestion(
+          text: 'Summarize action items from "${notice.title}"',
+          category: 'Notices',
+        ),
+      );
+    }
+
+    final dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    final today = dayNames[DateTime.now().weekday % 7];
+    final skill = skills.isNotEmpty ? skills[_suggestionSeed % skills.length] : branch;
+
+    final fillPool = [
+      _CopilotSuggestion(
+        text: 'Summarize $today’s $branch Sem $semester schedule and priority tasks',
+        category: 'Timetable',
+      ),
+      _CopilotSuggestion(
+        text: 'Compare clean patterns & common mistakes in $skill with a structured table',
+        category: skill,
+      ),
+      const _CopilotSuggestion(
+        text: 'Attach a photo, video clip, or slide to convert into clear study notes',
+        category: 'Multimodal',
+      ),
+      _CopilotSuggestion(
+        text: 'Plan a focused 5-day revision roadmap for $branch Sem $semester',
+        category: 'Study Plan',
+      ),
+    ];
+
+    for (final item in fillPool) {
+      if (list.length >= 4) break;
+      list.add(item);
+    }
+    return list.take(4).toList();
   }
 
   void _toggleBookmark(_CopilotMsg msg) {
@@ -153,7 +554,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
         _bookmarks = [msg, ..._bookmarks];
       }
     });
-    _saveBookmarks();
+    _saveJsonList(_bookmarksKey, _bookmarks.map((e) => e.toJson()).toList());
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(exists ? 'Removed from Bookmarks' : 'Saved to Bookmarks'),
@@ -193,10 +594,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
         .take(4)
         .map((e) => '${e.subject} (${e.dateStr})')
         .join('; ');
-    final latestNotices = academics.notices
-        .take(3)
-        .map((n) => n.title)
-        .join('; ');
+    final latestNotices = academics.notices.take(3).map((n) => n.title).join('; ');
     return [
       'Branch: ${academics.selectedBranch} · Sem ${academics.selectedSemester}',
       if (lowAtt.isNotEmpty) 'Below-75% subjects: $lowAtt',
@@ -206,11 +604,295 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
     ].join('\n');
   }
 
+  Future<void> _pickMedia({required bool isVideo, bool fromCamera = false}) async {
+    try {
+      if (isVideo) {
+        final XFile? file = await _picker.pickVideo(
+          source: fromCamera ? ImageSource.camera : ImageSource.gallery,
+        );
+        if (file == null) return;
+        final len = await file.length();
+        final att = _CopilotAttachment(
+          id: 'vid-${DateTime.now().millisecondsSinceEpoch}',
+          name: file.name,
+          mimeType: 'video/mp4',
+          kind: 'video',
+          size: len,
+          extractedText: 'Video clip uploaded: ${file.name} (${(len / 1024).round()} KB)',
+        );
+        setState(() => _pendingAttachments.add(att));
+        _triggerPromptMatchedAct('video');
+        return;
+      }
+
+      final XFile? img = await _picker.pickImage(
+        source: fromCamera ? ImageSource.camera : ImageSource.gallery,
+        maxWidth: 1280,
+        imageQuality: 84,
+      );
+      if (img == null) return;
+      final bytes = await img.readAsBytes();
+      final dataUrl = 'data:image/jpeg;base64,${base64Encode(bytes)}';
+      final att = _CopilotAttachment(
+        id: 'img-${DateTime.now().millisecondsSinceEpoch}',
+        name: img.name,
+        mimeType: 'image/jpeg',
+        kind: 'image',
+        size: bytes.length,
+        base64DataUrl: dataUrl,
+        bytes: bytes,
+      );
+      setState(() => _pendingAttachments.add(att));
+      _triggerPromptMatchedAct('photo picture');
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Media picker unavailable on this platform ($e)')),
+      );
+    }
+  }
+
+  void _openAttachSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Add Photos, Videos & Context',
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 10),
+              ListTile(
+                leading: const Icon(Icons.photo_library_outlined, color: Color(0xFFA855F7)),
+                title: const Text('Upload Photo or Screenshot'),
+                subtitle: const Text('Analyze diagrams, handwritten notes, errors'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _pickMedia(isVideo: false);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.videocam_outlined, color: Color(0xFFEC4899)),
+                title: const Text('Attach Video Clip'),
+                subtitle: const Text('Attach lecture recording or demo clip'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _pickMedia(isVideo: true);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.camera_alt_outlined, color: Color(0xFF0EA5E9)),
+                title: const Text('Take Photo with Camera'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _pickMedia(isVideo: false, fromCamera: true);
+                },
+              ),
+              SwitchListTile(
+                value: _attachContext,
+                title: const Text('Include Live Campus Telemetry'),
+                subtitle: const Text('Attendance, timetable, tasks & exams'),
+                onChanged: (v) {
+                  setState(() => _attachContext = v);
+                  Navigator.pop(ctx);
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openModelSelectorSheet() {
+    final keyCtrl = TextEditingController(text: _userApiKey);
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => SafeArea(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              18,
+              18,
+              18,
+              MediaQuery.viewInsetsOf(ctx).bottom + 18,
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Select AI Engine & Model',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Choose an engine or enter your own API key',
+                    style: TextStyle(fontSize: 12, color: AppColors.textMuted(ctx)),
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: _kModelOptions.map((opt) {
+                      final active = _selectedModelId == opt.id && _selectedProvider == opt.provider;
+                      return ChoiceChip(
+                        selected: active,
+                        label: Text('${opt.label} (${opt.badge})',
+                            style: const TextStyle(fontSize: 11.5)),
+                        onSelected: (_) {
+                          setSheetState(() {
+                            _selectedModelId = opt.id;
+                            _selectedProvider = opt.provider;
+                          });
+                          setState(() {
+                            _selectedModelId = opt.id;
+                            _selectedProvider = opt.provider;
+                          });
+                        },
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: keyCtrl,
+                    obscureText: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Optional BYOK API Key (Gemini / Groq / OpenAI / HF)',
+                      hintText: 'Leave blank to use Northstar Cloud',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: () async {
+                        final cleanKey = keyCtrl.text.trim();
+                        setState(() => _userApiKey = cleanKey);
+                        final prefs = await SharedPreferences.getInstance();
+                        await prefs.setString(_modelKey, _selectedModelId);
+                        await prefs.setString(_providerKey, _selectedProvider);
+                        if (ctx.mounted) Navigator.pop(ctx);
+                      },
+                      child: const Text('Apply Model Configuration'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openVoiceTalkSheet() {
+    final dictateCtrl = TextEditingController(text: _inputCtrl.text);
+    setState(() => _mood = MochiMood.listening);
+    _triggerAct('listening_ear_perk');
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            18,
+            18,
+            18,
+            MediaQuery.viewInsetsOf(ctx).bottom + 18,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Row(
+                children: [
+                  Icon(Icons.graphic_eq_rounded, color: Color(0xFFA855F7)),
+                  SizedBox(width: 8),
+                  Text(
+                    'Voice Dictation & Talk',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Tap the microphone key on your system keyboard below to dictate live into Atlas, then press Send.',
+                style: TextStyle(fontSize: 12, color: AppColors.textMuted(ctx)),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: dictateCtrl,
+                autofocus: true,
+                minLines: 2,
+                maxLines: 4,
+                decoration: InputDecoration(
+                  hintText: 'Speak or dictate your prompt here...',
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: () {
+                      setState(() => _mood = MochiMood.idle);
+                      Navigator.pop(ctx);
+                    },
+                    child: const Text('Cancel'),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton.icon(
+                    onPressed: () {
+                      final txt = dictateCtrl.text.trim();
+                      Navigator.pop(ctx);
+                      if (txt.isNotEmpty) {
+                        _send(txt);
+                      } else {
+                        setState(() => _mood = MochiMood.idle);
+                      }
+                    },
+                    icon: const Icon(Icons.send_rounded, size: 16),
+                    label: const Text('Send to Atlas'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _send([String? overrideText]) async {
-    final text = (overrideText ?? _inputCtrl.text).trim();
-    if (text.isEmpty || _sending) return;
+    final rawText = (overrideText ?? _inputCtrl.text).trim();
+    if ((rawText.isEmpty && _pendingAttachments.isEmpty) || _sending) return;
+
+    final text = rawText.isNotEmpty
+        ? rawText
+        : 'Analyze these ${_pendingAttachments.length} attached media file(s) clearly.';
 
     if (overrideText == null) _inputCtrl.clear();
+    final sentAttachments = List<_CopilotAttachment>.from(_pendingAttachments);
+    if (sentAttachments.isNotEmpty) {
+      setState(() {
+        _pendingAttachments.clear();
+        _library = [...sentAttachments, ..._library].take(24).toList();
+      });
+      _saveJsonList(_libraryKey, _library.map((a) => a.toStorageJson()).toList());
+    }
+
     if (_section != AtlasSidebarSection.orchestrator) {
       setState(() => _section = AtlasSidebarSection.orchestrator);
     }
@@ -230,6 +912,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
           isUser: true,
           text: text,
           timestamp: nowStr,
+          attachments: sentAttachments,
         ),
       );
       _sending = true;
@@ -240,35 +923,52 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
       final dio = ref.read(apiClientProvider);
       final attachedCtx = _buildAttachedAcademicContext(academics);
       String replyText = '';
+      var citations = <String>[];
+      var followUps = <String>[];
+      String? modelUsed;
 
       try {
+        final historyPayload = _messages
+            .take(10)
+            .map((m) => {'role': m.isUser ? 'user' : 'assistant', 'content': m.text})
+            .toList();
+
         final res = await dio.post<dynamic>(
           ApiEndpoints.copilotChat,
           data: {
-            'prompt': text,
-            'history': _messages
-                .take(10)
-                .map((m) => {'role': m.isUser ? 'user' : 'assistant', 'content': m.text})
-                .toList(),
+            'message': text,
+            'history': historyPayload,
             'options': {
-              'includeCitations': _includeCitations,
+              'citations': _includeCitations,
               'writingStyle': _writingStyle,
+              'model': _selectedModelId,
+              'provider': _selectedProvider,
+              if (_userApiKey.isNotEmpty) 'userApiKey': _userApiKey,
               'persona': cfg.persona,
               if (attachedCtx.isNotEmpty) 'attachedContext': attachedCtx,
+              if (sentAttachments.isNotEmpty)
+                'attachments': sentAttachments.map((a) => a.toApiJson()).toList(),
             },
           },
         );
         final data = res.data;
         if (data is Map<String, dynamic>) {
-          replyText = (data['reply'] ?? data['answer'] ?? data['content'] ?? '')
-              .toString();
+          replyText = (data['content'] ?? data['reply'] ?? data['answer'] ?? '').toString();
+          if (data['citations'] is List) {
+            citations = (data['citations'] as List<dynamic>).map((e) => e.toString()).toList();
+          }
+          if (data['suggestedFollowUps'] is List) {
+            followUps =
+                (data['suggestedFollowUps'] as List<dynamic>).map((e) => e.toString()).toList();
+          }
+          modelUsed = data['activeModel']?.toString();
         }
       } on DioException catch (e) {
         if (e.response?.statusCode == 404) {
           final fallback = await dio.post<dynamic>(
             ApiEndpoints.aiChat,
             data: {
-              'model': 'gemini-3.8-flash',
+              'model': _selectedModelId == 'auto' ? 'gemini-2.5-flash' : _selectedModelId,
               'thinkingLevel': 'medium',
               if (attachedCtx.isNotEmpty) 'pageContext': attachedCtx,
               'messages': _messages
@@ -303,6 +1003,9 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
             actIcon: replyAct.icon,
             actName: replyAct.name,
             writingStyle: _writingStyle,
+            citations: citations,
+            followUps: followUps,
+            activeModel: modelUsed,
           ),
         );
       });
@@ -336,22 +1039,34 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
     }
   }
 
+  void _copyMarkdownExport(_CopilotMsg m, int idx) {
+    final prevQuestion = idx > 0 ? _messages[idx - 1].text : 'Atlas AI Insight';
+    final md = '# $prevQuestion\n\n> Generated by Atlas AI (${m.activeModel ?? _selectedModelId})\n\n${m.text}${m.citations.isNotEmpty ? '\n\n## Sources\n- ${m.citations.join('\n- ')}' : ''}';
+    Clipboard.setData(ClipboardData(text: md));
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Formatted Markdown (.md) answer copied for saving/sharing'),
+        duration: Duration(seconds: 2),
+      ),
+    );
+  }
+
   void _showHelpDialog() {
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Atlas AI Copilot Guide'),
-        content: Column(
+        content: const Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: const [
+          children: [
             Text('• Tap Atlas to boop and trigger sparkle physics.'),
             SizedBox(height: 6),
-            Text('• Drag across the orb to make eyes follow and rub-to-pet for hearts.'),
+            Text('• Drag across Atlas for 3D eye tracking and petting.'),
             SizedBox(height: 6),
-            Text('• Double-tap Atlas or hit Surprise Me to trigger any of 56+ choreographed acts.'),
+            Text('• Tap + to upload photos, videos, or pin live campus telemetry.'),
             SizedBox(height: 6),
-            Text('• Enable Context Attach to pass attendance, exam, timetable, and notice data privately into prompts.'),
+            Text('• Tap the top model chip to switch between Northstar Auto, Gemini 2.5, Groq, or BYOK keys.'),
           ],
         ),
         actions: [
@@ -388,10 +1103,26 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
     final textMain = AppColors.textMain(context);
     final textMuted = AppColors.textMuted(context);
 
+    final starterSuggestions = _buildDynamicStarterSuggestions(
+      academics,
+      user?.branch ?? academics.selectedBranch,
+      user?.semester ?? academics.selectedSemester,
+      user?.skills ?? const [],
+    );
+
+    final activeModelLabel = _kModelOptions
+        .firstWhere(
+          (m) => m.id == _selectedModelId && m.provider == _selectedProvider,
+          orElse: () => _kModelOptions.first,
+        )
+        .label;
+
     final sidebarItems = [
-      (sec: AtlasSidebarSection.orchestrator, icon: Icons.auto_awesome, label: 'Orchestrator', badge: 'Live'),
+      (sec: AtlasSidebarSection.orchestrator, icon: Icons.auto_awesome, label: 'Orchestrator', badge: null),
       (sec: AtlasSidebarSection.acts, icon: Icons.theater_comedy_outlined, label: '56+ Acts', badge: '${kAtlasAnimations.length}'),
       (sec: AtlasSidebarSection.studio, icon: Icons.palette_outlined, label: 'Atlas Studio', badge: null),
+      (sec: AtlasSidebarSection.scheduled, icon: Icons.schedule_rounded, label: 'Scheduled', badge: '${_scheduled.length}'),
+      (sec: AtlasSidebarSection.library, icon: Icons.photo_library_outlined, label: 'Library', badge: _library.isEmpty ? null : '${_library.length}'),
       (sec: AtlasSidebarSection.campusMind, icon: Icons.school_outlined, label: 'Campus Mind', badge: null),
       (sec: AtlasSidebarSection.materials, icon: Icons.folder_copy_outlined, label: 'Materials', badge: '${academics.notes.length}'),
       (sec: AtlasSidebarSection.bookmarks, icon: Icons.bookmark_outline_rounded, label: 'Bookmarks', badge: _bookmarks.isEmpty ? null : '${_bookmarks.length}'),
@@ -422,11 +1153,11 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Atlas Copilot',
+                        'Atlas AI',
                         style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: textMain),
                       ),
                       Text(
-                        '${kAtlasAnimations.length} Acts • Studio',
+                        'Multimodal Workspace',
                         style: TextStyle(fontSize: 11, color: textMuted),
                       ),
                     ],
@@ -439,56 +1170,122 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
           Expanded(
             child: ListView(
               padding: const EdgeInsets.all(10),
-              children: sidebarItems.map((item) {
-                final selected = _section == item.sec;
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: ListTile(
-                    dense: true,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                    selected: selected,
-                    selectedTileColor: isDark
-                        ? const Color(0xFF6366F1).withValues(alpha: 0.2)
-                        : const Color(0xFFEEF2FF),
-                    leading: Icon(
-                      item.icon,
-                      size: 19,
-                      color: selected ? const Color(0xFF8B5CF6) : textMuted,
-                    ),
-                    title: Text(
-                      item.label,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                        color: textMain,
+              children: [
+                ...sidebarItems.map((item) {
+                  final selected = _section == item.sec;
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 3),
+                    child: ListTile(
+                      dense: true,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      selected: selected,
+                      selectedTileColor: isDark
+                          ? const Color(0xFF6366F1).withValues(alpha: 0.2)
+                          : const Color(0xFFEEF2FF),
+                      leading: Icon(
+                        item.icon,
+                        size: 19,
+                        color: selected ? const Color(0xFF8B5CF6) : textMuted,
                       ),
-                    ),
-                    trailing: item.badge == null
-                        ? null
-                        : Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: isDark
-                                  ? Colors.white.withValues(alpha: 0.1)
-                                  : const Color(0xFFF3E8FF),
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Text(
-                              item.badge!,
-                              style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w800,
-                                color: isDark ? Colors.white : const Color(0xFF6B21A8),
+                      title: Text(
+                        item.label,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                          color: textMain,
+                        ),
+                      ),
+                      trailing: item.badge == null
+                          ? null
+                          : Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: isDark
+                                    ? Colors.white.withValues(alpha: 0.1)
+                                    : const Color(0xFFF3E8FF),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                item.badge!,
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                  color: isDark ? Colors.white : const Color(0xFF6B21A8),
+                                ),
                               ),
                             ),
+                      onTap: () {
+                        setState(() => _section = item.sec);
+                        if (closeDrawer) Navigator.pop(context);
+                      },
+                    ),
+                  );
+                }),
+                const SizedBox(height: 8),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: Text(
+                        'FOLDERS (${_folders.length})',
+                        style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: textMuted),
+                      ),
+                    ),
+                    IconButton(
+                      iconSize: 16,
+                      tooltip: 'New Folder',
+                      icon: const Icon(Icons.create_new_folder_outlined),
+                      onPressed: () {
+                        final folderCtrl = TextEditingController();
+                        showDialog<void>(
+                          context: context,
+                          builder: (ctx) => AlertDialog(
+                            title: const Text('New Project Folder'),
+                            content: TextField(
+                              controller: folderCtrl,
+                              autofocus: true,
+                              decoration: const InputDecoration(hintText: 'e.g. Exam Prep, Thesis'),
+                            ),
+                            actions: [
+                              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+                              FilledButton(
+                                onPressed: () {
+                                  final name = folderCtrl.text.trim();
+                                  if (name.isNotEmpty) {
+                                    setState(() {
+                                      _folders = [
+                                        _CopilotFolder(id: 'f-${DateTime.now().millisecondsSinceEpoch}', name: name),
+                                        ..._folders,
+                                      ];
+                                    });
+                                    _saveJsonList(_foldersKey, _folders.map((f) => f.toJson()).toList());
+                                  }
+                                  Navigator.pop(ctx);
+                                },
+                                child: const Text('Create'),
+                              ),
+                            ],
                           ),
-                    onTap: () {
-                      setState(() => _section = item.sec);
-                      if (closeDrawer) Navigator.pop(context);
-                    },
+                        );
+                      },
+                    ),
+                  ],
+                ),
+                for (final fld in _folders)
+                  ListTile(
+                    dense: true,
+                    leading: const Icon(Icons.folder_outlined, size: 17),
+                    title: Text(fld.name, style: TextStyle(fontSize: 12.5, color: textMain)),
+                    trailing: IconButton(
+                      icon: const Icon(Icons.close_rounded, size: 15),
+                      onPressed: () {
+                        setState(() => _folders.removeWhere((x) => x.id == fld.id));
+                        _saveJsonList(_foldersKey, _folders.map((f) => f.toJson()).toList());
+                      },
+                    ),
                   ),
-                );
-              }).toList(),
+              ],
             ),
           ),
           Divider(height: 1, color: border),
@@ -526,6 +1323,90 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
 
     Widget buildBody() {
       switch (_section) {
+        case AtlasSidebarSection.scheduled:
+          return ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              Text('Scheduled Study Routines (${_scheduled.length})',
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: textMain)),
+              const SizedBox(height: 4),
+              Text('One-tap prompts for attendance checks, lecture briefings, and exam sprints.',
+                  style: TextStyle(fontSize: 12, color: textMuted)),
+              const SizedBox(height: 12),
+              ..._scheduled.map((task) => Card(
+                    color: card,
+                    elevation: 0,
+                    margin: const EdgeInsets.only(bottom: 10),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      side: BorderSide(color: border),
+                    ),
+                    child: ListTile(
+                      title: Text('${task.title} · ${task.cadence}',
+                          style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, color: textMain)),
+                      subtitle: Text(task.prompt, maxLines: 2, overflow: TextOverflow.ellipsis),
+                      trailing: FilledButton.tonal(
+                        onPressed: () => _send(task.prompt),
+                        child: const Text('Run'),
+                      ),
+                    ),
+                  )),
+            ],
+          );
+
+        case AtlasSidebarSection.library:
+          return ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              Text('Media & Files Library (${_library.length})',
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: textMain)),
+              const SizedBox(height: 10),
+              if (_library.isEmpty)
+                Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: card,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: border),
+                  ),
+                  child: Text(
+                    'No photos or videos attached yet. Tap + in Copilot to analyze images or video clips.',
+                    style: TextStyle(color: textMuted, fontSize: 12.5),
+                  ),
+                )
+              else
+                ..._library.map((item) => Card(
+                      color: card,
+                      elevation: 0,
+                      margin: const EdgeInsets.only(bottom: 10),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                        side: BorderSide(color: border),
+                      ),
+                      child: ListTile(
+                        leading: item.bytes != null
+                            ? ClipRRect(
+                                borderRadius: BorderRadius.circular(8),
+                                child: Image.memory(item.bytes!, width: 42, height: 42, fit: BoxFit.cover),
+                              )
+                            : Icon(
+                                item.kind == 'video' ? Icons.videocam_outlined : Icons.insert_drive_file_outlined,
+                                color: const Color(0xFFA855F7),
+                              ),
+                        title: Text(item.name, style: TextStyle(fontWeight: FontWeight.w700, color: textMain)),
+                        subtitle: Text('${item.mimeType} · ${(item.size / 1024).round()} KB'),
+                        trailing: TextButton(
+                          onPressed: () {
+                            setState(() => _pendingAttachments.add(item));
+                            _send('Analyze "${item.name}" and summarize its key takeaways.');
+                          },
+                          child: const Text('Ask Atlas'),
+                        ),
+                      ),
+                    )),
+            ],
+          );
+
         case AtlasSidebarSection.acts:
           final acts = kAtlasAnimations.where((a) {
             final matchesCat = _actCategory == 'All' || a.category == _actCategory;
@@ -548,6 +1429,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
                       actId: _actId,
                       actTrigger: _actTrigger,
                       showActPill: false,
+                      allowWeb3D: cfg.useWeb3D,
                       onActStatusChange: (s) {
                         if (mounted) {
                           setState(() => _actStatusLabel = '${s.icon} ${s.name}');
@@ -975,7 +1857,13 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
                                 ),
                               ],
                             ),
-                            Text(b.text, style: TextStyle(fontSize: 13, color: textMain)),
+                            AtlasMarkdownView(
+                              content: b.text,
+                              textMain: textMain,
+                              textMuted: textMuted,
+                              border: border,
+                              isDark: isDark,
+                            ),
                           ],
                         ),
                       ),
@@ -1036,268 +1924,558 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
           );
 
         case AtlasSidebarSection.orchestrator:
-          return Column(
+          return Stack(
             children: [
-              // Interactive 3D-shaded Atlas / Mochi Stage
-              Padding(
-                padding: const EdgeInsets.fromLTRB(14, 10, 14, 4),
-                child: Column(
-                  children: [
-                    if (cfg.persona == 'mochi')
-                      MochiAvatarWidget(
-                        size: _messages.isEmpty ? 168 : 112,
-                        mood: _mood,
-                        allowWeb3D: cfg.useWeb3D,
-                      )
-                    else
-                      AtlasAvatarWidget(
-                        size: _messages.isEmpty ? 186 : 122,
-                        mood: _mood,
-                        actId: _actId,
-                        actTrigger: _actTrigger,
-                        showActPill: _messages.isEmpty,
-                        allowWeb3D: cfg.useWeb3D,
-                        onActStatusChange: (s) {
-                          if (mounted) {
-                            setState(() => _actStatusLabel = '${s.icon} ${s.name}');
-                          }
-                        },
-                      ),
-                    const SizedBox(height: 6),
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: [
-                          ActionChip(
-                            avatar: const Text('🎲'),
-                            label: const Text('Surprise Me', style: TextStyle(fontSize: 11)),
-                            onPressed: () {
-                              final rnd = pickRandomAtlasAct(kAtlasAnimations, _recentActIds);
-                              _recentActIds.add(rnd.id);
-                              if (_recentActIds.length > 6) _recentActIds.removeAt(0);
-                              _triggerAct(rnd.id);
-                            },
-                          ),
-                          const SizedBox(width: 6),
-                          for (final qa in const [
-                            (id: 'wave_bounce', label: '👋 Wave'),
-                            (id: 'happy_spin', label: '🌪️ Spin'),
-                            (id: 'love_struck_float', label: '😍 Love'),
-                            (id: 'victory_backflip', label: '🤸 Flip'),
-                          ]) ...[
-                            ActionChip(
-                              label: Text(qa.label, style: const TextStyle(fontSize: 11)),
-                              onPressed: () => _triggerAct(qa.id),
-                            ),
-                            const SizedBox(width: 6),
-                          ],
+              // Ambient Multi-Stop Gradient Aura Radiating from Atlas Across Canvas
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: RadialGradient(
+                        center: const Alignment(0, -0.42),
+                        radius: 1.05,
+                        colors: [
+                          Color(cfg.atlasGlowColor).withValues(alpha: isDark ? 0.22 : 0.20),
+                          const Color(0xFF818CF8).withValues(alpha: isDark ? 0.10 : 0.12),
+                          const Color(0xFF38BDF8).withValues(alpha: isDark ? 0.05 : 0.07),
+                          Colors.transparent,
                         ],
                       ),
                     ),
-                  ],
+                  ),
                 ),
               ),
-              Expanded(
-                child: _messages.isEmpty
-                    ? ListView(
-                        padding: const EdgeInsets.all(16),
+              Column(
+                children: [
+                  // Compact Non-Overlapping Companion Strip (ONLY shown during active conversation)
+                  if (_messages.isNotEmpty)
+                    Container(
+                      margin: const EdgeInsets.fromLTRB(14, 10, 14, 4),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      constraints: const BoxConstraints(maxWidth: 740),
+                      decoration: BoxDecoration(
+                        color: card.withValues(alpha: 0.92),
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: border),
+                      ),
+                      child: Row(
                         children: [
-                          Text(
-                            'Ask Atlas AI Anything',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: textMain),
+                          if (cfg.persona == 'mochi')
+                            MochiAvatarWidget(
+                              size: 46,
+                              mood: _mood,
+                              allowWeb3D: cfg.useWeb3D,
+                            )
+                          else
+                            AtlasAvatarWidget(
+                              size: 48,
+                              mood: _mood,
+                              actId: _actId,
+                              actTrigger: _actTrigger,
+                              showActPill: false,
+                              allowWeb3D: cfg.useWeb3D,
+                            ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  cfg.persona == 'mochi' ? 'Mochi AI Companion' : 'Atlas AI Companion',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: textMain,
+                                  ),
+                                ),
+                                Text(
+                                  _sending ? 'Thinking ($_actStatusLabel)...' : activeModelLabel,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: Color(0xFF8B5CF6),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                          const SizedBox(height: 6),
-                          Text(
-                            '56+ reactive gestures, live academic context & multi-style answers.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(fontSize: 12, color: textMuted),
-                          ),
-                          const SizedBox(height: 14),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            alignment: WrapAlignment.center,
-                            children: const [
-                              'Calculate my 75% attendance buffer',
-                              'What lectures are scheduled today?',
-                              'Summarize my upcoming exam dates',
-                              'Debug my Flutter or TypeScript architecture',
-                            ].map((prompt) {
-                              return ActionChip(
-                                label: Text(prompt, style: const TextStyle(fontSize: 11.5)),
-                                onPressed: () => _send(prompt),
-                              );
-                            }).toList(),
+                          ActionChip(
+                            avatar: const Icon(Icons.graphic_eq_rounded, size: 14),
+                            label: const Text('Talk', style: TextStyle(fontSize: 11)),
+                            onPressed: _openVoiceTalkSheet,
                           ),
                         ],
-                      )
-                    : ListView.builder(
-                        controller: _scrollCtrl,
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                        itemCount: _messages.length + (_sending ? 1 : 0),
-                        itemBuilder: (_, idx) {
-                          if (idx == _messages.length) {
-                            return Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 8),
-                              child: Row(
-                                children: [
-                                  const SizedBox(
-                                    width: 14,
-                                    height: 14,
-                                    child: CircularProgressIndicator(strokeWidth: 2),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Text('Atlas is thinking ($_actStatusLabel)...',
-                                      style: TextStyle(fontSize: 12, color: textMuted)),
-                                ],
-                              ),
-                            );
-                          }
-                          final m = _messages[idx];
-                          final isBookmarked = _bookmarks.any((b) => b.id == m.id);
-                          return Align(
-                            alignment:
-                                m.isUser ? Alignment.centerRight : Alignment.centerLeft,
-                            child: Container(
-                              margin: const EdgeInsets.only(bottom: 10),
-                              padding: const EdgeInsets.all(12),
-                              constraints: const BoxConstraints(maxWidth: 520),
-                              decoration: BoxDecoration(
-                                color: m.isUser
-                                    ? const Color(0xFF6366F1)
-                                    : card,
-                                borderRadius: BorderRadius.circular(18),
-                                border: m.isUser ? null : Border.all(color: border),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    m.text,
-                                    style: TextStyle(
-                                      fontSize: 13.5,
-                                      height: 1.4,
-                                      color: m.isUser ? Colors.white : textMain,
+                      ),
+                    ),
+
+                  Expanded(
+                    child: _messages.isEmpty
+                        ? Center(
+                            child: SingleChildScrollView(
+                              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(maxWidth: 680),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (cfg.persona == 'mochi')
+                                      MochiAvatarWidget(
+                                        size: 164,
+                                        mood: _mood,
+                                        allowWeb3D: cfg.useWeb3D,
+                                      )
+                                    else
+                                      AtlasAvatarWidget(
+                                        size: 176,
+                                        mood: _mood,
+                                        actId: _actId,
+                                        actTrigger: _actTrigger,
+                                        showActPill: false,
+                                        allowWeb3D: cfg.useWeb3D,
+                                        onActStatusChange: (s) {
+                                          if (mounted) {
+                                            setState(() => _actStatusLabel = '${s.icon} ${s.name}');
+                                          }
+                                        },
+                                      ),
+                                    const SizedBox(height: 12),
+                                    Text(
+                                      'Ask Atlas AI Anything',
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        fontSize: 22,
+                                        fontWeight: FontWeight.w800,
+                                        color: textMain,
+                                      ),
                                     ),
-                                  ),
-                                  if (!m.isUser) ...[
-                                    const SizedBox(height: 6),
+                                    const SizedBox(height: 14),
                                     Row(
-                                      mainAxisSize: MainAxisSize.min,
+                                      mainAxisAlignment: MainAxisAlignment.end,
                                       children: [
-                                        if (m.actIcon != null)
-                                          Text('${m.actIcon} ${m.actName}',
-                                              style: TextStyle(fontSize: 10, color: textMuted)),
-                                        const SizedBox(width: 8),
-                                        InkWell(
-                                          onTap: () => _toggleBookmark(m),
-                                          child: Icon(
-                                            isBookmarked
-                                                ? Icons.bookmark_rounded
-                                                : Icons.bookmark_outline_rounded,
-                                            size: 15,
-                                            color: isBookmarked
-                                                ? const Color(0xFFA855F7)
-                                                : textMuted,
+                                        TextButton.icon(
+                                          onPressed: _loadingSuggestions
+                                              ? null
+                                              : () => _fetchServerSuggestions(mode: 'ai'),
+                                          icon: _loadingSuggestions
+                                              ? const SizedBox(
+                                                  width: 13,
+                                                  height: 13,
+                                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                                )
+                                              : const Icon(Icons.refresh_rounded, size: 15),
+                                          label: const Text(
+                                            'Refresh Prompts',
+                                            style: TextStyle(fontSize: 11.5),
                                           ),
                                         ),
                                       ],
                                     ),
+                                    Wrap(
+                                      spacing: 8,
+                                      runSpacing: 8,
+                                      alignment: WrapAlignment.center,
+                                      children: starterSuggestions.map((item) {
+                                        return ActionChip(
+                                          avatar: Text(
+                                            item.category.characters.take(1).toString(),
+                                            style: const TextStyle(fontSize: 10),
+                                          ),
+                                          label: Text(
+                                            item.text,
+                                            style: const TextStyle(fontSize: 11.5),
+                                          ),
+                                          onPressed: () => _send(item.text),
+                                        );
+                                      }).toList(),
+                                    ),
                                   ],
+                                ),
+                              ),
+                            ),
+                          )
+                        : Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 740),
+                              child: ListView.builder(
+                                controller: _scrollCtrl,
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                                itemCount: _messages.length + (_sending ? 1 : 0),
+                                itemBuilder: (_, idx) {
+                                  if (idx == _messages.length) {
+                                    return Padding(
+                                      padding: const EdgeInsets.symmetric(vertical: 8),
+                                      child: Row(
+                                        children: [
+                                          const SizedBox(
+                                            width: 14,
+                                            height: 14,
+                                            child: CircularProgressIndicator(strokeWidth: 2),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Text('Atlas is thinking ($_actStatusLabel)...',
+                                              style: TextStyle(fontSize: 12, color: textMuted)),
+                                        ],
+                                      ),
+                                    );
+                                  }
+                                  final m = _messages[idx];
+                                  final isBookmarked = _bookmarks.any((b) => b.id == m.id);
+                                  final isLatest = idx == _messages.length - 1;
+                                  return Align(
+                                    alignment:
+                                        m.isUser ? Alignment.centerRight : Alignment.centerLeft,
+                                    child: Container(
+                                      margin: const EdgeInsets.only(bottom: 12),
+                                      padding: const EdgeInsets.all(14),
+                                      constraints: const BoxConstraints(maxWidth: 640),
+                                      decoration: BoxDecoration(
+                                        color: m.isUser ? const Color(0xFF6366F1) : card,
+                                        borderRadius: BorderRadius.circular(20),
+                                        border: m.isUser ? null : Border.all(color: border),
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          if (m.isUser) ...[
+                                            if (m.attachments.isNotEmpty) ...[
+                                              Wrap(
+                                                spacing: 6,
+                                                runSpacing: 6,
+                                                children: m.attachments.map((att) {
+                                                  if (att.bytes != null) {
+                                                    return ClipRRect(
+                                                      borderRadius: BorderRadius.circular(10),
+                                                      child: Image.memory(
+                                                        att.bytes!,
+                                                        width: 110,
+                                                        height: 82,
+                                                        fit: BoxFit.cover,
+                                                      ),
+                                                    );
+                                                  }
+                                                  return Chip(
+                                                    label: Text(att.name,
+                                                        style: const TextStyle(fontSize: 11)),
+                                                  );
+                                                }).toList(),
+                                              ),
+                                              const SizedBox(height: 8),
+                                            ],
+                                            Text(
+                                              m.text,
+                                              style: const TextStyle(
+                                                fontSize: 13.5,
+                                                height: 1.4,
+                                                color: Colors.white,
+                                              ),
+                                            ),
+                                          ] else ...[
+                                            AtlasMarkdownView(
+                                              content: m.text,
+                                              textMain: textMain,
+                                              textMuted: textMuted,
+                                              border: border,
+                                              isDark: isDark,
+                                            ),
+                                            if (m.citations.isNotEmpty) ...[
+                                              const SizedBox(height: 10),
+                                              Wrap(
+                                                spacing: 6,
+                                                runSpacing: 6,
+                                                children: m.citations.map((c) {
+                                                  return Container(
+                                                    padding: const EdgeInsets.symmetric(
+                                                        horizontal: 9, vertical: 4),
+                                                    decoration: BoxDecoration(
+                                                      color: isDark
+                                                          ? const Color(0xFF1E293B)
+                                                          : const Color(0xFFF1F5F9),
+                                                      borderRadius: BorderRadius.circular(999),
+                                                      border: Border.all(color: border),
+                                                    ),
+                                                    child: Text(
+                                                      c,
+                                                      style: TextStyle(
+                                                          fontSize: 10.5,
+                                                          fontWeight: FontWeight.w600,
+                                                          color: textMain),
+                                                    ),
+                                                  );
+                                                }).toList(),
+                                              ),
+                                            ],
+                                            const SizedBox(height: 10),
+                                            Wrap(
+                                              spacing: 10,
+                                              runSpacing: 4,
+                                              crossAxisAlignment: WrapCrossAlignment.center,
+                                              children: [
+                                                InkWell(
+                                                  onTap: () {
+                                                    Clipboard.setData(ClipboardData(text: m.text));
+                                                    ScaffoldMessenger.of(context).showSnackBar(
+                                                      const SnackBar(content: Text('Answer copied')),
+                                                    );
+                                                  },
+                                                  child: Row(
+                                                    mainAxisSize: MainAxisSize.min,
+                                                    children: [
+                                                      Icon(Icons.copy_rounded,
+                                                          size: 14, color: textMuted),
+                                                      const SizedBox(width: 4),
+                                                      Text('Copy',
+                                                          style: TextStyle(
+                                                              fontSize: 11, color: textMuted)),
+                                                    ],
+                                                  ),
+                                                ),
+                                                InkWell(
+                                                  onTap: () => _copyMarkdownExport(m, idx),
+                                                  child: Row(
+                                                    mainAxisSize: MainAxisSize.min,
+                                                    children: [
+                                                      Icon(Icons.download_rounded,
+                                                          size: 14, color: textMuted),
+                                                      const SizedBox(width: 4),
+                                                      Text('Download .md',
+                                                          style: TextStyle(
+                                                              fontSize: 11, color: textMuted)),
+                                                    ],
+                                                  ),
+                                                ),
+                                                InkWell(
+                                                  onTap: () {
+                                                    if (idx > 0) _send(_messages[idx - 1].text);
+                                                  },
+                                                  child: Row(
+                                                    mainAxisSize: MainAxisSize.min,
+                                                    children: [
+                                                      Icon(Icons.refresh_rounded,
+                                                          size: 14, color: textMuted),
+                                                      const SizedBox(width: 4),
+                                                      Text('Retry',
+                                                          style: TextStyle(
+                                                              fontSize: 11, color: textMuted)),
+                                                    ],
+                                                  ),
+                                                ),
+                                                InkWell(
+                                                  onTap: () => _toggleBookmark(m),
+                                                  child: Row(
+                                                    mainAxisSize: MainAxisSize.min,
+                                                    children: [
+                                                      Icon(
+                                                        isBookmarked
+                                                            ? Icons.bookmark_rounded
+                                                            : Icons.bookmark_outline_rounded,
+                                                        size: 15,
+                                                        color: isBookmarked
+                                                            ? const Color(0xFFA855F7)
+                                                            : textMuted,
+                                                      ),
+                                                      const SizedBox(width: 3),
+                                                      Text(
+                                                        isBookmarked ? 'Saved' : 'Save',
+                                                        style: TextStyle(
+                                                            fontSize: 11, color: textMuted),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                                if (m.activeModel != null)
+                                                  Text(
+                                                    m.activeModel!,
+                                                    style: TextStyle(
+                                                        fontSize: 10, color: textMuted),
+                                                  ),
+                                              ],
+                                            ),
+                                            if (isLatest && m.followUps.isNotEmpty) ...[
+                                              const SizedBox(height: 10),
+                                              Wrap(
+                                                spacing: 6,
+                                                runSpacing: 6,
+                                                children: m.followUps.map((f) {
+                                                  return ActionChip(
+                                                    label: Text(f,
+                                                        style: const TextStyle(fontSize: 11)),
+                                                    onPressed: () => _send(f),
+                                                  );
+                                                }).toList(),
+                                              ),
+                                            ],
+                                          ],
+                                        ],
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                          ),
+                  ),
+                  // Controls + Multimodal Composer
+                  Container(
+                    padding: EdgeInsets.fromLTRB(
+                      12,
+                      8,
+                      12,
+                      math.max(12, MediaQuery.paddingOf(context).bottom + 6),
+                    ),
+                    decoration: BoxDecoration(
+                      color: card.withValues(alpha: 0.96),
+                      border: Border(top: BorderSide(color: border)),
+                    ),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 740),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (_pendingAttachments.isNotEmpty) ...[
+                              SingleChildScrollView(
+                                scrollDirection: Axis.horizontal,
+                                child: Row(
+                                  children: _pendingAttachments.map((att) {
+                                    return Container(
+                                      margin: const EdgeInsets.only(right: 8, bottom: 6),
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 8, vertical: 4),
+                                      decoration: BoxDecoration(
+                                        color: isDark
+                                            ? const Color(0xFF1E293B)
+                                            : const Color(0xFFF1F5F9),
+                                        borderRadius: BorderRadius.circular(12),
+                                        border: Border.all(color: border),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          if (att.bytes != null)
+                                            ClipRRect(
+                                              borderRadius: BorderRadius.circular(6),
+                                              child: Image.memory(att.bytes!,
+                                                  width: 24, height: 24, fit: BoxFit.cover),
+                                            )
+                                          else
+                                            Icon(
+                                              att.kind == 'video'
+                                                  ? Icons.videocam_outlined
+                                                  : Icons.attach_file_rounded,
+                                              size: 16,
+                                              color: const Color(0xFFA855F7),
+                                            ),
+                                          const SizedBox(width: 6),
+                                          Text(att.name, style: const TextStyle(fontSize: 11)),
+                                          const SizedBox(width: 4),
+                                          InkWell(
+                                            onTap: () => setState(
+                                              () => _pendingAttachments
+                                                  .removeWhere((x) => x.id == att.id),
+                                            ),
+                                            child: const Icon(Icons.close_rounded, size: 14),
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                  }).toList(),
+                                ),
+                              ),
+                            ],
+                            SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: Row(
+                                children: [
+                                  FilterChip(
+                                    label: Text(_attachContext ? 'Context On' : 'Context Off',
+                                        style: const TextStyle(fontSize: 11)),
+                                    selected: _attachContext,
+                                    onSelected: (v) => setState(() => _attachContext = v),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  FilterChip(
+                                    label: const Text('Cite Sources',
+                                        style: TextStyle(fontSize: 11)),
+                                    selected: _includeCitations,
+                                    onSelected: (v) => setState(() => _includeCitations = v),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  DropdownButton<String>(
+                                    value: _writingStyle,
+                                    underline: const SizedBox.shrink(),
+                                    isDense: true,
+                                    items: _writingStyles
+                                        .map((s) => DropdownMenuItem(
+                                              value: s.id,
+                                              child: Text(s.label,
+                                                  style: const TextStyle(fontSize: 11.5)),
+                                            ))
+                                        .toList(),
+                                    onChanged: (v) {
+                                      if (v != null) setState(() => _writingStyle = v);
+                                    },
+                                  ),
                                 ],
                               ),
                             ),
-                          );
-                        },
-                      ),
-              ),
-              // Controls + Prompt Input
-              Container(
-                padding: EdgeInsets.fromLTRB(
-                  12,
-                  8,
-                  12,
-                  math.max(12, MediaQuery.paddingOf(context).bottom + 6),
-                ),
-                decoration: BoxDecoration(
-                  color: card,
-                  border: Border(top: BorderSide(color: border)),
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: [
-                          FilterChip(
-                            label: Text(_attachContext ? 'Context On' : 'Context Off',
-                                style: const TextStyle(fontSize: 11)),
-                            selected: _attachContext,
-                            onSelected: (v) => setState(() => _attachContext = v),
-                          ),
-                          const SizedBox(width: 6),
-                          FilterChip(
-                            label: const Text('Citations', style: TextStyle(fontSize: 11)),
-                            selected: _includeCitations,
-                            onSelected: (v) => setState(() => _includeCitations = v),
-                          ),
-                          const SizedBox(width: 6),
-                          DropdownButton<String>(
-                            value: _writingStyle,
-                            underline: const SizedBox.shrink(),
-                            isDense: true,
-                            items: _writingStyles
-                                .map((s) => DropdownMenuItem(
-                                      value: s.id,
-                                      child: Text(s.label, style: const TextStyle(fontSize: 11.5)),
-                                    ))
-                                .toList(),
-                            onChanged: (v) {
-                              if (v != null) setState(() => _writingStyle = v);
-                            },
-                          ),
-                        ],
+                            const SizedBox(height: 6),
+                            Row(
+                              children: [
+                                IconButton.filledTonal(
+                                  onPressed: _openAttachSheet,
+                                  tooltip: 'Upload Photos, Videos & Context',
+                                  icon: const Icon(Icons.add_rounded, size: 20),
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: TextField(
+                                    controller: _inputCtrl,
+                                    minLines: 1,
+                                    maxLines: 3,
+                                    textInputAction: TextInputAction.send,
+                                    onSubmitted: (_) => _send(),
+                                    decoration: InputDecoration(
+                                      hintText: 'Ask Atlas AI, attach photos/videos...',
+                                      isDense: true,
+                                      contentPadding: const EdgeInsets.symmetric(
+                                          horizontal: 14, vertical: 10),
+                                      border: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(18),
+                                        borderSide: BorderSide(color: border),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                IconButton.filledTonal(
+                                  onPressed: _openVoiceTalkSheet,
+                                  tooltip: 'Voice & Talk Input',
+                                  icon: const Icon(Icons.mic_none_rounded, size: 20),
+                                ),
+                                const SizedBox(width: 6),
+                                FilledButton(
+                                  onPressed: _sending ? null : _send,
+                                  style: FilledButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 14, vertical: 12),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(16),
+                                    ),
+                                  ),
+                                  child: const Icon(Icons.send_rounded, size: 18),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                    const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: _inputCtrl,
-                            minLines: 1,
-                            maxLines: 3,
-                            textInputAction: TextInputAction.send,
-                            onSubmitted: (_) => _send(),
-                            decoration: InputDecoration(
-                              hintText: 'Ask Atlas AI (triggers matching 3D act)...',
-                              isDense: true,
-                              contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 14, vertical: 10),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(18),
-                                borderSide: BorderSide(color: border),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        FilledButton(
-                          onPressed: _sending ? null : _send,
-                          style: FilledButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                          ),
-                          child: const Icon(Icons.send_rounded, size: 18),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ],
           );
@@ -1305,6 +2483,8 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
     }
 
     final titleLabel = sidebarItems.firstWhere((e) => e.sec == _section).label;
+    final screenW = MediaQuery.sizeOf(context).width;
+    final isCompactBar = screenW < 600;
 
     return Scaffold(
       backgroundColor: bg,
@@ -1328,11 +2508,11 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
             const SizedBox(width: 9),
             Flexible(
               child: Text(
-                'Atlas AI · $titleLabel',
+                isCompactBar ? 'Atlas AI' : 'Atlas AI · $titleLabel',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 15.5,
+                  fontSize: 15,
                   fontWeight: FontWeight.w800,
                   color: textMain,
                 ),
@@ -1341,8 +2521,30 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
           ],
         ),
         actions: [
+          if (isCompactBar)
+            IconButton(
+              tooltip: 'Model: $activeModelLabel',
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.tune_rounded, size: 19),
+              onPressed: _openModelSelectorSheet,
+            )
+          else
+            TextButton.icon(
+              onPressed: _openModelSelectorSheet,
+              icon: const Icon(Icons.tune_rounded, size: 15),
+              label: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 150),
+                child: Text(
+                  activeModelLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ),
           IconButton(
             tooltip: 'New Thread',
+            visualDensity: VisualDensity.compact,
             icon: const Icon(Icons.add_comment_outlined, size: 19),
             onPressed: () => setState(() {
               _messages.clear();
@@ -1351,12 +2553,14 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
           ),
           IconButton(
             tooltip: 'Guide',
+            visualDensity: VisualDensity.compact,
             icon: const Icon(Icons.help_outline_rounded, size: 19),
             onPressed: _showHelpDialog,
           ),
           if (widget.isModal)
             IconButton(
               tooltip: 'Close',
+              visualDensity: VisualDensity.compact,
               icon: const Icon(Icons.close_rounded, size: 20),
               onPressed: () => Navigator.pop(context),
             ),
@@ -1402,9 +2606,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
                                       Icon(
                                         item.icon,
                                         size: 14,
-                                        color: selected
-                                            ? Colors.white
-                                            : textMuted,
+                                        color: selected ? Colors.white : textMuted,
                                       ),
                                       const SizedBox(width: 5),
                                       Text(
@@ -1414,9 +2616,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
                                           fontWeight: selected
                                               ? FontWeight.w700
                                               : FontWeight.w600,
-                                          color: selected
-                                              ? Colors.white
-                                              : textMain,
+                                          color: selected ? Colors.white : textMain,
                                         ),
                                       ),
                                       if (item.badge != null) ...[
@@ -1426,12 +2626,10 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
                                               horizontal: 5, vertical: 1),
                                           decoration: BoxDecoration(
                                             color: selected
-                                                ? Colors.white
-                                                    .withValues(alpha: 0.22)
+                                                ? Colors.white.withValues(alpha: 0.22)
                                                 : const Color(0xFFA855F7)
                                                     .withValues(alpha: 0.14),
-                                            borderRadius:
-                                                BorderRadius.circular(999),
+                                            borderRadius: BorderRadius.circular(999),
                                           ),
                                           child: Text(
                                             item.badge!,
@@ -1451,8 +2649,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
                               );
                             },
                           ),
-                          if (i < sidebarItems.length - 1)
-                            const SizedBox(width: 7),
+                          if (i < sidebarItems.length - 1) const SizedBox(width: 7),
                         ],
                       ],
                     ),
@@ -1464,7 +2661,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
           ? Row(
               children: [
                 Container(
-                  width: 240,
+                  width: 248,
                   decoration: BoxDecoration(
                     color: card,
                     border: Border(right: BorderSide(color: border)),
