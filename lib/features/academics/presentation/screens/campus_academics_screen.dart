@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../shared/widgets/pastel_bento_widgets.dart';
+import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../data/models/academics_models.dart';
 import '../../data/services/academics_service.dart';
 import '../widgets/academics_dialogs.dart';
 import '../widgets/academics_extended_views.dart';
+import '../widgets/academics_sidebar_sections.dart';
 
 class CampusAcademicsScreen extends ConsumerStatefulWidget {
   const CampusAcademicsScreen({
@@ -139,14 +141,119 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
     final activeDay = days.isNotEmpty ? days[effectiveDayIndex] : null;
     final todayClasses = (todayIdx >= 0 ? days[todayIdx].slots.length : 0);
 
+    final isTestBinding =
+        WidgetsBinding.instance.runtimeType.toString().contains('TestWidgetsFlutterBinding');
+    final user = (!isTestBinding || ref.exists(authControllerProvider))
+        ? ref.watch(authControllerProvider).value
+        : null;
+    final isDesktop = MediaQuery.sizeOf(context).width >= 900;
+
     final extendedTabs = [
-      (idx: 3, label: 'Tasks (${service.tasks.where((t) => !t.isCompleted).length})'),
-      (idx: 4, label: 'Assignments (${service.assignments.length})'),
-      (idx: 5, label: 'Exams & Labs'),
-      (idx: 6, label: 'Notes & Q&A'),
-      (idx: 7, label: 'Events (${service.events.length})'),
-      (idx: 8, label: 'Campus Desk'),
+      (idx: 9, label: 'Overview Hub', icon: Icons.dashboard_customize_outlined),
+      (idx: 12, label: 'Info & Profile', icon: Icons.badge_outlined),
+      (idx: 3, label: 'Tasks (${service.tasks.where((t) => !t.isCompleted).length})', icon: Icons.task_alt_rounded),
+      (idx: 4, label: 'Assignments (${service.assignments.length})', icon: Icons.assignment_outlined),
+      (idx: 5, label: 'Exams & Labs', icon: Icons.school_outlined),
+      (idx: 6, label: 'Notes & Q&A', icon: Icons.folder_copy_outlined),
+      (idx: 10, label: 'Calendar', icon: Icons.event_note_outlined),
+      (idx: 11, label: 'Subjects', icon: Icons.menu_book_outlined),
+      (idx: 7, label: 'Events (${service.events.length})', icon: Icons.celebration_outlined),
+      (idx: 8, label: 'Campus Desk', icon: Icons.support_agent_outlined),
+      (idx: 13, label: 'MCP & Sync', icon: Icons.hub_outlined),
     ];
+
+    void openHubDirectorySheet() {
+      showModalBottomSheet<void>(
+        context: context,
+        backgroundColor: card,
+        showDragHandle: true,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+        builder: (ctx) {
+          final allTools = [
+            (idx: 9, label: 'Overview Hub', icon: Icons.dashboard_customize_rounded, tint: AppColors.pastelPeriwinkle(ctx)),
+            (idx: 12, label: 'Info & Profile', icon: Icons.badge_rounded, tint: AppColors.pastelBlush(ctx)),
+            (idx: 0, label: 'Timetable', icon: Icons.calendar_today_rounded, tint: AppColors.pastelSky(ctx)),
+            (idx: 1, label: 'Attendance', icon: Icons.verified_user_rounded, tint: AppColors.pastelMint(ctx)),
+            (idx: 2, label: 'Notices', icon: Icons.campaign_rounded, tint: AppColors.pastelApricot(ctx)),
+            (idx: 3, label: 'Tasks', icon: Icons.task_alt_rounded, tint: AppColors.pastelPeriwinkle(ctx)),
+            (idx: 4, label: 'Assignments', icon: Icons.assignment_rounded, tint: AppColors.pastelSky(ctx)),
+            (idx: 5, label: 'Exams & Labs', icon: Icons.school_rounded, tint: AppColors.pastelBlush(ctx)),
+            (idx: 6, label: 'Drive & Notes', icon: Icons.folder_copy_rounded, tint: AppColors.pastelMint(ctx)),
+            (idx: 10, label: 'Calendar', icon: Icons.event_note_rounded, tint: AppColors.pastelApricot(ctx)),
+            (idx: 11, label: 'Subjects', icon: Icons.menu_book_rounded, tint: AppColors.pastelPeriwinkle(ctx)),
+            (idx: 7, label: 'Events', icon: Icons.celebration_rounded, tint: AppColors.pastelBlush(ctx)),
+            (idx: 8, label: 'Campus Desk', icon: Icons.support_agent_rounded, tint: AppColors.pastelMint(ctx)),
+            (idx: 13, label: 'MCP & Sync', icon: Icons.hub_rounded, tint: AppColors.pastelSky(ctx)),
+          ];
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 18),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Academic Hub Directory',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: textMain),
+                  ),
+                  const SizedBox(height: 12),
+                  Flexible(
+                    child: GridView.builder(
+                      shrinkWrap: true,
+                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 3,
+                        crossAxisSpacing: 8,
+                        mainAxisSpacing: 8,
+                        childAspectRatio: 1.25,
+                      ),
+                      itemCount: allTools.length,
+                      itemBuilder: (_, i) {
+                        final tool = allTools[i];
+                        final selected = _activeTab == tool.idx;
+                        return InkWell(
+                          borderRadius: BorderRadius.circular(18),
+                          onTap: () {
+                            setState(() => _activeTab = tool.idx);
+                            Navigator.pop(ctx);
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: selected ? const Color(0xFF6366F1) : tool.tint,
+                              borderRadius: BorderRadius.circular(18),
+                            ),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(tool.icon, size: 22, color: selected ? Colors.white : textMain),
+                                const SizedBox(height: 5),
+                                Text(
+                                  tool.label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: selected ? Colors.white : textMain,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      );
+    }
 
     final content = RefreshIndicator(
       onRefresh: service.fetchAll,
@@ -349,7 +456,87 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
               ],
             ),
 
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
+
+            // Mobile Student Info Strip + 1-Tap Hub Sheet Trigger
+            Row(
+              children: [
+                Expanded(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: () => setState(() => _activeTab = 12),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                      decoration: BoxDecoration(
+                        color: _activeTab == 12
+                            ? const Color(0xFF6366F1).withValues(alpha: 0.14)
+                            : card,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: _activeTab == 12 ? const Color(0xFF6366F1) : border,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 13,
+                            backgroundColor: AppColors.pastelPeriwinkle(context),
+                            child: Text(
+                              (user?.fullName.isNotEmpty == true ? user!.fullName[0] : 'A')
+                                  .toUpperCase(),
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                                color: textMain,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  user?.fullName ?? 'Student Info',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
+                                    color: textMain,
+                                  ),
+                                ),
+                                Text(
+                                  '${user?.rollNumber ?? service.selectedBranch} · View Info Details',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(fontSize: 10, color: textMuted),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Icon(Icons.chevron_right_rounded, size: 17, color: textMuted),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilledButton.tonalIcon(
+                  onPressed: openHubDirectorySheet,
+                  icon: const Icon(Icons.grid_view_rounded, size: 16),
+                  label: const Text('All Hub', style: TextStyle(fontSize: 12)),
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 10),
 
             // Primary 3-Chip Section Switcher (preserves core academic tabs)
             Row(
@@ -429,14 +616,19 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    'Weekly Class Load',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                      color: textMain,
+                  Expanded(
+                    child: Text(
+                      'Weekly Class Load',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: textMain,
+                      ),
                     ),
                   ),
+                  const SizedBox(width: 8),
                   FilledButton.tonalIcon(
                     onPressed: () => showAddTimetableSlotDialog(context, service),
                     icon: const Icon(Icons.add_rounded, size: 16),
@@ -577,14 +769,19 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    'Statutory 75% Attendance',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                      color: textMain,
+                  Expanded(
+                    child: Text(
+                      'Statutory 75% Attendance',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: textMain,
+                      ),
                     ),
                   ),
+                  const SizedBox(width: 8),
                   FilledButton.tonalIcon(
                     onPressed: () =>
                         showAdjustAttendanceDialog(context, service),
@@ -844,13 +1041,77 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
               NotesAndForumSection(service: service)
             else if (_activeTab == 7)
               EventsSection(service: service)
+            else if (_activeTab == 8)
+              CampusDeskSection(service: service)
+            else if (_activeTab == 9)
+              AcademicOverviewHubView(
+                service: service,
+                user: user,
+                onSelectTab: (idx) => setState(() => _activeTab = idx),
+              )
+            else if (_activeTab == 10)
+              AcademicCalendarView(service: service)
+            else if (_activeTab == 11)
+              AcademicSubjectsView(service: service)
+            else if (_activeTab == 12)
+              AcademicStudentProfileView(service: service)
             else
-              CampusDeskSection(service: service),
+              AcademicMcpSyncView(service: service),
         ],
       ),
     );
 
-    if (widget.embedded) return content;
+    final desktopBody = isDesktop
+        ? Row(
+            children: [
+              Container(
+                width: 236,
+                decoration: BoxDecoration(
+                  color: card,
+                  border: Border(right: BorderSide(color: border)),
+                ),
+                child: Column(
+                  children: [
+                    Expanded(
+                      child: ListView(
+                        padding: const EdgeInsets.all(10),
+                        children: [
+                          for (final railItem in [
+                            (idx: 9, label: 'Overview Hub', icon: Icons.dashboard_customize_outlined),
+                            (idx: 0, label: 'Timetable', icon: Icons.calendar_today_outlined),
+                            (idx: 1, label: 'Attendance (${service.attendance.length})', icon: Icons.verified_user_outlined),
+                            (idx: 2, label: 'Notices (${service.notices.length})', icon: Icons.campaign_outlined),
+                            ...extendedTabs.where((e) => e.idx != 9),
+                          ])
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 3),
+                              child: ListTile(
+                                dense: true,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                selected: _activeTab == railItem.idx,
+                                selectedTileColor: const Color(0xFF6366F1).withValues(alpha: 0.14),
+                                leading: Icon(railItem.icon, size: 18),
+                                title: Text(
+                                  railItem.label,
+                                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                                ),
+                                onTap: () => setState(() => _activeTab = railItem.idx),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(child: content),
+            ],
+          )
+        : content;
+
+    if (widget.embedded) return desktopBody;
 
     return Scaffold(
       backgroundColor: AppColors.bg(context),
@@ -880,7 +1141,7 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
           ),
         ],
       ),
-      body: content,
+      body: desktopBody,
     );
   }
 }

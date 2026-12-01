@@ -105,7 +105,7 @@ void main() {
     expect(find.byType(DesktopBentoDashboard), findsOneWidget);
     expect(find.text('Workspace Activity Pulse'), findsOneWidget);
     expect(find.text('Tracked Questions'), findsOneWidget);
-    expect(find.text('Ask Mochi AI'), findsOneWidget);
+    expect(find.text('Ask Atlas AI'), findsOneWidget);
 
     // Mobile viewport keeps mobile layout untouched
     await tester.binding.setSurfaceSize(const Size(390, 844));

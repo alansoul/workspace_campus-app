@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import '../../data/models/mochi_settings.dart';
+import 'atlas_avatar_widget.dart';
 
 class MochiAvatarWidget extends ConsumerStatefulWidget {
   const MochiAvatarWidget({
@@ -182,6 +183,28 @@ class _MochiAvatarWidgetState extends ConsumerState<MochiAvatarWidget>
     ref.listen<MochiConfig>(mochiConfigProvider, (prev, next) {
       _syncWebConfig(next);
     });
+
+    if (config.persona != 'mochi') {
+      final mappedAct = switch (widget.action) {
+        MochiAction.typingCurious => 'speed_typing',
+        MochiAction.swimPulse => 'hyper_loading_orbit',
+        MochiAction.celebrateTwirl => 'rainbow_aura_twirl',
+        MochiAction.excitedHop => 'excited_hop',
+        MochiAction.waveTentacles => 'wave_bounce',
+        MochiAction.startledShake => 'surprised_jump',
+        MochiAction.boop => 'boop',
+        MochiAction.idle => widget.boopTrigger > 0 ? 'boop' : null,
+      };
+      return AtlasAvatarWidget(
+        size: widget.size,
+        mood: widget.mood,
+        audioLevel: widget.audioLevel,
+        actId: mappedAct,
+        actTrigger: widget.actionTrigger + widget.boopTrigger,
+        allowWeb3D: widget.allowWeb3D && config.useWeb3D,
+        showActPill: widget.size >= 170,
+      );
+    }
 
     if (_supportsMobileWebView && config.useWeb3D && !_webViewFailed) {
       _initWebViewIfNeeded(config);

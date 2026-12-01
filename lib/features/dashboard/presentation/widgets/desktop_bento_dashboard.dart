@@ -71,10 +71,10 @@ class _DesktopBentoDashboardState extends ConsumerState<DesktopBentoDashboard> {
 
     final modules = <_DesktopModuleItem>[
       _DesktopModuleItem(
-        title: 'Mochi AI Copilot',
+        title: 'Atlas AI Copilot',
         tag: 'AI Assistant',
         description:
-            '3D Mochi companion for research, timetable queries & multi-agent workflows.',
+            '3D Atlas companion with 56+ acts for research, timetable queries & multi-agent workflows.',
         svgAsset: 'assets/icons/mochi.svg',
         tagColor: const Color(0xFF9333EA),
         onTap: () {
@@ -110,10 +110,10 @@ class _DesktopBentoDashboardState extends ConsumerState<DesktopBentoDashboard> {
         onTap: () => widget.onOpenModule(2),
       ),
       _DesktopModuleItem(
-        title: 'Workspace & Mochi Settings',
+        title: 'Workspace & AI Studio',
         tag: 'Personalize',
         description:
-            'Customize Mochi fur shaders, colors, lighting & dark/light theme.',
+            'Customize Atlas 3D avatar, accessories, Mochi fur shaders & dark/light theme.',
         svgAsset: 'assets/icons/settings.svg',
         tagColor: const Color(0xFF475569),
         onTap: () {
@@ -245,7 +245,7 @@ class _DesktopBentoDashboardState extends ConsumerState<DesktopBentoDashboard> {
                       _QuickJumpTile(
                         collapsed: _sidebarCollapsed,
                         svgAsset: 'assets/icons/mochi.svg',
-                        label: 'Mochi AI Copilot',
+                        label: 'Atlas AI Copilot',
                         textMain: textMain,
                         textMuted: textMuted,
                         onTap: widget.onOpenAi,
@@ -277,7 +277,7 @@ class _DesktopBentoDashboardState extends ConsumerState<DesktopBentoDashboard> {
                       _QuickJumpTile(
                         collapsed: _sidebarCollapsed,
                         svgAsset: 'assets/icons/settings.svg',
-                        label: 'Settings & Mochi',
+                        label: 'Settings & Studio',
                         textMain: textMain,
                         textMuted: textMuted,
                         onTap: () {
@@ -412,7 +412,7 @@ class _DesktopBentoDashboardState extends ConsumerState<DesktopBentoDashboard> {
                           FilledButton.icon(
                             onPressed: widget.onOpenAi,
                             icon: const Icon(Icons.auto_awesome, size: 16),
-                            label: const Text('Ask Mochi AI'),
+                            label: const Text('Ask Atlas AI'),
                             style: FilledButton.styleFrom(
                               backgroundColor: isDark
                                   ? const Color(0xFF6366F1)
@@ -454,9 +454,13 @@ class _DesktopBentoDashboardState extends ConsumerState<DesktopBentoDashboard> {
                         const SizedBox(width: 14),
                         Expanded(
                           child: _DesktopKpiCard(
-                            label: 'Mochi AI Coat',
-                            value: mochiConfig.presetName,
-                            subline: 'Customize coat & shaders ->',
+                            label: mochiConfig.persona == 'mochi'
+                                ? 'Mochi AI Coat'
+                                : 'Atlas AI Style',
+                            value: mochiConfig.persona == 'mochi'
+                                ? mochiConfig.presetName
+                                : mochiConfig.atlasPresetName,
+                            subline: 'Customize AI & shaders ->',
                             icon: Icons.palette_outlined,
                             accent: const Color(0xFF7C3AED),
                             card: card,
@@ -730,7 +734,9 @@ class _DesktopBentoDashboardState extends ConsumerState<DesktopBentoDashboard> {
                                             CrossAxisAlignment.start,
                                         children: [
                                           Text(
-                                            'Mochi Companion',
+                                            mochiConfig.persona == 'mochi'
+                                                ? 'Mochi Companion'
+                                                : 'Atlas AI Companion',
                                             style: TextStyle(
                                               fontSize: 15,
                                               fontWeight: FontWeight.w800,
@@ -739,7 +745,9 @@ class _DesktopBentoDashboardState extends ConsumerState<DesktopBentoDashboard> {
                                           ),
                                           const SizedBox(height: 2),
                                           Text(
-                                            'Tap Mochi to boop · ${mochiConfig.presetName}',
+                                            mochiConfig.persona == 'mochi'
+                                                ? 'Tap Mochi to boop · ${mochiConfig.presetName}'
+                                                : '56+ Acts · ${mochiConfig.atlasPresetName}',
                                             style: TextStyle(
                                               fontSize: 11.5,
                                               color: textMuted,
@@ -826,8 +834,11 @@ class _DesktopBentoDashboardState extends ConsumerState<DesktopBentoDashboard> {
                                     onPressed: widget.onOpenAi,
                                     icon: const Icon(Icons.auto_awesome,
                                         size: 16),
-                                    label:
-                                        const Text('Open Mochi AI Copilot'),
+                                    label: Text(
+                                      mochiConfig.persona == 'mochi'
+                                          ? 'Open Mochi AI Copilot'
+                                          : 'Open Atlas AI Copilot',
+                                    ),
                                     style: FilledButton.styleFrom(
                                       backgroundColor: isDark
                                           ? const Color(0xFF6366F1)

@@ -278,6 +278,121 @@ class MochiSettingsScreen extends ConsumerWidget {
             ),
           ),
 
+          // Persona Switcher + Atlas Studio
+          const SizedBox(height: 16),
+          Card(
+            color: card,
+            elevation: 0,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+              side: BorderSide(color: border),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'AI COMPANION PERSONA',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      color: textMuted,
+                      letterSpacing: 0.8,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      ChoiceChip(
+                        selected: config.persona != 'mochi',
+                        label: const Text('Atlas 3D (56+ Acts)'),
+                        onSelected: (_) => notifier.update(
+                          (c) => c.copyWith(persona: 'atlas'),
+                        ),
+                      ),
+                      ChoiceChip(
+                        selected: config.persona == 'mochi',
+                        label: const Text('Mochi-Puff Fur'),
+                        onSelected: (_) => notifier.update(
+                          (c) => c.copyWith(persona: 'mochi'),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (config.persona != 'mochi') ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      'ATLAS THEMES & ACCESSORIES',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                        color: textMuted,
+                        letterSpacing: 0.8,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: kAtlasPresets.map((preset) {
+                        return ChoiceChip(
+                          selected: config.atlasPresetName == preset.name,
+                          avatar: CircleAvatar(
+                            backgroundColor: Color(preset.glowColor),
+                          ),
+                          label: Text(preset.name),
+                          onSelected: (_) => notifier.applyAtlasPreset(preset),
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: kAtlasEarStyles.map((ear) {
+                        return ChoiceChip(
+                          selected: config.atlasEarStyle == ear.id,
+                          label: Text(ear.label),
+                          onSelected: (_) => notifier.update(
+                            (c) => c.copyWith(atlasEarStyle: ear.id),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: kAtlasAccessories.map((acc) {
+                        return ChoiceChip(
+                          selected: config.atlasAccessory == acc.id,
+                          label: Text(acc.label),
+                          onSelected: (_) => notifier.update(
+                            (c) => c.copyWith(atlasAccessory: acc.id),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text(
+                        'Living Idle Auto-Acts',
+                        style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+                      ),
+                      value: config.atlasAutoAct,
+                      onChanged: (v) => notifier.update(
+                        (c) => c.copyWith(atlasAutoAct: v),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+
           const SizedBox(height: 16),
 
           // Engine toggles

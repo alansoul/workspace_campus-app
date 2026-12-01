@@ -100,4 +100,5 @@ class ApiEndpoints {
 
   // AI Copilot
   static const String aiChat = '/ai/chat';
+  static const String copilotChat = '/copilot/chat';
 }
