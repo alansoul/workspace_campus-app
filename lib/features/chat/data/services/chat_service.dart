@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
@@ -8,12 +9,10 @@ import '../../../../core/storage/secure_storage_service.dart';
 import '../models/chat_models.dart';
 
 final chatServiceProvider = ChangeNotifierProvider<ChatService>((ref) {
-  final service = ChatService(
+  return ChatService(
     dio: ref.watch(apiClientProvider),
     storage: ref.watch(secureStorageProvider),
   );
-  ref.onDispose(service.dispose);
-  return service;
 });
 
 class ChatService extends ChangeNotifier {
@@ -34,7 +33,14 @@ class ChatService extends ChangeNotifier {
   bool isConnected = false;
   bool isLoadingChannels = false;
   bool isLoadingMessages = false;
+  bool isLoadingCircle = false;
   String? errorMessage;
+
+  CircleMeModel? circleMe;
+  List<CircleDeviceModel> devices = const [];
+  List<BlockedUserModel> blockedUsers = const [];
+  List<CircleSearchUserModel> directoryUsers = const [];
+  List<CircleMessageSearchHitModel> circleSearchHits = const [];
 
   ChatService({
     required this.dio,
@@ -58,6 +64,8 @@ class ChatService extends ChangeNotifier {
   Future<void> initialize() async {
     await Future.wait([
       fetchRooms(),
+      registerCurrentDevice(),
+      fetchCircleMe(),
       _connectSocket(),
     ]);
   }
@@ -333,6 +341,237 @@ class ChatService extends ChangeNotifier {
     final channelId = currentChannel?.id;
     if (channelId == null) return false;
     return pinnedMessageIds[channelId]?.contains(messageId) ?? false;
+  }
+
+  static String currentPlatformCode() {
+    if (kIsWeb) return 'WEB';
+    switch (defaultTargetPlatform) {
+      case TargetPlatform.android:
+        return 'ANDROID';
+      case TargetPlatform.iOS:
+        return 'IOS';
+      case TargetPlatform.windows:
+        return 'WINDOWS';
+      case TargetPlatform.macOS:
+        return 'MACOS';
+      case TargetPlatform.linux:
+        return 'LINUX';
+      case TargetPlatform.fuchsia:
+        return 'WEB';
+    }
+  }
+
+  static String currentDeviceKey() =>
+      'northstar-${currentPlatformCode().toLowerCase()}-client';
+
+  static String currentDeviceName() {
+    switch (currentPlatformCode()) {
+      case 'ANDROID':
+        return 'Northstar Android Mobile';
+      case 'IOS':
+        return 'Northstar iOS Mobile';
+      case 'WINDOWS':
+        return 'Northstar Windows Desktop';
+      case 'MACOS':
+        return 'Northstar macOS Desktop';
+      case 'LINUX':
+        return 'Northstar Linux Desktop';
+      default:
+        return 'Northstar Flutter Web';
+    }
+  }
+
+  Future<void> fetchCircleMe() async {
+    isLoadingCircle = true;
+    _safeNotify();
+    try {
+      final results = await Future.wait([
+        dio.get<dynamic>(ApiEndpoints.circleMe),
+        dio.get<dynamic>(ApiEndpoints.circleDevices),
+        dio.get<dynamic>(ApiEndpoints.circleBlocks),
+      ]);
+      final meData = results[0].data;
+      if (meData is Map<String, dynamic>) {
+        circleMe = CircleMeModel.fromJson(meData);
+      }
+      final devData = results[1].data;
+      if (devData is List) {
+        devices = devData
+            .whereType<Map<String, dynamic>>()
+            .map(CircleDeviceModel.fromJson)
+            .toList();
+      }
+      final blkData = results[2].data;
+      if (blkData is List) {
+        blockedUsers = blkData
+            .whereType<Map<String, dynamic>>()
+            .map(BlockedUserModel.fromJson)
+            .toList();
+      }
+    } catch (_) {
+      // Keep non-fatal fallback if session is unauthenticated or offline
+    } finally {
+      isLoadingCircle = false;
+      _safeNotify();
+    }
+  }
+
+  Future<void> registerCurrentDevice() async {
+    try {
+      await dio.post<dynamic>(
+        ApiEndpoints.circleDevices,
+        data: {
+          'deviceKey': currentDeviceKey(),
+          'platform': currentPlatformCode(),
+          'deviceName': currentDeviceName(),
+        },
+      );
+    } catch (_) {
+      // Non-blocking device registration
+    }
+  }
+
+  Future<String?> updateCircleProfile({
+    String? fullName,
+    String? bio,
+    String? status,
+    String? customText,
+  }) async {
+    try {
+      final res = await dio.patch<dynamic>(
+        ApiEndpoints.circleProfile,
+        data: {
+          if (fullName != null && fullName.trim().isNotEmpty)
+            'fullName': fullName.trim(),
+          if (bio != null) 'bio': bio.trim(),
+          'status': ?status,
+          if (customText != null) 'customText': customText.trim(),
+        },
+      );
+      if (res.data is Map<String, dynamic>) {
+        circleMe = CircleMeModel.fromJson(res.data as Map<String, dynamic>);
+      }
+      if (status != null || customText != null) {
+        _socket?.emit('circle:presence:update', {
+          'status': ?status,
+          if (customText != null) 'customText': customText.trim(),
+        });
+      }
+      _safeNotify();
+      return null;
+    } catch (_) {
+      return 'Could not update Circle profile right now.';
+    }
+  }
+
+  Future<String?> updateCirclePreferences(Map<String, dynamic> patch) async {
+    try {
+      final res = await dio.patch<dynamic>(
+        ApiEndpoints.circlePreferences,
+        data: patch,
+      );
+      if (res.data is Map<String, dynamic> && circleMe != null) {
+        circleMe = CircleMeModel(
+          userId: circleMe!.userId,
+          email: circleMe!.email,
+          username: circleMe!.username,
+          fullName: circleMe!.fullName,
+          bio: circleMe!.bio,
+          presence: circleMe!.presence,
+          preferences: CirclePreferencesModel.fromJson(
+            res.data as Map<String, dynamic>,
+          ),
+        );
+      }
+      _safeNotify();
+      return null;
+    } catch (_) {
+      return 'Could not save privacy settings.';
+    }
+  }
+
+  Future<String?> revokeDevice(String deviceId) async {
+    try {
+      await dio.delete<dynamic>(ApiEndpoints.circleDeviceById(deviceId));
+      devices = devices.where((d) => d.id != deviceId).toList();
+      _safeNotify();
+      return null;
+    } catch (_) {
+      return 'Failed to revoke device.';
+    }
+  }
+
+  Future<String?> blockUser(String targetUserId) async {
+    try {
+      await dio.post<dynamic>(ApiEndpoints.circleBlockUser(targetUserId), data: {});
+      await fetchCircleMe();
+      return null;
+    } catch (_) {
+      return 'Failed to block user.';
+    }
+  }
+
+  Future<String?> unblockUser(String targetUserId) async {
+    try {
+      await dio.delete<dynamic>(ApiEndpoints.circleBlockUser(targetUserId));
+      blockedUsers = blockedUsers
+          .where((b) => b.blockedId != targetUserId)
+          .toList();
+      _safeNotify();
+      return null;
+    } catch (_) {
+      return 'Failed to unblock user.';
+    }
+  }
+
+  Future<void> searchUsers([String query = '']) async {
+    try {
+      final res = await dio.get<dynamic>(
+        ApiEndpoints.circleSearchUsers,
+        queryParameters: {
+          if (query.trim().isNotEmpty) 'q': query.trim(),
+          'limit': 24,
+        },
+      );
+      final data = res.data;
+      if (data is List) {
+        directoryUsers = data
+            .whereType<Map<String, dynamic>>()
+            .map(CircleSearchUserModel.fromJson)
+            .toList();
+      }
+    } catch (_) {
+      directoryUsers = const [];
+    }
+    _safeNotify();
+  }
+
+  Future<void> searchCircleMessages(String query, {String? channelId}) async {
+    if (query.trim().isEmpty) {
+      circleSearchHits = const [];
+      _safeNotify();
+      return;
+    }
+    try {
+      final res = await dio.get<dynamic>(
+        ApiEndpoints.circleSearchMessages,
+        queryParameters: {
+          'q': query.trim(),
+          'channelId': ?channelId,
+          'limit': 25,
+        },
+      );
+      final data = res.data;
+      if (data is Map<String, dynamic> && data['results'] is List) {
+        circleSearchHits = (data['results'] as List)
+            .whereType<Map<String, dynamic>>()
+            .map(CircleMessageSearchHitModel.fromJson)
+            .toList();
+      }
+    } catch (_) {
+      circleSearchHits = const [];
+    }
+    _safeNotify();
   }
 
   void _safeNotify() {

@@ -82,11 +82,25 @@ class ApiEndpoints {
   static String adminComplaintStatus(String id) =>
       '/admin/complaints/${Uri.encodeComponent(id)}/status';
 
-  // Chat
+  // Chat & Northstar Circle
   static const String channels = '/chat/channels';
   static const String directChats = '/chat/direct';
   static const String liveKitToken = '/chat/livekit/token';
   static const String upload = '/chat/upload';
+  static const String circleMe = '/circle/me';
+  static String circleUserProfile(String userId) =>
+      '/circle/users/${Uri.encodeComponent(userId)}';
+  static const String circleProfile = '/circle/profile';
+  static const String circlePreferences = '/circle/preferences';
+  static const String circleDevices = '/circle/devices';
+  static String circleDeviceById(String id) =>
+      '/circle/devices/${Uri.encodeComponent(id)}';
+  static const String circleBlocks = '/circle/blocks';
+  static String circleBlockUser(String userId) =>
+      '/circle/blocks/${Uri.encodeComponent(userId)}';
+  static const String circleConversations = '/circle/conversations';
+  static const String circleSearchMessages = '/circle/search/messages';
+  static const String circleSearchUsers = '/circle/search/users';
 
   // Freelance & Escrow
   static const String gigs = '/freelance/gigs';
