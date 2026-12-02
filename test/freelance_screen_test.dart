@@ -101,4 +101,67 @@ void main() {
     expect(find.text('Client'), findsOneWidget);
     expect(find.text('Wallet'), findsOneWidget);
   });
+
+  test('fromApiContract treats only SETTLED milestones as completed and floors availableRupees', () {
+    final contract = EscrowContractModel.fromApiContract({
+      'id': 'ctr-1',
+      'title': 'Mobile API Sync',
+      'contractType': 'MILESTONE',
+      'agreedPriceMinor': 500000,
+      'status': 'ACTIVE',
+      'client': {'fullName': 'Client A'},
+      'milestones': [
+        {
+          'id': 'ms-approved',
+          'title': 'Approved Phase',
+          'amountMinor': 250000,
+          'status': 'APPROVED',
+        },
+        {
+          'id': 'ms-settled',
+          'title': 'Settled Phase',
+          'amountMinor': 250000,
+          'status': 'SETTLED',
+        },
+      ],
+    });
+
+    expect(contract.isSettled, isFalse);
+    expect(contract.milestones[0].isCompleted, isFalse);
+    expect(contract.milestones[1].isCompleted, isTrue);
+
+    const summary = FinanceBalanceSummary(availableBalanceMinor: 199, withdrawnTotalMinor: 0);
+    expect(summary.availableRupees, 1);
+  });
+
+  testWidgets('Marketplace tab renders Apply action button on open jobs', (tester) async {
+    final service = FreelanceService(dio: Dio(), autoInit: false);
+    service.marketplaceJobs = const [
+      MarketplaceJobModel(
+        id: 'job-apply-1',
+        title: 'Flutter Escrow Flow',
+        description: 'Wire proposal submission and milestone actions cleanly.',
+        category: 'Mobile App',
+        budgetMinMinor: 400000,
+        budgetMaxMinor: 800000,
+      ),
+    ];
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          freelanceServiceProvider.overrideWith((ref) => service),
+        ],
+        child: const MaterialApp(
+          home: CampusFreelanceScreen(),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Marketplace (1)'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Flutter Escrow Flow'), findsOneWidget);
+    expect(find.text('Apply'), findsOneWidget);
+  });
 }

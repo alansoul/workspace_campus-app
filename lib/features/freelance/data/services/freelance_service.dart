@@ -19,6 +19,7 @@ class FreelanceService extends ChangeNotifier {
   List<EscrowContractModel> contracts = const [];
   List<MarketplaceJobModel> marketplaceJobs = const [];
   List<MarketplaceProposalModel> myProposals = const [];
+  List<Map<String, dynamic>> organizations = const [];
   FinanceBalanceSummary financeSummary = const FinanceBalanceSummary();
   String activeWorkspaceMode = 'FREELANCER';
   bool isLoadingGigs = false;
@@ -53,6 +54,7 @@ class FreelanceService extends ChangeNotifier {
         dio.get<dynamic>(ApiEndpoints.jobs).catchError((_) => Response(requestOptions: RequestOptions())),
         dio.get<dynamic>(ApiEndpoints.myProposals).catchError((_) => Response(requestOptions: RequestOptions())),
         dio.get<dynamic>(ApiEndpoints.financeOverview).catchError((_) => Response(requestOptions: RequestOptions())),
+        dio.get<dynamic>(ApiEndpoints.myOrganizations).catchError((_) => Response(requestOptions: RequestOptions())),
       ]);
 
       final gigsData = results[0].data;
@@ -91,6 +93,11 @@ class FreelanceService extends ChangeNotifier {
       if (finData is Map<String, dynamic>) {
         financeSummary = FinanceBalanceSummary.fromOverviewJson(finData);
       }
+
+      final orgData = results[5].data;
+      if (orgData is List) {
+        organizations = orgData.whereType<Map<String, dynamic>>().toList();
+      }
     } catch (_) {
       errorMessage = 'Could not load live marketplace data right now.';
     } finally {
@@ -99,11 +106,21 @@ class FreelanceService extends ChangeNotifier {
     }
   }
 
-  Future<String?> switchWorkspaceMode(String mode) async {
+  Future<String?> switchWorkspaceMode(
+    String mode, {
+    String? organizationId,
+  }) async {
     try {
+      final resolvedOrgId = organizationId ??
+          (mode == 'AGENCY' && organizations.isNotEmpty
+              ? organizations.first['id'] as String?
+              : null);
       await dio.post<dynamic>(
         ApiEndpoints.switchWorkspaceMode,
-        data: {'mode': mode},
+        data: {
+          'mode': mode,
+          'organizationId': ?resolvedOrgId,
+        },
       );
       activeWorkspaceMode = mode;
       _safeNotify();
@@ -196,6 +213,53 @@ class FreelanceService extends ChangeNotifier {
       return null;
     } catch (_) {
       return 'Could not fund milestone escrow.';
+    }
+  }
+
+  Future<String?> submitMilestoneDeliverable(
+    String milestoneId,
+    String notes,
+  ) async {
+    try {
+      await dio.post<dynamic>(
+        ApiEndpoints.milestoneDeliverables(milestoneId),
+        data: {'notes': notes.trim()},
+      );
+      await fetchGigs();
+      return null;
+    } on DioException catch (e) {
+      final msg = e.response?.data is Map
+          ? (e.response?.data as Map)['message']?.toString()
+          : null;
+      return msg ?? 'Could not submit milestone deliverable.';
+    } catch (_) {
+      return 'Could not submit milestone deliverable.';
+    }
+  }
+
+  Future<String?> reviewMilestoneDeliverable(
+    String milestoneId,
+    String decision, {
+    String? feedback,
+  }) async {
+    try {
+      await dio.post<dynamic>(
+        ApiEndpoints.milestoneReview(milestoneId),
+        data: {
+          'decision': decision,
+          if (feedback != null && feedback.trim().isNotEmpty)
+            'feedback': feedback.trim(),
+        },
+      );
+      await fetchGigs();
+      return null;
+    } on DioException catch (e) {
+      final msg = e.response?.data is Map
+          ? (e.response?.data as Map)['message']?.toString()
+          : null;
+      return msg ?? 'Could not review milestone deliverable.';
+    } catch (_) {
+      return 'Could not review milestone deliverable.';
     }
   }
 

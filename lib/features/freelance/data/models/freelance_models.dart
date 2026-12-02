@@ -87,20 +87,23 @@ class EscrowMilestoneModel {
   final String id;
   final String title;
   final int amount;
+  final String status;
   final bool isCompleted;
 
   const EscrowMilestoneModel({
     required this.id,
     required this.title,
     required this.amount,
+    this.status = 'CREATED',
     this.isCompleted = false,
   });
 
-  EscrowMilestoneModel copyWith({bool? isCompleted}) {
+  EscrowMilestoneModel copyWith({bool? isCompleted, String? status}) {
     return EscrowMilestoneModel(
       id: id,
       title: title,
       amount: amount,
+      status: status ?? this.status,
       isCompleted: isCompleted ?? this.isCompleted,
     );
   }
@@ -141,8 +144,9 @@ class EscrowContractModel {
         return EscrowMilestoneModel(
           id: (ms['id'] as String?) ?? '',
           title: (ms['title'] as String?) ?? 'Milestone',
-          amount: (amountMinor / 100).round(),
-          isCompleted: msStatus == 'SETTLED' || msStatus == 'APPROVED',
+          amount: amountMinor ~/ 100,
+          status: msStatus,
+          isCompleted: msStatus == 'SETTLED',
         );
       }).toList();
 
@@ -196,6 +200,7 @@ class EscrowContractModel {
   int get completedMilestones => milestones.where((m) => m.isCompleted).length;
 
   bool get isSettled =>
+      status == 'COMPLETED' ||
       status == 'RELEASED' ||
       (milestones.isNotEmpty && completedMilestones == milestones.length);
 
@@ -369,8 +374,8 @@ class FinanceBalanceSummary {
     this.primaryProviderAccountId,
   });
 
-  int get availableRupees => (availableBalanceMinor / 100).round();
-  int get withdrawnRupees => (withdrawnTotalMinor / 100).round();
+  int get availableRupees => availableBalanceMinor ~/ 100;
+  int get withdrawnRupees => withdrawnTotalMinor ~/ 100;
 
   factory FinanceBalanceSummary.fromOverviewJson(Map<String, dynamic> json) {
     final balances = (json['balances'] as Map<String, dynamic>?) ?? const {};

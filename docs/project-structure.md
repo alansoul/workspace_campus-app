@@ -7,11 +7,11 @@
 
 | Status | File | What It Is For |
 | :--- | :--- | :--- |
-| `✏️ Edited` | [`lib/core/constants/api_endpoints.dart`](../lib/core/constants/api_endpoints.dart) | ✅ Backend base URL & auth/university API routes |
 | `✏️ Edited` | [`lib/features/freelance/data/models/freelance_models.dart`](../lib/features/freelance/data/models/freelance_models.dart) | ✅ Model (GigProposalModel) |
 | `✏️ Edited` | [`lib/features/freelance/data/services/freelance_service.dart`](../lib/features/freelance/data/services/freelance_service.dart) | ✅ Service (FreelanceService) |
 | `✏️ Edited` | [`lib/features/freelance/presentation/screens/campus_freelance_screen.dart`](../lib/features/freelance/presentation/screens/campus_freelance_screen.dart) | 🎨 Screen UI (CampusFreelanceScreen) |
 | `✏️ Edited` | [`test/freelance_screen_test.dart`](../test/freelance_screen_test.dart) | 🧪 Tests |
+| `✏️ Edited` | [`lib/core/constants/api_endpoints.dart`](../lib/core/constants/api_endpoints.dart) | ✅ Backend base URL & auth/university API routes |
 | `🆕 New` | [`docs/architecture/atlas-copilot-pipeline.md`](../docs/architecture/atlas-copilot-pipeline.md) | 📘 Doc: Atlas AI Copilot — System Design & Multimodal Pipeline |
 | `🆕 New` | [`docs/diagrams/ai-copilot-flow.mmd`](../docs/diagrams/ai-copilot-flow.mmd) | Project file |
 | `✏️ Edited` | [`lib/features/copilot/presentation/screens/atlas_copilot_screen.dart`](../lib/features/copilot/presentation/screens/atlas_copilot_screen.dart) | 🎨 Screen UI (AtlasSidebarSection) |
@@ -28,7 +28,7 @@
 campus_mobile/                                         # Flutter multi-platform app (Android APK, Windows EXE, Web)
 ├── pubspec.yaml                                       # Dependencies, SDK version & bundled asset paths
 ├── analysis_options.yaml                              # Dart static analyzer & lint rules
-├── README.md                                          # Architecture diagram & setup guide [Edited]
+├── README.md                                          # Architecture diagram & setup guide
 ├── lib/                                               # Your main Dart & Flutter app code
 │   ├── core/                                          # Shared app-wide foundations
 │   │   ├── constants/                                 # API URLs & global UI color palette
@@ -159,16 +159,16 @@ campus_mobile/                                         # Flutter multi-platform 
 │   └── widget_test.dart                               # 🧪 App boot & login screen smoke tests
 ├── docs/                                              # 📘 Guides & this auto-filtered structure map
 │   ├── adr/                                           # Feature module folder
-│   │   └── README.md                                  # 📘 Doc: Architecture Decision Records (`campus_mobile`) [New]
+│   │   └── README.md                                  # 📘 Doc: Architecture Decision Records (`campus_mobile`)
 │   ├── architecture/                                  # Feature module folder
 │   │   ├── atlas-copilot-pipeline.md                  # 📘 Doc: Atlas AI Copilot — System Design & Multimodal Pipeline [New]
-│   │   └── mobile-desktop-architecture.md             # 📘 Doc: Mobile & Desktop Architecture (`campus_mobile`) [New]
+│   │   └── mobile-desktop-architecture.md             # 📘 Doc: Mobile & Desktop Architecture (`campus_mobile`)
 │   ├── dev/                                           # Developer guides
-│   │   ├── local-setup.md                             # 📘 Doc: Local Setup Guide (`campus_mobile`) [New]
+│   │   ├── local-setup.md                             # 📘 Doc: Local Setup Guide (`campus_mobile`)
 │   │   └── testing-guide.md                           # 📘 Testing & APK/EXE cloud build guide
 │   └── diagrams/                                      # Feature module folder
 │       ├── ai-copilot-flow.mmd                        # Project file [New]
-│       └── campus-mobile-architecture.mmd             # Project file [New]
+│       └── campus-mobile-architecture.mmd             # Project file
 ├── scripts/                                           # ⚙️ Automation scripts
 │   ├── install_hooks.mjs                              # ⚙️ Installs pre-commit / post-checkout / post-merge git hooks
 │   └── update_project_structure.mjs                   # ⚙️ Auto-updates & watches this filtered project map
