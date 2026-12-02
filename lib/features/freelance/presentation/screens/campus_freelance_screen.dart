@@ -160,13 +160,11 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
   Future<void> _openCreateContractDialog(
     FreelanceService service, {
     String? prefillTitle,
-    String? prefillClient,
     String? prefillCategory,
     String? prefillDesc,
     int? prefillBudget,
   }) async {
     final titleCtrl = TextEditingController(text: prefillTitle ?? '');
-    final clientCtrl = TextEditingController(text: prefillClient ?? '');
     final descCtrl = TextEditingController(text: prefillDesc ?? '');
     final budgetCtrl = TextEditingController(
       text: (prefillBudget ?? 6000).toString(),
@@ -181,7 +179,7 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
         builder: (ctx, setDialogState) => AlertDialog(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
           title: const Text(
-            'New Escrow Agreement',
+            'Publish Marketplace Brief',
             style: TextStyle(fontWeight: FontWeight.w800),
           ),
           content: SingleChildScrollView(
@@ -190,12 +188,9 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
               children: [
                 TextField(
                   controller: titleCtrl,
-                  decoration: const InputDecoration(labelText: 'Agreement title'),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: clientCtrl,
-                  decoration: const InputDecoration(labelText: 'Client / Peer name'),
+                  decoration: const InputDecoration(
+                    labelText: 'Project title (min 5 chars)',
+                  ),
                 ),
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
@@ -213,13 +208,15 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
                 TextField(
                   controller: budgetCtrl,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Escrow vault amount (₹)'),
+                  decoration: const InputDecoration(labelText: 'Escrow budget (₹)'),
                 ),
                 const SizedBox(height: 10),
                 TextField(
                   controller: descCtrl,
-                  maxLines: 2,
-                  decoration: const InputDecoration(labelText: 'Deliverable summary'),
+                  maxLines: 3,
+                  decoration: const InputDecoration(
+                    labelText: 'Deliverable summary (min 20 chars)',
+                  ),
                 ),
               ],
             ),
@@ -230,31 +227,180 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
               child: const Text('Cancel'),
             ),
             FilledButton(
-              onPressed: () {
-                if (titleCtrl.text.trim().isEmpty ||
-                    clientCtrl.text.trim().isEmpty) {
+              onPressed: () async {
+                final titleText = titleCtrl.text.trim();
+                final descText = descCtrl.text.trim();
+                if (titleText.length < 5 || descText.length < 20) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'Enter at least 5 chars for title and 20 chars for deliverable summary.',
+                      ),
+                    ),
+                  );
                   return;
                 }
-                service.createContract(
-                  title: titleCtrl.text,
-                  clientName: clientCtrl.text,
+                final budget = int.tryParse(budgetCtrl.text.trim()) ?? 6000;
+                final err = await service.publishMarketplaceJob(
+                  title: titleText,
+                  description: descText,
                   category: category,
-                  description: descCtrl.text,
-                  amount: int.tryParse(budgetCtrl.text.trim()) ?? 6000,
+                  budgetMinRupees: budget,
+                  budgetMaxRupees: budget,
                 );
+                if (!ctx.mounted) return;
                 Navigator.of(ctx).pop();
-                setState(() => _activeTab = 1);
+                if (err != null) {
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(err)),
+                    );
+                  }
+                } else if (mounted) {
+                  setState(() => _activeTab = 2);
+                }
               },
-              child: const Text('Lock Vault'),
+              child: const Text('Publish Brief'),
             ),
           ],
         ),
       ),
     );
     titleCtrl.dispose();
-    clientCtrl.dispose();
     descCtrl.dispose();
     budgetCtrl.dispose();
+  }
+
+  Future<void> _openMarketplaceApplyDialog(
+    FreelanceService service,
+    MarketplaceJobModel job,
+  ) async {
+    final bidCtrl = TextEditingController(
+      text: (job.budgetMaxRupees > 0 ? job.budgetMaxRupees : 5000).toString(),
+    );
+    final letterCtrl = TextEditingController();
+    final daysCtrl = TextEditingController(text: '7');
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        title: Text(
+          'Apply: ${job.title}',
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: bidCtrl,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Proposed bid (₹)'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: daysCtrl,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Delivery timeline (days)'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: letterCtrl,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  labelText: 'Cover pitch (min 20 chars)',
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              final letter = letterCtrl.text.trim();
+              if (letter.length < 20) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Cover pitch must be at least 20 characters.'),
+                  ),
+                );
+                return;
+              }
+              final bid = int.tryParse(bidCtrl.text.trim()) ?? 5000;
+              final days = int.tryParse(daysCtrl.text.trim()) ?? 7;
+              final err = await service.submitJobProposal(
+                jobId: job.id,
+                bidRupees: bid,
+                coverLetter: letter,
+                deliveryDays: days,
+              );
+              if (!ctx.mounted) return;
+              Navigator.of(ctx).pop();
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(err ?? 'Proposal submitted cleanly.')),
+                );
+              }
+            },
+            child: const Text('Submit Pitch'),
+          ),
+        ],
+      ),
+    );
+    bidCtrl.dispose();
+    letterCtrl.dispose();
+    daysCtrl.dispose();
+  }
+
+  Future<void> _openSubmitDeliverableDialog(
+    FreelanceService service,
+    String milestoneId,
+  ) async {
+    final notesCtrl = TextEditingController();
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        title: const Text(
+          'Submit Deliverable',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+        ),
+        content: TextField(
+          controller: notesCtrl,
+          maxLines: 3,
+          decoration: const InputDecoration(
+            labelText: 'Deliverable summary or repository link (min 5 chars)',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              final notes = notesCtrl.text.trim();
+              if (notes.length < 5) return;
+              final err = await service.submitMilestoneDeliverable(milestoneId, notes);
+              if (!ctx.mounted) return;
+              Navigator.of(ctx).pop();
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(err ?? 'Deliverable submitted for review.')),
+                );
+              }
+            },
+            child: const Text('Submit'),
+          ),
+        ],
+      ),
+    );
+    notesCtrl.dispose();
   }
 
   Future<void> _openSubmitProposalDialog(
@@ -467,7 +613,7 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
                                   ),
                                 ),
                                 Text(
-                                  '₹${ms.amount}',
+                                  '₹${ms.amount} · ${ms.status}',
                                   style: const TextStyle(
                                     fontSize: 12,
                                     color: AppColors.textSecondary,
@@ -476,21 +622,7 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
                               ],
                             ),
                           ),
-                          if (!ms.isCompleted)
-                            FilledButton.tonal(
-                              onPressed: () {
-                                if (contract.isBackedByDb) {
-                                  service.releaseDbEscrow(contract.id);
-                                } else {
-                                  service.releaseMilestone(
-                                    contract.id,
-                                    ms.id,
-                                  );
-                                }
-                              },
-                              child: const Text('Release'),
-                            )
-                          else
+                          if (ms.isCompleted)
                             const Text(
                               'Paid Out',
                               style: TextStyle(
@@ -498,6 +630,71 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
                                 fontWeight: FontWeight.w700,
                                 color: AppColors.success,
                               ),
+                            )
+                          else if (ms.status == 'CREATED' ||
+                              ms.status == 'FUNDING_PENDING')
+                            FilledButton.tonal(
+                              onPressed: () async {
+                                final messenger = ScaffoldMessenger.of(context);
+                                final err = await service.fundMilestoneSandbox(
+                                  ms.id,
+                                  'RAZORPAY_ROUTE',
+                                );
+                                if (!mounted) return;
+                                messenger.showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      err ?? 'Sandbox escrow funded cleanly.',
+                                    ),
+                                  ),
+                                );
+                              },
+                              child: const Text('Fund'),
+                            )
+                          else if (ms.status == 'FUNDED' ||
+                              ms.status == 'IN_PROGRESS' ||
+                              ms.status == 'REVISION_REQUESTED')
+                            FilledButton.tonal(
+                              onPressed: () => _openSubmitDeliverableDialog(service, ms.id),
+                              child: const Text('Submit'),
+                            )
+                          else if (ms.status == 'SUBMITTED' ||
+                              ms.status == 'UNDER_REVIEW')
+                            FilledButton.tonal(
+                              onPressed: () async {
+                                final messenger = ScaffoldMessenger.of(context);
+                                final err = await service.reviewMilestoneDeliverable(
+                                  ms.id,
+                                  'APPROVE',
+                                );
+                                if (!mounted) return;
+                                messenger.showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      err ?? 'Deliverable approved for release.',
+                                    ),
+                                  ),
+                                );
+                              },
+                              child: const Text('Approve'),
+                            )
+                          else
+                            FilledButton.tonal(
+                              onPressed: () async {
+                                final messenger = ScaffoldMessenger.of(context);
+                                final err = await service.releaseMilestonePayout(ms.id);
+                                if (!mounted) return;
+                                if (err != null) {
+                                  await service.releaseDbEscrow(contract.id);
+                                } else {
+                                  messenger.showSnackBar(
+                                    const SnackBar(
+                                      content: Text('Milestone escrow released cleanly.'),
+                                    ),
+                                  );
+                                }
+                              },
+                              child: const Text('Release'),
                             ),
                         ],
                       ),
@@ -601,7 +798,7 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
                           borderRadius: BorderRadius.circular(999),
                         ),
                         child: const Text(
-                          '0% Take-Rate Escrow & Gigs',
+                          'Milestone Escrow · 10% Platform Fee',
                           style: TextStyle(
                             color: Colors.white,
                             fontSize: 11,
@@ -622,9 +819,14 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  const WaveSparkline(
-                    values: [12, 24, 18, 36, 30, 48, 42],
-                    lineColor: Color(0xFF4F46E5),
+                  WaveSparkline(
+                    values: [
+                      metrics.totalEscrowVolume > 0 ? metrics.totalEscrowVolume.toDouble() : 1.0,
+                      metrics.releasedVolume > 0 ? metrics.releasedVolume.toDouble() : 1.0,
+                      (metrics.openGigsCount * 500 + 1).toDouble(),
+                      (service.marketplaceJobs.length * 500 + 1).toDouble(),
+                    ],
+                    lineColor: const Color(0xFF4F46E5),
                     height: 36,
                   ),
                   const SizedBox(height: 10),
@@ -678,25 +880,78 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
 
             const SizedBox(height: 12),
 
-            // Segmented Tabs
-            Row(
-              children: [
-                Expanded(
-                  child: _ModeTab(
-                    label: 'Open Gigs (${visibleGigs.length})',
-                    selected: _activeTab == 0,
-                    onTap: () => setState(() => _activeTab = 0),
+            // Workspace Mode Switcher + Segmented Tabs
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final entry in const [
+                    ('FREELANCER', 'Freelancer'),
+                    ('CLIENT', 'Client'),
+                    ('AGENCY', 'Agency'),
+                  ]) ...[
+                    ChoiceChip(
+                      label: Text(entry.$2),
+                      selected: service.activeWorkspaceMode == entry.$1,
+                      onSelected: (_) async {
+                        final err = await service.switchWorkspaceMode(entry.$1);
+                        if (!context.mounted) return;
+                        if (err != null) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(err)),
+                          );
+                        }
+                      },
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 10),
+
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 140,
+                    child: _ModeTab(
+                      label: 'Open Gigs (${visibleGigs.length})',
+                      selected: _activeTab == 0,
+                      onTap: () => setState(() => _activeTab = 0),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _ModeTab(
-                    label: 'Escrow Vaults (${visibleContracts.length})',
-                    selected: _activeTab == 1,
-                    onTap: () => setState(() => _activeTab = 1),
+                  const SizedBox(width: 8),
+                  SizedBox(
+                    width: 150,
+                    child: _ModeTab(
+                      label: 'Escrow Vaults (${visibleContracts.length})',
+                      selected: _activeTab == 1,
+                      onTap: () => setState(() => _activeTab = 1),
+                    ),
                   ),
-                ),
-              ],
+                  const SizedBox(width: 8),
+                  SizedBox(
+                    width: 136,
+                    child: _ModeTab(
+                      label: 'Marketplace (${service.marketplaceJobs.length})',
+                      selected: _activeTab == 2,
+                      onTap: () => setState(() => _activeTab = 2),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  SizedBox(
+                    width: 110,
+                    child: _ModeTab(
+                      label: 'Wallet',
+                      selected: _activeTab == 3,
+                      onTap: () => setState(() => _activeTab = 3),
+                    ),
+                  ),
+                ],
+              ),
             ),
 
             const SizedBox(height: 10),
@@ -858,7 +1113,6 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
                                       _openCreateContractDialog(
                                         service,
                                         prefillTitle: gig.title,
-                                        prefillClient: gig.clientName,
                                         prefillCategory: gig.category,
                                         prefillDesc: gig.description,
                                         prefillBudget: gig.budget,
@@ -869,7 +1123,6 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
                                   _openCreateContractDialog(
                                     service,
                                     prefillTitle: gig.title,
-                                    prefillClient: gig.clientName,
                                     prefillCategory: gig.category,
                                     prefillDesc: gig.description,
                                     prefillBudget: gig.budget,
@@ -884,7 +1137,20 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
                     ),
                   ),
                 ),
-            ] else ...[
+            ] else if (_activeTab == 1) ...[
+              if (visibleContracts.isEmpty)
+                Container(
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(
+                    color: AppColors.card(context),
+                    borderRadius: BorderRadius.circular(22),
+                    border: Border.all(color: AppColors.cardBorder(context)),
+                  ),
+                  child: const Text(
+                    'No active escrow contracts yet. Accepted proposals provision contracts and private chat channels automatically.',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
               ...visibleContracts.map((contract) {
                 return GestureDetector(
                   onTap: () => _openContractDetailSheet(contract.id),
@@ -991,6 +1257,135 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
                   ),
                 );
               }),
+            ] else if (_activeTab == 2) ...[
+              if (service.marketplaceJobs.isEmpty)
+                Container(
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(
+                    color: AppColors.card(context),
+                    borderRadius: BorderRadius.circular(22),
+                    border: Border.all(color: AppColors.cardBorder(context)),
+                  ),
+                  child: const Text(
+                    'No global or campus marketplace briefs loaded yet. Pull to refresh or publish a new brief.',
+                    textAlign: TextAlign.center,
+                  ),
+                )
+              else
+                ...service.marketplaceJobs.map(
+                  (job) => Container(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: AppColors.card(context),
+                      borderRadius: BorderRadius.circular(22),
+                      border: Border.all(color: AppColors.cardBorder(context)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Chip(label: Text('${job.visibilityScope} · ${job.category}')),
+                            const Spacer(),
+                            if (job.matchScore != null)
+                              Text(
+                                '${job.matchScore}% match',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.success,
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          job.title,
+                          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          job.description,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 12.5, color: AppColors.textMuted(context)),
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Budget: ₹${job.budgetMinRupees} – ₹${job.budgetMaxRupees} · ${job.proposalCount} proposals',
+                                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+                              ),
+                            ),
+                            FilledButton.tonal(
+                              onPressed: () => _openMarketplaceApplyDialog(service, job),
+                              child: const Text('Apply'),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ] else ...[
+              Container(
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  color: AppColors.card(context),
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(color: AppColors.cardBorder(context)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Ledger Wallet & Payouts',
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                    ),
+                    const SizedBox(height: 10),
+                    Text('Available Balance: ₹${service.financeSummary.availableRupees}'),
+                    Text('Withdrawn Total: ₹${service.financeSummary.withdrawnRupees}'),
+                    Text('Linked Payout Accounts: ${service.financeSummary.providerAccountCount}'),
+                    Text('Invoices Generated: ${service.financeSummary.invoiceCount}'),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        OutlinedButton(
+                          onPressed: () async {
+                            final err = await service.registerSandboxPayoutAccount(
+                              'acc_mobile_${DateTime.now().millisecondsSinceEpoch}',
+                            );
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(err ?? 'Sandbox payout account linked.')),
+                            );
+                          },
+                          child: const Text('Link Sandbox Bank'),
+                        ),
+                        FilledButton(
+                          onPressed: service.financeSummary.availableRupees > 0
+                              ? () async {
+                                  final err = await service.requestWithdrawal(
+                                    service.financeSummary.availableRupees,
+                                  );
+                                  if (!context.mounted) return;
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(content: Text(err ?? 'Withdrawal submitted to ledger.')),
+                                  );
+                                }
+                              : null,
+                          child: const Text('Withdraw Available'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
             ],
           ],
         ),
