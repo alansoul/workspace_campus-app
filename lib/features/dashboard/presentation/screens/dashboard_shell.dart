@@ -199,7 +199,7 @@ class DashboardShell extends ConsumerWidget {
         appBar: AppBar(
           title: Row(
             children: [
-              const NorthstarLogo(size: 32, mode: NorthstarLogoMode.signature),
+              const NorthstarLogo(size: 32, mode: NorthstarLogoMode.idle),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -223,7 +223,9 @@ class DashboardShell extends ConsumerWidget {
             Center(
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 4),
-                child: ObsidianMoonToggle(width: isDesktop ? 68 : 62),
+                child: RepaintBoundary(
+                  child: ObsidianMoonToggle(width: isDesktop ? 68 : 62),
+                ),
               ),
             ),
             const SizedBox(width: 2),

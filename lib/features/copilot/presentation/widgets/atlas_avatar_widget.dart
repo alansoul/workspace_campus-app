@@ -100,13 +100,32 @@ class _AtlasAvatarWidgetState extends ConsumerState<AtlasAvatarWidget>
       vsync: this,
       duration: const Duration(seconds: 6),
     )..addListener(_onTick);
-    if (!_isTestBinding) {
-      _controller.repeat();
-    }
     if (widget.actId != null && widget.actId!.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) playAct(widget.actId!);
       });
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncTicker();
+  }
+
+  void _syncTicker() {
+    final reducedMotion =
+        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    final shouldRun = !_isTestBinding &&
+        !reducedMotion &&
+        TickerMode.valuesOf(context).enabled;
+    if (shouldRun) {
+      if (!_controller.isAnimating) {
+        _lastTick = DateTime.now();
+        _controller.repeat();
+      }
+    } else if (_controller.isAnimating) {
+      _controller.stop();
     }
   }
 
@@ -447,43 +466,46 @@ class _AtlasAvatarWidgetState extends ConsumerState<AtlasAvatarWidget>
           _petAccum = 0;
           playAct('love_struck_float');
         }
-        setState(() {
-          _lookOffset =
-              Offset(normX.clamp(-1.0, 1.0), normY.clamp(-1.0, 1.0));
-          _dragTiltY = (_dragTiltY + details.delta.dx * 0.01).clamp(-0.6, 0.6);
-          _dragTiltX = (_dragTiltX + details.delta.dy * 0.01).clamp(-0.4, 0.4);
-        });
+        _lookOffset = Offset(normX.clamp(-1.0, 1.0), normY.clamp(-1.0, 1.0));
+        _dragTiltY = (_dragTiltY + details.delta.dx * 0.01).clamp(-0.6, 0.6);
+        _dragTiltX = (_dragTiltX + details.delta.dy * 0.01).clamp(-0.4, 0.4);
+        if (!_controller.isAnimating && mounted) {
+          setState(() {});
+        }
       },
       onPanEnd: (_) {
         _petAccum = 0;
-        setState(() {
-          _lookOffset = Offset.zero;
-          _dragTiltX = 0;
-          _dragTiltY = 0;
-        });
+        _lookOffset = Offset.zero;
+        _dragTiltX = 0;
+        _dragTiltY = 0;
+        if (!_controller.isAnimating && mounted) {
+          setState(() {});
+        }
       },
-      child: AnimatedBuilder(
-        animation: _controller,
-        builder: (context, _) {
-          final reduced =
-              MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-          return CustomPaint(
-            size: Size.square(widget.size),
-            painter: _AtlasCompanionPainter(
-              config: config,
-              mood: widget.mood,
-              audioLevel: widget.audioLevel,
-              elapsed: _elapsed,
-              lookOffset: _lookOffset,
-              dragTilt: Offset(_dragTiltX, _dragTiltY),
-              boopImpulse: _boopImpulse,
-              activeAct: _activeAct,
-              actElapsed: _actElapsed,
-              bursts: _bursts,
-              reducedMotion: reduced,
-            ),
-          );
-        },
+      child: RepaintBoundary(
+        child: AnimatedBuilder(
+          animation: _controller,
+          builder: (context, _) {
+            final reduced =
+                MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+            return CustomPaint(
+              size: Size.square(widget.size),
+              painter: _AtlasCompanionPainter(
+                config: config,
+                mood: widget.mood,
+                audioLevel: widget.audioLevel,
+                elapsed: _elapsed,
+                lookOffset: _lookOffset,
+                dragTilt: Offset(_dragTiltX, _dragTiltY),
+                boopImpulse: _boopImpulse,
+                activeAct: _activeAct,
+                actElapsed: _actElapsed,
+                bursts: _bursts,
+                reducedMotion: reduced,
+              ),
+            );
+          },
+        ),
       ),
     );
   }

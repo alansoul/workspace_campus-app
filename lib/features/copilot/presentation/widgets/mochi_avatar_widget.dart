@@ -71,9 +71,26 @@ class _MochiAvatarWidgetState extends ConsumerState<MochiAvatarWidget>
           _actionImpulse = 0.0;
         }
       });
+  }
 
-    if (!_isTestBinding) {
-      _controller.repeat();
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncTicker();
+  }
+
+  void _syncTicker() {
+    final reducedMotion =
+        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    final shouldRun = !_isTestBinding &&
+        !reducedMotion &&
+        TickerMode.valuesOf(context).enabled;
+    if (shouldRun) {
+      if (!_controller.isAnimating) {
+        _controller.repeat();
+      }
+    } else if (_controller.isAnimating) {
+      _controller.stop();
     }
   }
 
@@ -195,14 +212,16 @@ class _MochiAvatarWidgetState extends ConsumerState<MochiAvatarWidget>
         MochiAction.boop => 'boop',
         MochiAction.idle => widget.boopTrigger > 0 ? 'boop' : null,
       };
-      return AtlasAvatarWidget(
-        size: widget.size,
-        mood: widget.mood,
-        audioLevel: widget.audioLevel,
-        actId: mappedAct,
-        actTrigger: widget.actionTrigger + widget.boopTrigger,
-        allowWeb3D: widget.allowWeb3D && config.useWeb3D,
-        showActPill: widget.size >= 170,
+      return RepaintBoundary(
+        child: AtlasAvatarWidget(
+          size: widget.size,
+          mood: widget.mood,
+          audioLevel: widget.audioLevel,
+          actId: mappedAct,
+          actTrigger: widget.actionTrigger + widget.boopTrigger,
+          allowWeb3D: widget.allowWeb3D && config.useWeb3D,
+          showActPill: widget.size >= 170,
+        ),
       );
     }
 
@@ -239,31 +258,39 @@ class _MochiAvatarWidgetState extends ConsumerState<MochiAvatarWidget>
           ((details.localPosition.dx / widget.size) - 0.5) * 2,
           ((details.localPosition.dy / widget.size) - 0.5) * 2,
         );
-        setState(() {
-          _lookOffset = Offset(
-            norm.dx.clamp(-1.0, 1.0),
-            norm.dy.clamp(-1.0, 1.0),
-          );
-        });
+        _lookOffset = Offset(
+          norm.dx.clamp(-1.0, 1.0),
+          norm.dy.clamp(-1.0, 1.0),
+        );
+        if (!_controller.isAnimating && mounted) {
+          setState(() {});
+        }
       },
-      onPanEnd: (_) => setState(() => _lookOffset = Offset.zero),
-      child: AnimatedBuilder(
-        animation: _controller,
-        builder: (context, _) {
-          return CustomPaint(
-            size: Size.square(widget.size),
-            painter: _MochiJellyfishPainter(
-              config: config,
-              mood: widget.mood,
-              audioLevel: widget.audioLevel,
-              t: _controller.value,
-              lookOffset: _lookOffset,
-              boopImpulse: _boopImpulse,
-              action: widget.action,
-              actionImpulse: _actionImpulse,
-            ),
-          );
-        },
+      onPanEnd: (_) {
+        _lookOffset = Offset.zero;
+        if (!_controller.isAnimating && mounted) {
+          setState(() {});
+        }
+      },
+      child: RepaintBoundary(
+        child: AnimatedBuilder(
+          animation: _controller,
+          builder: (context, _) {
+            return CustomPaint(
+              size: Size.square(widget.size),
+              painter: _MochiJellyfishPainter(
+                config: config,
+                mood: widget.mood,
+                audioLevel: widget.audioLevel,
+                t: _controller.value,
+                lookOffset: _lookOffset,
+                boopImpulse: _boopImpulse,
+                action: widget.action,
+                actionImpulse: _actionImpulse,
+              ),
+            );
+          },
+        ),
       ),
     );
   }
@@ -605,5 +632,13 @@ class _MochiJellyfishPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _MochiJellyfishPainter oldDelegate) => true;
+  bool shouldRepaint(covariant _MochiJellyfishPainter oldDelegate) =>
+      oldDelegate.t != t ||
+      oldDelegate.mood != mood ||
+      oldDelegate.audioLevel != audioLevel ||
+      oldDelegate.lookOffset != lookOffset ||
+      oldDelegate.boopImpulse != boopImpulse ||
+      oldDelegate.action != action ||
+      oldDelegate.actionImpulse != actionImpulse ||
+      oldDelegate.config != config;
 }

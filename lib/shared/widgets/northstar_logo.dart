@@ -75,10 +75,37 @@ class _NorthstarLogoState extends State<NorthstarLogo>
       vsync: this,
       duration: const Duration(milliseconds: 4400),
     )..addListener(_onTick);
+  }
 
-    if (widget.animated && !_isTestBinding) {
-      _lastControllerElapsed = Duration.zero;
-      _tickerController.repeat();
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncTickerState();
+  }
+
+  bool get _shouldRunTicker {
+    if (!widget.animated || _isTestBinding || !mounted) return false;
+    final reducedMotion =
+        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    if (reducedMotion || !TickerMode.valuesOf(context).enabled) return false;
+    if (widget.mode == NorthstarLogoMode.hover3d) {
+      final settled = _hoverBurstTimer < 0 &&
+          !_pointerActive &&
+          _currentTilt.dx.abs() <= 0.001 &&
+          _currentTilt.dy.abs() <= 0.001;
+      return !settled;
+    }
+    return true;
+  }
+
+  void _syncTickerState() {
+    if (_shouldRunTicker) {
+      if (!_tickerController.isAnimating) {
+        _lastControllerElapsed = Duration.zero;
+        _tickerController.repeat();
+      }
+    } else if (_tickerController.isAnimating) {
+      _tickerController.stop();
     }
   }
 
@@ -114,6 +141,16 @@ class _NorthstarLogoState extends State<NorthstarLogo>
         _lerp(_currentTilt.dx, _targetTilt.dx, damp),
         _lerp(_currentTilt.dy, _targetTilt.dy, damp),
       );
+      if (!_pointerActive &&
+          _currentTilt.dx.abs() <= 0.001 &&
+          _currentTilt.dy.abs() <= 0.001) {
+        _currentTilt = Offset.zero;
+      }
+    }
+
+    // Pause hover3d ticker automatically once resting so desktop idle stays quiet.
+    if (widget.mode == NorthstarLogoMode.hover3d && !_shouldRunTicker) {
+      _tickerController.stop();
     }
   }
 
@@ -125,14 +162,7 @@ class _NorthstarLogoState extends State<NorthstarLogo>
       _firstCycle = true;
       _hoverBurstTimer = widget.mode == NorthstarLogoMode.hover3d ? 0.0 : -1.0;
     }
-    if (widget.animated != oldWidget.animated) {
-      if (widget.animated && !_isTestBinding) {
-        _lastControllerElapsed = _tickerController.lastElapsedDuration ?? Duration.zero;
-        _tickerController.repeat();
-      } else {
-        _tickerController.stop();
-      }
-    }
+    _syncTickerState();
   }
 
   @override
@@ -148,72 +178,83 @@ class _NorthstarLogoState extends State<NorthstarLogo>
     if (half <= 0) return;
     final nx = ((localPosition.dx - half) / half).clamp(-1.0, 1.0);
     final ny = ((localPosition.dy - half) / half).clamp(-1.0, 1.0);
-    setState(() {
-      _pointerActive = true;
-      _targetTilt = Offset(nx, ny);
-    });
+    _pointerActive = true;
+    _targetTilt = Offset(nx, ny);
+    _syncTickerState();
+    if (!_tickerController.isAnimating && mounted) {
+      setState(() {});
+    }
   }
 
   void _resetTilt() {
-    setState(() {
-      _pointerActive = false;
-      _targetTilt = Offset.zero;
-    });
+    _pointerActive = false;
+    _targetTilt = Offset.zero;
+    _syncTickerState();
+    if (!_tickerController.isAnimating && mounted) {
+      setState(() {});
+    }
   }
 
   void _triggerBurst() {
-    setState(() {
-      if (widget.mode == NorthstarLogoMode.hover3d) {
-        _hoverBurstTimer = 0.0;
-      } else if (widget.mode == NorthstarLogoMode.signature) {
-        _elapsed = 0.0;
-        _firstCycle = true;
-      }
-    });
+    if (widget.mode == NorthstarLogoMode.hover3d) {
+      _hoverBurstTimer = 0.0;
+    } else if (widget.mode == NorthstarLogoMode.signature) {
+      _elapsed = 0.0;
+      _firstCycle = true;
+    }
+    _syncTickerState();
+    if (mounted) {
+      setState(() {});
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    Widget content = AnimatedBuilder(
-      animation: _tickerController,
-      builder: (context, _) {
-        final effectiveAnimated = widget.animated && !_isTestBinding;
-        final rotX = _currentTilt.dy * -0.25;
-        final rotY = _currentTilt.dx * 0.25;
+    Widget content = RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: _tickerController,
+        builder: (context, _) {
+          final reducedMotion =
+              MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+          final effectiveAnimated =
+              widget.animated && !_isTestBinding && !reducedMotion;
+          final rotX = _currentTilt.dy * -0.25;
+          final rotY = _currentTilt.dx * 0.25;
 
-        final matrix = Matrix4.identity()
-          ..setEntry(3, 2, 0.0018)
-          ..rotateX(rotX)
-          ..rotateY(rotY);
+          final matrix = Matrix4.identity()
+            ..setEntry(3, 2, 0.0018)
+            ..rotateX(rotX)
+            ..rotateY(rotY);
 
-        return Transform(
-          alignment: Alignment.center,
-          transform: matrix,
-          child: CustomPaint(
-            size: Size.square(widget.size),
-            painter: _NorthstarStudioPainter(
-              mode: widget.mode,
-              animated: effectiveAnimated,
-              showBackground: widget.showBackground,
-              elapsed: _elapsed,
-              firstCycle: _firstCycle,
-              hoverBurstTimer: _hoverBurstTimer,
-              tilt: _currentTilt,
-              pointerActive: _pointerActive,
+          return Transform(
+            alignment: Alignment.center,
+            transform: matrix,
+            child: CustomPaint(
+              size: Size.square(widget.size),
+              painter: _NorthstarStudioPainter(
+                mode: widget.mode,
+                animated: effectiveAnimated,
+                showBackground: widget.showBackground,
+                elapsed: _elapsed,
+                firstCycle: _firstCycle,
+                hoverBurstTimer: _hoverBurstTimer,
+                tilt: _currentTilt,
+                pointerActive: _pointerActive,
+              ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
 
     if (widget.interactive3d) {
       content = MouseRegion(
         cursor: SystemMouseCursors.click,
         onEnter: (e) {
-          _updateTiltFromLocal(e.localPosition);
           if (widget.mode == NorthstarLogoMode.hover3d) {
             _hoverBurstTimer = 0.0;
           }
+          _updateTiltFromLocal(e.localPosition);
         },
         onHover: (e) => _updateTiltFromLocal(e.localPosition),
         onExit: (_) => _resetTilt(),

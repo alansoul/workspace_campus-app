@@ -30,22 +30,28 @@ class RadialProgressRing extends StatelessWidget {
     final normalized = (percentage / 100.0).clamp(0.0, 1.0);
     final resolvedTitleColor = titleColor ?? AppColors.textMain(context);
 
+    final disableAnimations =
+        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+
     return SizedBox(
       width: size,
       height: size,
-      child: TweenAnimationBuilder<double>(
-        tween: Tween<double>(begin: 0, end: normalized),
-        duration: const Duration(milliseconds: 700),
-        curve: Curves.easeOutCubic,
-        builder: (context, value, _) {
-          return CustomPaint(
-            painter: _RadialRingPainter(
-              progress: value,
-              strokeWidth: strokeWidth,
-              progressColor: progressColor,
-              trackColor: trackColor,
-            ),
-            child: Center(
+      child: RepaintBoundary(
+        child: TweenAnimationBuilder<double>(
+          tween: Tween<double>(begin: 0, end: normalized),
+          duration: disableAnimations
+              ? Duration.zero
+              : const Duration(milliseconds: 520),
+          curve: Curves.easeOutCubic,
+          builder: (context, value, _) {
+            return CustomPaint(
+              painter: _RadialRingPainter(
+                progress: value,
+                strokeWidth: strokeWidth,
+                progressColor: progressColor,
+                trackColor: trackColor,
+              ),
+              child: Center(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -71,7 +77,8 @@ class RadialProgressRing extends StatelessWidget {
               ),
             ),
           );
-        },
+          },
+        ),
       ),
     );
   }
