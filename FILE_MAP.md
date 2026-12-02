@@ -52,11 +52,11 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │   │       └── academics_service.dart         # ✅ Service (AcademicsService)
 │   │   │   └── presentation/                          # UI presentation layer
 │   │   │       ├── screens/                           # 🎨 Screen UI pages
-│   │   │       │   └── campus_academics_screen.dart   # 🎨 Screen UI (CampusAcademicsScreen) [Edited]
+│   │   │       │   └── campus_academics_screen.dart   # 🎨 Screen UI (CampusAcademicsScreen)
 │   │   │       └── widgets/                           # 🎨 Reusable UI widgets
-│   │   │           ├── academics_dialogs.dart         # 🎨 UI widget [Edited]
-│   │   │           ├── academics_extended_views.dart  # 🎨 UI widget (_EmptyStateCard) [Edited]
-│   │   │           └── academics_sidebar_sections.dart   # 🎨 Academic Hub Overview Bento — Clean summary + quick-launch tiles [Edited]
+│   │   │           ├── academics_dialogs.dart         # 🎨 UI widget
+│   │   │           ├── academics_extended_views.dart  # 🎨 UI widget (_EmptyStateCard)
+│   │   │           └── academics_sidebar_sections.dart   # 🎨 Academic Hub Overview Bento — Clean summary + quick-launch tiles
 │   │   ├── admin/                                     # Feature module folder
 │   │   │   ├── data/                                  # Data layer
 │   │   │   │   └── services/                          # API & platform services
@@ -121,7 +121,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │           ├── capsule_card.dart              # 🎨 Feature launcher gradient cards
 │   │   │           ├── desktop_bento_dashboard.dart   # 🎨 UI widget (DesktopBentoDashboard) [Edited]
 │   │   │           ├── edge_switcher_overlay.dart     # 🎨 Right-edge slide-out quick app switcher [Edited]
-│   │   │           └── mobile_pastel_home.dart        # 🎨 UI widget (MobilePastelHome) [Edited]
+│   │   │           └── mobile_pastel_home.dart        # 🎨 UI widget (MobilePastelHome)
 │   │   ├── freelance/                                 # Feature module folder
 │   │   │   ├── data/                                  # Data layer
 │   │   │   │   ├── models/                            # Data models
