@@ -141,11 +141,15 @@ class OnlineMemberModel {
   final String userId;
   final String name;
   final String email;
+  final String status;
+  final String? customText;
 
   const OnlineMemberModel({
     required this.userId,
     required this.name,
     required this.email,
+    this.status = 'ONLINE',
+    this.customText,
   });
 
   factory OnlineMemberModel.fromJson(Map<String, dynamic> json) {
@@ -155,6 +159,8 @@ class OnlineMemberModel {
       name: (json['name'] as String?) ??
           (email.contains('@') ? email.split('@').first : 'Member'),
       email: email,
+      status: (json['status'] as String?) ?? 'ONLINE',
+      customText: json['customText'] as String?,
     );
   }
 }
@@ -227,4 +233,227 @@ ParsedChatMessageContent parseReplyPayload(String content) {
     ),
     body: rest,
   );
+}
+
+class CirclePresenceModel {
+  final String userId;
+  final String status;
+  final String? customText;
+  final String? customEmoji;
+  final int activeSocketCount;
+  final DateTime? lastSeenAt;
+
+  const CirclePresenceModel({
+    required this.userId,
+    this.status = 'ONLINE',
+    this.customText,
+    this.customEmoji,
+    this.activeSocketCount = 0,
+    this.lastSeenAt,
+  });
+
+  factory CirclePresenceModel.fromJson(Map<String, dynamic> json) {
+    final rawSeen = json['lastSeenAt']?.toString();
+    return CirclePresenceModel(
+      userId: (json['userId'] as String?) ?? '',
+      status: (json['status'] as String?) ?? 'ONLINE',
+      customText: json['customText'] as String?,
+      customEmoji: json['customEmoji'] as String?,
+      activeSocketCount: (json['activeSocketCount'] as num?)?.toInt() ?? 0,
+      lastSeenAt: rawSeen != null ? DateTime.tryParse(rawSeen)?.toLocal() : null,
+    );
+  }
+}
+
+class CirclePreferencesModel {
+  final String lastSeenVisibility;
+  final String onlineStatusVisibility;
+  final bool readReceiptsEnabled;
+  final bool typingIndicatorsEnabled;
+  final bool allowDmFromNonCampus;
+  final bool aiAssistEnabled;
+  final bool voiceTranscriptionEnabled;
+  final bool privateNotificationPreview;
+
+  const CirclePreferencesModel({
+    this.lastSeenVisibility = 'EVERYONE',
+    this.onlineStatusVisibility = 'EVERYONE',
+    this.readReceiptsEnabled = true,
+    this.typingIndicatorsEnabled = true,
+    this.allowDmFromNonCampus = true,
+    this.aiAssistEnabled = false,
+    this.voiceTranscriptionEnabled = false,
+    this.privateNotificationPreview = false,
+  });
+
+  factory CirclePreferencesModel.fromJson(Map<String, dynamic> json) {
+    return CirclePreferencesModel(
+      lastSeenVisibility: (json['lastSeenVisibility'] as String?) ?? 'EVERYONE',
+      onlineStatusVisibility: (json['onlineStatusVisibility'] as String?) ?? 'EVERYONE',
+      readReceiptsEnabled: json['readReceiptsEnabled'] as bool? ?? true,
+      typingIndicatorsEnabled: json['typingIndicatorsEnabled'] as bool? ?? true,
+      allowDmFromNonCampus: json['allowDmFromNonCampus'] as bool? ?? true,
+      aiAssistEnabled: json['aiAssistEnabled'] as bool? ?? false,
+      voiceTranscriptionEnabled: json['voiceTranscriptionEnabled'] as bool? ?? false,
+      privateNotificationPreview: json['privateNotificationPreview'] as bool? ?? false,
+    );
+  }
+}
+
+class CircleDeviceModel {
+  final String id;
+  final String deviceKey;
+  final String platform;
+  final String deviceName;
+  final bool isRevoked;
+  final DateTime? lastActiveAt;
+
+  const CircleDeviceModel({
+    required this.id,
+    required this.deviceKey,
+    required this.platform,
+    required this.deviceName,
+    this.isRevoked = false,
+    this.lastActiveAt,
+  });
+
+  factory CircleDeviceModel.fromJson(Map<String, dynamic> json) {
+    final rawActive = json['lastActiveAt']?.toString();
+    return CircleDeviceModel(
+      id: (json['id'] as String?) ?? '',
+      deviceKey: (json['deviceKey'] as String?) ?? '',
+      platform: (json['platform'] as String?) ?? 'WEB',
+      deviceName: (json['deviceName'] as String?) ?? 'Device',
+      isRevoked: json['isRevoked'] as bool? ?? false,
+      lastActiveAt: rawActive != null ? DateTime.tryParse(rawActive)?.toLocal() : null,
+    );
+  }
+}
+
+class BlockedUserModel {
+  final String id;
+  final String blockedId;
+  final String? fullName;
+  final String? email;
+  final String? reason;
+
+  const BlockedUserModel({
+    required this.id,
+    required this.blockedId,
+    this.fullName,
+    this.email,
+    this.reason,
+  });
+
+  factory BlockedUserModel.fromJson(Map<String, dynamic> json) {
+    final user = json['blockedUser'] is Map<String, dynamic>
+        ? json['blockedUser'] as Map<String, dynamic>
+        : null;
+    return BlockedUserModel(
+      id: (json['id'] as String?) ?? '',
+      blockedId: (json['blockedId'] as String?) ?? '',
+      fullName: user?['fullName'] as String?,
+      email: user?['email'] as String?,
+      reason: json['reason'] as String?,
+    );
+  }
+}
+
+class CircleMeModel {
+  final String userId;
+  final String email;
+  final String username;
+  final String fullName;
+  final String? bio;
+  final CirclePresenceModel presence;
+  final CirclePreferencesModel preferences;
+
+  const CircleMeModel({
+    required this.userId,
+    required this.email,
+    required this.username,
+    required this.fullName,
+    this.bio,
+    required this.presence,
+    required this.preferences,
+  });
+
+  factory CircleMeModel.fromJson(Map<String, dynamic> json) {
+    final userMap = json['user'] is Map<String, dynamic>
+        ? json['user'] as Map<String, dynamic>
+        : <String, dynamic>{};
+    final presenceMap = json['presence'] is Map<String, dynamic>
+        ? json['presence'] as Map<String, dynamic>
+        : <String, dynamic>{};
+    final prefsMap = json['preferences'] is Map<String, dynamic>
+        ? json['preferences'] as Map<String, dynamic>
+        : <String, dynamic>{};
+    return CircleMeModel(
+      userId: (userMap['id'] as String?) ?? '',
+      email: (userMap['email'] as String?) ?? '',
+      username: (userMap['username'] as String?) ?? '',
+      fullName: (userMap['fullName'] as String?) ?? 'Campus Peer',
+      bio: userMap['bio'] as String?,
+      presence: CirclePresenceModel.fromJson(presenceMap),
+      preferences: CirclePreferencesModel.fromJson(prefsMap),
+    );
+  }
+}
+
+class CircleSearchUserModel {
+  final String id;
+  final String fullName;
+  final String username;
+  final String email;
+  final String? bio;
+  final String presenceStatus;
+
+  const CircleSearchUserModel({
+    required this.id,
+    required this.fullName,
+    required this.username,
+    required this.email,
+    this.bio,
+    this.presenceStatus = 'OFFLINE',
+  });
+
+  factory CircleSearchUserModel.fromJson(Map<String, dynamic> json) {
+    return CircleSearchUserModel(
+      id: (json['id'] as String?) ?? '',
+      fullName: (json['fullName'] as String?) ?? 'Campus Peer',
+      username: (json['username'] as String?) ?? '',
+      email: (json['email'] as String?) ?? '',
+      bio: json['bio'] as String?,
+      presenceStatus: (json['presenceStatus'] as String?) ?? 'OFFLINE',
+    );
+  }
+}
+
+class CircleMessageSearchHitModel {
+  final String id;
+  final String channelId;
+  final String channelName;
+  final String senderName;
+  final String content;
+
+  const CircleMessageSearchHitModel({
+    required this.id,
+    required this.channelId,
+    required this.channelName,
+    required this.senderName,
+    required this.content,
+  });
+
+  factory CircleMessageSearchHitModel.fromJson(Map<String, dynamic> json) {
+    final ch = json['channel'] is Map<String, dynamic>
+        ? json['channel'] as Map<String, dynamic>
+        : null;
+    return CircleMessageSearchHitModel(
+      id: (json['id'] as String?) ?? '',
+      channelId: (json['channelId'] as String?) ?? '',
+      channelName: (ch?['name'] as String?) ?? 'channel',
+      senderName: (json['senderName'] as String?) ?? 'Peer',
+      content: (json['content'] as String?) ?? '',
+    );
+  }
 }
