@@ -98,6 +98,42 @@ class ApiEndpoints {
   static String releaseEscrow(String escrowId) =>
       '/freelance/escrow/${Uri.encodeComponent(escrowId)}/release';
 
+  // Northstar Marketplace, Role Switching, Teams & Finance
+  static const String switchWorkspaceMode = '/auth/switch-mode';
+  static const String authSessions = '/auth/sessions';
+  static String authSessionById(String id) =>
+      '/auth/sessions/${Uri.encodeComponent(id)}';
+  static const String freelanceCategories = '/freelance/categories';
+  static const String jobs = '/freelance/jobs';
+  static String jobDetail(String id) => '/freelance/jobs/${Uri.encodeComponent(id)}';
+  static String jobProposals(String id) =>
+      '/freelance/jobs/${Uri.encodeComponent(id)}/proposals';
+  static String acceptJobProposal(String id) =>
+      '/freelance/proposals/${Uri.encodeComponent(id)}/accept';
+  static const String myProposals = '/freelance/proposals/mine';
+  static const String savedJobs = '/freelance/jobs/saved';
+  static String contractDetail(String id) =>
+      '/freelance/contracts/${Uri.encodeComponent(id)}';
+  static String milestoneStart(String id) =>
+      '/freelance/milestones/${Uri.encodeComponent(id)}/start';
+  static String milestoneDeliverables(String id) =>
+      '/freelance/milestones/${Uri.encodeComponent(id)}/deliverables';
+  static String milestoneReview(String id) =>
+      '/freelance/milestones/${Uri.encodeComponent(id)}/review';
+  static String milestoneFundOrder(String id) =>
+      '/finance/milestones/${Uri.encodeComponent(id)}/fund-order';
+  static String milestoneRelease(String id) =>
+      '/finance/milestones/${Uri.encodeComponent(id)}/release';
+  static String sandboxCapturePayment(String id) =>
+      '/finance/sandbox/payments/${Uri.encodeComponent(id)}/capture';
+  static const String financeOverview = '/finance/overview';
+  static const String providerAccounts = '/finance/provider-accounts';
+  static const String withdrawPayout = '/finance/payouts/withdraw';
+  static const String profilesMe = '/freelance/profiles/me';
+  static const String publicTalent = '/freelance/talent';
+  static const String myOrganizations = '/organizations/mine';
+  static const String organizations = '/organizations';
+
   // AI Copilot
   static const String aiChat = '/ai/chat';
   static const String copilotChat = '/copilot/chat';

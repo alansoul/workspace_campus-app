@@ -230,22 +230,26 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
               child: const Text('Cancel'),
             ),
             FilledButton(
-              onPressed: () {
-                if (titleCtrl.text.trim().isEmpty ||
-                    clientCtrl.text.trim().isEmpty) {
+              onPressed: () async {
+                if (titleCtrl.text.trim().length < 5 ||
+                    descCtrl.text.trim().length < 15) {
                   return;
                 }
-                service.createContract(
+                final budget = int.tryParse(budgetCtrl.text.trim()) ?? 6000;
+                final err = await service.publishMarketplaceJob(
                   title: titleCtrl.text,
-                  clientName: clientCtrl.text,
-                  category: category,
                   description: descCtrl.text,
-                  amount: int.tryParse(budgetCtrl.text.trim()) ?? 6000,
+                  category: category,
+                  budgetMinRupees: budget,
+                  budgetMaxRupees: budget,
                 );
+                if (!ctx.mounted) return;
                 Navigator.of(ctx).pop();
-                setState(() => _activeTab = 1);
+                if (err == null) {
+                  setState(() => _activeTab = 2);
+                }
               },
-              child: const Text('Lock Vault'),
+              child: const Text('Publish Brief'),
             ),
           ],
         ),
@@ -478,13 +482,17 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
                           ),
                           if (!ms.isCompleted)
                             FilledButton.tonal(
-                              onPressed: () {
-                                if (contract.isBackedByDb) {
-                                  service.releaseDbEscrow(contract.id);
+                              onPressed: () async {
+                                final messenger = ScaffoldMessenger.of(context);
+                                final err = await service.releaseMilestonePayout(ms.id);
+                                if (!mounted) return;
+                                if (err != null) {
+                                  await service.releaseDbEscrow(contract.id);
                                 } else {
-                                  service.releaseMilestone(
-                                    contract.id,
-                                    ms.id,
+                                  messenger.showSnackBar(
+                                    const SnackBar(
+                                      content: Text('Milestone escrow released cleanly.'),
+                                    ),
                                   );
                                 }
                               },
@@ -678,25 +686,70 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
 
             const SizedBox(height: 12),
 
-            // Segmented Tabs
-            Row(
-              children: [
-                Expanded(
-                  child: _ModeTab(
-                    label: 'Open Gigs (${visibleGigs.length})',
-                    selected: _activeTab == 0,
-                    onTap: () => setState(() => _activeTab = 0),
+            // Workspace Mode Switcher + Segmented Tabs
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final entry in const [
+                    ('FREELANCER', 'Freelancer'),
+                    ('CLIENT', 'Client'),
+                    ('AGENCY', 'Agency'),
+                  ]) ...[
+                    ChoiceChip(
+                      label: Text(entry.$2),
+                      selected: service.activeWorkspaceMode == entry.$1,
+                      onSelected: (_) => service.switchWorkspaceMode(entry.$1),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 10),
+
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 140,
+                    child: _ModeTab(
+                      label: 'Open Gigs (${visibleGigs.length})',
+                      selected: _activeTab == 0,
+                      onTap: () => setState(() => _activeTab = 0),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _ModeTab(
-                    label: 'Escrow Vaults (${visibleContracts.length})',
-                    selected: _activeTab == 1,
-                    onTap: () => setState(() => _activeTab = 1),
+                  const SizedBox(width: 8),
+                  SizedBox(
+                    width: 150,
+                    child: _ModeTab(
+                      label: 'Escrow Vaults (${visibleContracts.length})',
+                      selected: _activeTab == 1,
+                      onTap: () => setState(() => _activeTab = 1),
+                    ),
                   ),
-                ),
-              ],
+                  const SizedBox(width: 8),
+                  SizedBox(
+                    width: 136,
+                    child: _ModeTab(
+                      label: 'Marketplace (${service.marketplaceJobs.length})',
+                      selected: _activeTab == 2,
+                      onTap: () => setState(() => _activeTab = 2),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  SizedBox(
+                    width: 110,
+                    child: _ModeTab(
+                      label: 'Wallet',
+                      selected: _activeTab == 3,
+                      onTap: () => setState(() => _activeTab = 3),
+                    ),
+                  ),
+                ],
+              ),
             ),
 
             const SizedBox(height: 10),
@@ -884,7 +937,20 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
                     ),
                   ),
                 ),
-            ] else ...[
+            ] else if (_activeTab == 1) ...[
+              if (visibleContracts.isEmpty)
+                Container(
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(
+                    color: AppColors.card(context),
+                    borderRadius: BorderRadius.circular(22),
+                    border: Border.all(color: AppColors.cardBorder(context)),
+                  ),
+                  child: const Text(
+                    'No active escrow contracts yet. Accepted proposals provision contracts and private chat channels automatically.',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
               ...visibleContracts.map((contract) {
                 return GestureDetector(
                   onTap: () => _openContractDetailSheet(contract.id),
@@ -991,6 +1057,124 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
                   ),
                 );
               }),
+            ] else if (_activeTab == 2) ...[
+              if (service.marketplaceJobs.isEmpty)
+                Container(
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(
+                    color: AppColors.card(context),
+                    borderRadius: BorderRadius.circular(22),
+                    border: Border.all(color: AppColors.cardBorder(context)),
+                  ),
+                  child: const Text(
+                    'No global or campus marketplace briefs loaded yet. Pull to refresh or publish a new brief.',
+                    textAlign: TextAlign.center,
+                  ),
+                )
+              else
+                ...service.marketplaceJobs.map(
+                  (job) => Container(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: AppColors.card(context),
+                      borderRadius: BorderRadius.circular(22),
+                      border: Border.all(color: AppColors.cardBorder(context)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Chip(label: Text('${job.visibilityScope} · ${job.category}')),
+                            const Spacer(),
+                            if (job.matchScore != null)
+                              Text(
+                                '${job.matchScore}% match',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.success,
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          job.title,
+                          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          job.description,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 12.5, color: AppColors.textMuted(context)),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          'Budget: ₹${job.budgetMinRupees} – ₹${job.budgetMaxRupees} · ${job.proposalCount} proposals',
+                          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ] else ...[
+              Container(
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  color: AppColors.card(context),
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(color: AppColors.cardBorder(context)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Ledger Wallet & Payouts',
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                    ),
+                    const SizedBox(height: 10),
+                    Text('Available Balance: ₹${service.financeSummary.availableRupees}'),
+                    Text('Withdrawn Total: ₹${service.financeSummary.withdrawnRupees}'),
+                    Text('Linked Payout Accounts: ${service.financeSummary.providerAccountCount}'),
+                    Text('Invoices Generated: ${service.financeSummary.invoiceCount}'),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        OutlinedButton(
+                          onPressed: () async {
+                            final err = await service.registerSandboxPayoutAccount(
+                              'acc_mobile_${DateTime.now().millisecondsSinceEpoch}',
+                            );
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(err ?? 'Sandbox payout account linked.')),
+                            );
+                          },
+                          child: const Text('Link Sandbox Bank'),
+                        ),
+                        FilledButton(
+                          onPressed: service.financeSummary.availableRupees > 0
+                              ? () async {
+                                  final err = await service.requestWithdrawal(
+                                    service.financeSummary.availableRupees,
+                                  );
+                                  if (!context.mounted) return;
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(content: Text(err ?? 'Withdrawal submitted to ledger.')),
+                                  );
+                                }
+                              : null,
+                          child: const Text('Withdraw Available'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
             ],
           ],
         ),

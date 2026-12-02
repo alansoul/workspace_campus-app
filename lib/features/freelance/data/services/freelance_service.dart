@@ -16,7 +16,11 @@ class FreelanceService extends ChangeNotifier {
   bool _disposed = false;
 
   List<CampusGigModel> gigs = const [];
-  List<EscrowContractModel> contracts = _seedContracts();
+  List<EscrowContractModel> contracts = const [];
+  List<MarketplaceJobModel> marketplaceJobs = const [];
+  List<MarketplaceProposalModel> myProposals = const [];
+  FinanceBalanceSummary financeSummary = const FinanceBalanceSummary();
+  String activeWorkspaceMode = 'FREELANCER';
   bool isLoadingGigs = false;
   String? errorMessage;
 
@@ -37,55 +41,6 @@ class FreelanceService extends ChangeNotifier {
     }
   }
 
-  static List<EscrowContractModel> _seedContracts() => const [
-        EscrowContractModel(
-          id: 'cnt-1',
-          title: 'Next.js Campus Prototype Agreement',
-          clientName: 'Bhaumik Singh',
-          category: 'Fullstack',
-          description:
-              'Escrow holds ₹12,000 locked until PR approval criteria are satisfied.',
-          totalAmount: 12000,
-          milestones: [
-            EscrowMilestoneModel(
-              id: 'm1',
-              title: 'Database & Auth API setup',
-              amount: 5000,
-              isCompleted: true,
-            ),
-            EscrowMilestoneModel(
-              id: 'm2',
-              title: 'Dashboard & real-time signaling',
-              amount: 7000,
-              isCompleted: false,
-            ),
-          ],
-        ),
-        EscrowContractModel(
-          id: 'cnt-2',
-          title: 'Campus Food Ordering Flutter UI',
-          clientName: 'Prateek Sharma',
-          category: 'Mobile App',
-          description:
-              'Mess delivery checkout flow and live status notification hooks.',
-          totalAmount: 8500,
-          milestones: [
-            EscrowMilestoneModel(
-              id: 'm3',
-              title: 'Cart state & interactive screens',
-              amount: 4000,
-              isCompleted: true,
-            ),
-            EscrowMilestoneModel(
-              id: 'm4',
-              title: 'Order webhook settlement',
-              amount: 4500,
-              isCompleted: true,
-            ),
-          ],
-        ),
-      ];
-
   Future<void> fetchGigs() async {
     isLoadingGigs = true;
     errorMessage = null;
@@ -93,9 +48,13 @@ class FreelanceService extends ChangeNotifier {
 
     try {
       final results = await Future.wait([
-        dio.get<dynamic>(ApiEndpoints.gigs),
-        dio.get<dynamic>(ApiEndpoints.freelanceContracts),
+        dio.get<dynamic>(ApiEndpoints.gigs).catchError((_) => Response(requestOptions: RequestOptions())),
+        dio.get<dynamic>(ApiEndpoints.freelanceContracts).catchError((_) => Response(requestOptions: RequestOptions())),
+        dio.get<dynamic>(ApiEndpoints.jobs).catchError((_) => Response(requestOptions: RequestOptions())),
+        dio.get<dynamic>(ApiEndpoints.myProposals).catchError((_) => Response(requestOptions: RequestOptions())),
+        dio.get<dynamic>(ApiEndpoints.financeOverview).catchError((_) => Response(requestOptions: RequestOptions())),
       ]);
+
       final gigsData = results[0].data;
       if (gigsData is List) {
         gigs = gigsData
@@ -103,20 +62,193 @@ class FreelanceService extends ChangeNotifier {
             .map(CampusGigModel.fromJson)
             .toList();
       }
+
       final contractsData = results[1].data;
-      if (contractsData is List && contractsData.isNotEmpty) {
+      if (contractsData is List) {
         contracts = contractsData
             .whereType<Map<String, dynamic>>()
             .map(EscrowContractModel.fromApiContract)
             .toList();
-      } else if (contractsData is List) {
-        contracts = const [];
+      }
+
+      final jobsData = results[2].data;
+      if (jobsData is Map<String, dynamic> && jobsData['items'] is List) {
+        marketplaceJobs = (jobsData['items'] as List)
+            .whereType<Map<String, dynamic>>()
+            .map(MarketplaceJobModel.fromJson)
+            .toList();
+      }
+
+      final propData = results[3].data;
+      if (propData is List) {
+        myProposals = propData
+            .whereType<Map<String, dynamic>>()
+            .map(MarketplaceProposalModel.fromJson)
+            .toList();
+      }
+
+      final finData = results[4].data;
+      if (finData is Map<String, dynamic>) {
+        financeSummary = FinanceBalanceSummary.fromOverviewJson(finData);
       }
     } catch (_) {
-      errorMessage = 'Could not load live campus gigs right now.';
+      errorMessage = 'Could not load live marketplace data right now.';
     } finally {
       isLoadingGigs = false;
       _safeNotify();
+    }
+  }
+
+  Future<String?> switchWorkspaceMode(String mode) async {
+    try {
+      await dio.post<dynamic>(
+        ApiEndpoints.switchWorkspaceMode,
+        data: {'mode': mode},
+      );
+      activeWorkspaceMode = mode;
+      _safeNotify();
+      return null;
+    } on DioException catch (e) {
+      final msg = e.response?.data is Map
+          ? (e.response?.data as Map)['message']?.toString()
+          : null;
+      return msg ?? 'Could not switch workspace mode.';
+    } catch (_) {
+      return 'Could not switch workspace mode.';
+    }
+  }
+
+  Future<String?> submitJobProposal({
+    required String jobId,
+    required int bidRupees,
+    required String coverLetter,
+    int deliveryDays = 7,
+  }) async {
+    try {
+      await dio.post<dynamic>(
+        ApiEndpoints.jobProposals(jobId),
+        data: {
+          'bidAmountMinor': (bidRupees < 10 ? 10 : bidRupees) * 100,
+          'coverLetter': coverLetter.trim(),
+          'deliveryDays': deliveryDays < 1 ? 1 : deliveryDays,
+        },
+      );
+      await fetchGigs();
+      return null;
+    } on DioException catch (e) {
+      final msg = e.response?.data is Map
+          ? (e.response?.data as Map)['message']?.toString()
+          : null;
+      return msg ?? 'Could not submit job proposal.';
+    } catch (_) {
+      return 'Could not submit job proposal.';
+    }
+  }
+
+  Future<String?> publishMarketplaceJob({
+    required String title,
+    required String description,
+    required int budgetMinRupees,
+    required int budgetMaxRupees,
+    required String category,
+    String scope = 'GLOBAL',
+  }) async {
+    try {
+      await dio.post<dynamic>(
+        ApiEndpoints.jobs,
+        data: {
+          'title': title.trim(),
+          'description': description.trim(),
+          'category': category,
+          'contractType': 'MILESTONE',
+          'budgetMinMinor': budgetMinRupees * 100,
+          'budgetMaxMinor': budgetMaxRupees * 100,
+          'visibilityScope': scope,
+          'requiredSkills': [category],
+        },
+      );
+      await fetchGigs();
+      return null;
+    } on DioException catch (e) {
+      final msg = e.response?.data is Map
+          ? (e.response?.data as Map)['message']?.toString()
+          : null;
+      return msg ?? 'Could not publish project brief.';
+    } catch (_) {
+      return 'Could not publish project brief.';
+    }
+  }
+
+  Future<String?> fundMilestoneSandbox(String milestoneId, String provider) async {
+    try {
+      final orderRes = await dio.post<dynamic>(
+        ApiEndpoints.milestoneFundOrder(milestoneId),
+        data: {'provider': provider},
+      );
+      final data = orderRes.data;
+      if (data is Map<String, dynamic> && data['payment'] is Map<String, dynamic>) {
+        final paymentId = (data['payment'] as Map<String, dynamic>)['id'] as String?;
+        if (paymentId != null) {
+          await dio.post<dynamic>(ApiEndpoints.sandboxCapturePayment(paymentId));
+        }
+      }
+      await fetchGigs();
+      return null;
+    } catch (_) {
+      return 'Could not fund milestone escrow.';
+    }
+  }
+
+  Future<String?> releaseMilestonePayout(String milestoneId) async {
+    try {
+      await dio.post<dynamic>(ApiEndpoints.milestoneRelease(milestoneId));
+      await fetchGigs();
+      return null;
+    } catch (_) {
+      return 'Ensure deliverable is approved before releasing escrow.';
+    }
+  }
+
+  Future<String?> registerSandboxPayoutAccount(String externalAccountId) async {
+    try {
+      await dio.post<dynamic>(
+        ApiEndpoints.providerAccounts,
+        data: {
+          'provider': 'RAZORPAY_ROUTE',
+          'externalAccountId': externalAccountId.trim(),
+          'maskedBankLast4': '4242',
+        },
+      );
+      await fetchGigs();
+      return null;
+    } catch (_) {
+      return 'Could not link beneficiary payout account.';
+    }
+  }
+
+  Future<String?> requestWithdrawal(int amountRupees) async {
+    final accId = financeSummary.primaryProviderAccountId;
+    if (accId == null) {
+      return 'Link a payout account first.';
+    }
+    try {
+      await dio.post<dynamic>(
+        ApiEndpoints.withdrawPayout,
+        data: {
+          'providerAccountId': accId,
+          'amountMinor': amountRupees * 100,
+          'currency': 'INR',
+        },
+      );
+      await fetchGigs();
+      return null;
+    } on DioException catch (e) {
+      final msg = e.response?.data is Map
+          ? (e.response?.data as Map)['message']?.toString()
+          : null;
+      return msg ?? 'Withdrawal declined by ledger guard.';
+    } catch (_) {
+      return 'Withdrawal request failed.';
     }
   }
 
@@ -167,7 +299,7 @@ class FreelanceService extends ChangeNotifier {
       await dio.patch<dynamic>(ApiEndpoints.releaseEscrow(escrowId));
       await fetchGigs();
     } catch (_) {
-      releaseMilestone(escrowId, '$escrowId-m2');
+      await fetchGigs();
     }
   }
 
@@ -203,58 +335,6 @@ class FreelanceService extends ChangeNotifier {
     } catch (_) {
       return 'Failed to publish campus gig.';
     }
-  }
-
-  void createContract({
-    required String title,
-    required String clientName,
-    required String category,
-    required String description,
-    required int amount,
-  }) {
-    final safeAmount = amount < 50 ? 50 : amount;
-    final idPrefix = DateTime.now().millisecondsSinceEpoch;
-    final splitA = (safeAmount * 0.4).round();
-    final splitB = safeAmount - splitA;
-
-    final created = EscrowContractModel(
-      id: 'cnt-$idPrefix',
-      title: title.trim(),
-      clientName: clientName.trim(),
-      category: category,
-      description: description.trim().isEmpty
-          ? 'Deliverables governed by milestone escrow release.'
-          : description.trim(),
-      totalAmount: safeAmount,
-      milestones: [
-        EscrowMilestoneModel(
-          id: 'ms-a-$idPrefix',
-          title: 'Milestone 1: Prototype Deliverable',
-          amount: splitA,
-        ),
-        EscrowMilestoneModel(
-          id: 'ms-b-$idPrefix',
-          title: 'Milestone 2: Final Sign-off',
-          amount: splitB,
-        ),
-      ],
-    );
-    contracts = [created, ...contracts];
-    _safeNotify();
-  }
-
-  void releaseMilestone(String contractId, String milestoneId) {
-    contracts = contracts.map((contract) {
-      if (contract.id != contractId) return contract;
-      return contract.copyWith(
-        milestones: contract.milestones
-            .map(
-              (ms) => ms.id == milestoneId ? ms.copyWith(isCompleted: true) : ms,
-            )
-            .toList(),
-      );
-    }).toList();
-    _safeNotify();
   }
 
   void _safeNotify() {
