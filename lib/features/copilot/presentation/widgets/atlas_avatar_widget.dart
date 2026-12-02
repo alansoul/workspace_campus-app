@@ -272,16 +272,39 @@ class _AtlasAvatarWidgetState extends ConsumerState<AtlasAvatarWidget>
     }
     try {
       final cfgJson = jsonEncode(config.toWebJsConfig());
-      final embedUrl = Uri.parse(
-        'https://campus-web.vercel.app/mochi-embed?persona=atlas',
+      final embedUrl = Uri.https(
+        'workspace-campus-web.vercel.app',
+        '/mochi-embed',
+        {
+          'persona': 'atlas',
+          'env': config.environment,
+          'bg': config.atlasBgTheme,
+          'atlasBodyColor': MochiConfig.toHex(config.atlasBodyColor),
+          'atlasGlowColor': MochiConfig.toHex(config.atlasGlowColor),
+          'atlasRingColor': MochiConfig.toHex(config.atlasRingColor),
+          'atlasStarColor': MochiConfig.toHex(config.atlasStarColor),
+          'atlasEarStyle': config.atlasEarStyle,
+          'atlasAccessory': config.atlasAccessory,
+        },
       );
       final ctrl = WebViewController()
         ..setJavaScriptMode(JavaScriptMode.unrestricted)
         ..setBackgroundColor(Colors.transparent)
         ..setNavigationDelegate(
           NavigationDelegate(
-            onPageFinished: (_) {
+            onNavigationRequest: (req) {
+              if (!req.url.contains('/mochi-embed')) {
+                if (mounted) setState(() => _webViewFailed = true);
+                return NavigationDecision.prevent;
+              }
+              return NavigationDecision.navigate;
+            },
+            onPageFinished: (url) {
               if (!mounted) return;
+              if (!url.contains('/mochi-embed')) {
+                setState(() => _webViewFailed = true);
+                return;
+              }
               setState(() => _webViewReady = true);
               _webController?.runJavaScript(
                 'if (window.setMochiState) window.setMochiState({ config: $cfgJson, mood: "${widget.mood.name}" });',
@@ -612,24 +635,25 @@ class _AtlasCompanionPainter extends CustomPainter {
       Rect.fromCenter(
         center: Offset(cx, size.height * 0.89),
         width: bodyR * (1.7 - k.y * 0.4).clamp(0.9, 2.0),
-        height: bodyR * 0.22,
+        height: bodyR * 0.20,
       ),
       Paint()
-        ..color = Colors.black.withValues(alpha: 0.24)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8),
+        ..color = Colors.black.withValues(alpha: 0.14)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10),
     );
 
     // 3. Soft Outer Aura Bloom
+    final isLightBody = bodyColor.computeLuminance() > 0.35;
     canvas.drawCircle(
       Offset(cx, cy),
-      bodyR * 1.48 * k.visorGlow.clamp(0.8, 1.5),
+      bodyR * 1.56 * k.visorGlow.clamp(0.8, 1.5),
       Paint()
         ..shader = RadialGradient(
           colors: [
-            glowColor.withValues(alpha: 0.34),
+            glowColor.withValues(alpha: isLightBody ? 0.24 : 0.34),
             glowColor.withValues(alpha: 0.0),
           ],
-        ).createShader(Rect.fromCircle(center: Offset(cx, cy), radius: bodyR * 1.5)),
+        ).createShader(Rect.fromCircle(center: Offset(cx, cy), radius: bodyR * 1.56)),
     );
 
     // 4. Back half of Orbital Ring
@@ -639,8 +663,9 @@ class _AtlasCompanionPainter extends CustomPainter {
     canvas.translate(cx, cy + bodyR * 0.08);
     canvas.rotate(-0.22 + k.rotZ * 0.4);
     final ringPaint = Paint()
-      ..color = ringColor.withValues(alpha: 0.78)
+      ..color = ringColor.withValues(alpha: isLightBody ? 0.65 : 0.78)
       ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
       ..strokeWidth = math.max(2.0, bodyR * 0.075);
     canvas.drawArc(
       Rect.fromCenter(center: Offset.zero, width: ringW * 2, height: ringH * 2),
@@ -657,7 +682,7 @@ class _AtlasCompanionPainter extends CustomPainter {
         math.pi,
         false,
         Paint()
-          ..color = glowColor.withValues(alpha: 0.4)
+          ..color = glowColor.withValues(alpha: 0.28)
           ..style = PaintingStyle.stroke
           ..strokeWidth = math.max(1.4, bodyR * 0.04),
       );
@@ -672,97 +697,115 @@ class _AtlasCompanionPainter extends CustomPainter {
     // 5. Ears behind dome
     _paintEars(canvas, bodyR, bodyColor, glowColor, k.ear);
 
-    // 6. Sculpted Iridescent Bot Dome Body
+    // 6. Sculpted Iridescent Ceramic Companion Dome
     final bodyRect =
-        Rect.fromCenter(center: Offset.zero, width: bodyR * 2.12, height: bodyR * 1.98);
+        Rect.fromCenter(center: Offset.zero, width: bodyR * 2.16, height: bodyR * 1.96);
     canvas.drawOval(
       bodyRect,
       Paint()
         ..shader = RadialGradient(
-          center: const Alignment(-0.32, -0.42),
-          radius: 1.05,
-          colors: [
-            Color.lerp(bodyColor, Colors.white, 0.36) ?? bodyColor,
-            bodyColor,
-            Color.lerp(bodyColor, Colors.black, 0.55) ?? Colors.black,
-          ],
-          stops: const [0.0, 0.58, 1.0],
+          center: const Alignment(-0.36, -0.46),
+          radius: 1.08,
+          colors: isLightBody
+              ? [
+                  Color.lerp(bodyColor, Colors.white, 0.72) ?? Colors.white,
+                  bodyColor,
+                  Color.lerp(bodyColor, glowColor, 0.28) ?? glowColor,
+                ]
+              : [
+                  Color.lerp(bodyColor, Colors.white, 0.36) ?? bodyColor,
+                  bodyColor,
+                  Color.lerp(bodyColor, Colors.black, 0.55) ?? Colors.black,
+                ],
+          stops: const [0.0, 0.56, 1.0],
         ).createShader(bodyRect),
     );
-    // Rim light contour
+    // Iridescent rim light contour
     canvas.drawOval(
       bodyRect,
       Paint()
-        ..color = glowColor.withValues(alpha: 0.52)
+        ..color = isLightBody
+            ? Colors.white.withValues(alpha: 0.58)
+            : glowColor.withValues(alpha: 0.52)
         ..style = PaintingStyle.stroke
         ..strokeWidth = math.max(1.5, bodyR * 0.04),
     );
-    // Top specular glass highlight
+    // Soft glossy glass highlight on upper dome
     canvas.drawOval(
       Rect.fromCenter(
         center: Offset(-bodyR * 0.32, -bodyR * 0.56),
-        width: bodyR * 0.78,
-        height: bodyR * 0.24,
+        width: bodyR * 0.84,
+        height: bodyR * 0.26,
       ),
       Paint()
-        ..color = Colors.white.withValues(alpha: 0.24)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+        ..color = Colors.white.withValues(alpha: isLightBody ? 0.52 : 0.24)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
     );
 
-    // 7. Metallic Gimbal Collar & Core Gem
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromCenter(
-          center: Offset(0, bodyR * 0.72),
-          width: bodyR * 1.24,
-          height: bodyR * 0.24,
+    late Offset faceCenter;
+    if (!isLightBody) {
+      // Metallic Gimbal Collar & Curved Obsidian Visor for dark stealth themes
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(
+            center: Offset(0, bodyR * 0.72),
+            width: bodyR * 1.24,
+            height: bodyR * 0.24,
+          ),
+          Radius.circular(bodyR * 0.12),
         ),
-        Radius.circular(bodyR * 0.12),
-      ),
-      Paint()..color = const Color(0xFF0F172A),
-    );
-    canvas.drawCircle(
-      Offset(0, bodyR * 0.76),
-      bodyR * 0.14,
-      Paint()
-        ..shader = RadialGradient(
-          colors: [Colors.white, glowColor],
-        ).createShader(
-            Rect.fromCircle(center: Offset(0, bodyR * 0.76), radius: bodyR * 0.16)),
-    );
+        Paint()..color = const Color(0xFF0F172A),
+      );
+      canvas.drawCircle(
+        Offset(0, bodyR * 0.76),
+        bodyR * 0.14,
+        Paint()
+          ..shader = RadialGradient(
+            colors: [Colors.white, glowColor],
+          ).createShader(
+              Rect.fromCircle(center: Offset(0, bodyR * 0.76), radius: bodyR * 0.16)),
+      );
 
-    // 8. Curved Obsidian OLED Visor Screen
-    final visorRect = Rect.fromCenter(
-      center: Offset(lookOffset.dx * bodyR * 0.05, -bodyR * 0.06 + lookOffset.dy * bodyR * 0.04),
-      width: bodyR * 1.56,
-      height: bodyR * 1.04,
-    );
-    final visorRRect =
-        RRect.fromRectAndRadius(visorRect, Radius.circular(bodyR * 0.48));
-    canvas.drawRRect(
-      visorRRect,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFF0F172A), Color(0xFF050711)],
-        ).createShader(visorRect),
-    );
-    canvas.drawRRect(
-      visorRRect,
-      Paint()
-        ..color = ringColor.withValues(alpha: 0.55)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.8,
-    );
+      final visorRect = Rect.fromCenter(
+        center: Offset(lookOffset.dx * bodyR * 0.05, -bodyR * 0.06 + lookOffset.dy * bodyR * 0.04),
+        width: bodyR * 1.56,
+        height: bodyR * 1.04,
+      );
+      final visorRRect =
+          RRect.fromRectAndRadius(visorRect, Radius.circular(bodyR * 0.48));
+      canvas.drawRRect(
+        visorRRect,
+        Paint()
+          ..shader = const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFF0F172A), Color(0xFF050711)],
+          ).createShader(visorRect),
+      );
+      canvas.drawRRect(
+        visorRRect,
+        Paint()
+          ..color = ringColor.withValues(alpha: 0.55)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.8,
+      );
+      faceCenter = visorRect.center;
+    } else {
+      // Ceramic direct-surface face matching Web Atlas (no obsidian box cutout)
+      faceCenter = Offset(
+        lookOffset.dx * bodyR * 0.06,
+        -bodyR * 0.02 + lookOffset.dy * bodyR * 0.05,
+      );
+    }
 
     // 9. Facial Expression (20 Expressions + Eyes Tracking + Blink)
     _paintFace(
       canvas,
-      visorRect.center,
+      faceCenter,
       bodyR,
       _resolveExpr(),
       glowColor,
+      isLightBody: isLightBody,
     );
 
     // 10. Accessories
@@ -933,11 +976,32 @@ class _AtlasCompanionPainter extends CustomPainter {
     canvas.rotate(rot);
     final rect = RRect.fromRectAndRadius(
       Rect.fromCenter(
-          center: Offset.zero, width: bodyR * 0.26, height: bodyR * 0.4),
-      Radius.circular(bodyR * 0.13),
+          center: Offset.zero, width: bodyR * 0.28, height: bodyR * 0.42),
+      Radius.circular(bodyR * 0.14),
     );
-    canvas.drawRRect(rect, Paint()..color = bodyColor);
-    canvas.drawCircle(Offset.zero, bodyR * 0.075, Paint()..color = glowColor);
+    final isLight = bodyColor.computeLuminance() > 0.35;
+    canvas.drawRRect(
+      rect,
+      Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(-0.35, -0.4),
+          colors: isLight
+              ? [
+                  Color.lerp(bodyColor, Colors.white, 0.65) ?? Colors.white,
+                  bodyColor,
+                  Color.lerp(bodyColor, glowColor, 0.25) ?? glowColor,
+                ]
+              : [
+                  Color.lerp(bodyColor, Colors.white, 0.35) ?? bodyColor,
+                  bodyColor,
+                ],
+        ).createShader(rect.outerRect),
+    );
+    canvas.drawCircle(
+      Offset(0, bodyR * 0.04),
+      bodyR * 0.075,
+      Paint()..color = glowColor.withValues(alpha: 0.85),
+    );
     canvas.restore();
   }
 
@@ -946,8 +1010,9 @@ class _AtlasCompanionPainter extends CustomPainter {
     Offset center,
     double bodyR,
     AtlasExpression expr,
-    Color glowColor,
-  ) {
+    Color glowColor, {
+    bool isLightBody = true,
+  }) {
     final eyeTrackX = lookOffset.dx * bodyR * 0.09;
     final eyeTrackY = lookOffset.dy * bodyR * 0.07;
     final blinkWave =
@@ -957,10 +1022,10 @@ class _AtlasCompanionPainter extends CustomPainter {
 
     // Blush
     final blushAlpha =
-        (expr == AtlasExpression.shy || expr == AtlasExpression.love) ? 0.55 : 0.28;
+        (expr == AtlasExpression.shy || expr == AtlasExpression.love) ? 0.56 : 0.32;
     final blushP = Paint()
       ..color = const Color(0xFFF472B6).withValues(alpha: blushAlpha)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4);
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5);
     canvas.drawOval(
       Rect.fromCenter(
           center: Offset(center.dx - eyeDx * 1.15, center.dy + bodyR * 0.14),
@@ -976,12 +1041,15 @@ class _AtlasCompanionPainter extends CustomPainter {
       blushP,
     );
 
+    final inkColor = isLightBody
+        ? const Color(0xFF1E1538)
+        : (expr == AtlasExpression.matrix
+            ? const Color(0xFF4ADE80)
+            : const Color(0xFFE0F2FE));
     final neonStroke = Paint()
-      ..color = expr == AtlasExpression.matrix
-          ? const Color(0xFF4ADE80)
-          : const Color(0xFFE0F2FE)
+      ..color = inkColor
       ..style = PaintingStyle.stroke
-      ..strokeWidth = math.max(2.2, bodyR * 0.055)
+      ..strokeWidth = math.max(2.2, bodyR * 0.06)
       ..strokeCap = StrokeCap.round;
 
     for (final side in [-1.0, 1.0]) {
@@ -1051,21 +1119,31 @@ class _AtlasCompanionPainter extends CustomPainter {
         canvas.save();
         canvas.translate(ex, eyeY);
         canvas.scale(1.0, blinkWave);
-        final eyeGlow = Paint()
-          ..shader = RadialGradient(
-            colors: [Colors.white, glowColor],
-          ).createShader(Rect.fromCircle(center: Offset.zero, radius: bodyR * 0.16));
+        final eyeFill = Paint()
+          ..shader = isLightBody
+              ? null
+              : RadialGradient(
+                  colors: [Colors.white, glowColor],
+                ).createShader(Rect.fromCircle(center: Offset.zero, radius: bodyR * 0.16));
+        if (isLightBody) {
+          eyeFill.color = const Color(0xFF1B1333);
+        }
         canvas.drawOval(
           Rect.fromCenter(
               center: Offset.zero,
               width: bodyR * 0.22,
               height: bodyR * (expr == AtlasExpression.surprised ? 0.3 : 0.26)),
-          eyeGlow,
+          eyeFill,
         );
         canvas.drawCircle(
-          Offset(-bodyR * 0.04, -bodyR * 0.05),
-          bodyR * 0.045,
+          Offset(-bodyR * 0.04, -bodyR * 0.055),
+          bodyR * 0.048,
           Paint()..color = Colors.white,
+        );
+        canvas.drawCircle(
+          Offset(bodyR * 0.045, bodyR * 0.045),
+          bodyR * 0.024,
+          Paint()..color = Colors.white.withValues(alpha: 0.85),
         );
         canvas.restore();
       }

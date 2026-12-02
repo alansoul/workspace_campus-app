@@ -34,6 +34,7 @@ class _DesktopBentoDashboardState extends ConsumerState<DesktopBentoDashboard> {
   String _searchQuery = '';
   String _pulseCategory = 'All';
   MochiAction _mochiAction = MochiAction.idle;
+  String? _atlasActId;
   int _mochiActionTrigger = 0;
   int _mochiBoopTrigger = 0;
 
@@ -44,9 +45,10 @@ class _DesktopBentoDashboardState extends ConsumerState<DesktopBentoDashboard> {
     return 'Good Evening';
   }
 
-  void _triggerAction(MochiAction action) {
+  void _triggerAction(MochiAction action, {String? atlasActId}) {
     setState(() {
       _mochiAction = action;
+      _atlasActId = atlasActId;
       _mochiActionTrigger++;
     });
   }
@@ -810,15 +812,33 @@ class _DesktopBentoDashboardState extends ConsumerState<DesktopBentoDashboard> {
                                 GestureDetector(
                                   onTap: () =>
                                       setState(() => _mochiBoopTrigger++),
-                                  child: Center(
-                                    child: RepaintBoundary(
-                                      child: MochiAvatarWidget(
-                                        size: 204,
-                                        mood: MochiMood.happy,
-                                        boopTrigger: _mochiBoopTrigger,
-                                        action: _mochiAction,
-                                        actionTrigger: _mochiActionTrigger,
-                                        allowWeb3D: false,
+                                  child: Container(
+                                    width: double.infinity,
+                                    padding: const EdgeInsets.symmetric(vertical: 6),
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(20),
+                                      gradient: RadialGradient(
+                                        center: Alignment.center,
+                                        radius: 0.9,
+                                        colors: [
+                                          Color(mochiConfig.atlasGlowColor)
+                                              .withValues(alpha: isDark ? 0.16 : 0.12),
+                                          Colors.transparent,
+                                        ],
+                                      ),
+                                    ),
+                                    child: Center(
+                                      child: RepaintBoundary(
+                                        child: MochiAvatarWidget(
+                                          size: 196,
+                                          mood: MochiMood.happy,
+                                          boopTrigger: _mochiBoopTrigger,
+                                          action: _mochiAction,
+                                          atlasActId: _atlasActId,
+                                          actionTrigger: _mochiActionTrigger,
+                                          showActPill: false,
+                                          allowWeb3D: false,
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -828,40 +848,83 @@ class _DesktopBentoDashboardState extends ConsumerState<DesktopBentoDashboard> {
                                   spacing: 6,
                                   runSpacing: 6,
                                   alignment: WrapAlignment.center,
-                                  children: [
-                                    _ActionChip(
-                                      label: 'Wave',
-                                      onTap: () => _triggerAction(
-                                          MochiAction.waveTentacles),
-                                      isDark: isDark,
-                                      border: border,
-                                      textMain: textMain,
-                                    ),
-                                    _ActionChip(
-                                      label: 'Swim',
-                                      onTap: () =>
-                                          _triggerAction(MochiAction.swimPulse),
-                                      isDark: isDark,
-                                      border: border,
-                                      textMain: textMain,
-                                    ),
-                                    _ActionChip(
-                                      label: 'Twirl',
-                                      onTap: () => _triggerAction(
-                                          MochiAction.celebrateTwirl),
-                                      isDark: isDark,
-                                      border: border,
-                                      textMain: textMain,
-                                    ),
-                                    _ActionChip(
-                                      label: 'Hop',
-                                      onTap: () =>
-                                          _triggerAction(MochiAction.excitedHop),
-                                      isDark: isDark,
-                                      border: border,
-                                      textMain: textMain,
-                                    ),
-                                  ],
+                                  children: mochiConfig.persona == 'mochi'
+                                      ? [
+                                          _ActionChip(
+                                            label: 'Wave',
+                                            onTap: () => _triggerAction(
+                                                MochiAction.waveTentacles),
+                                            isDark: isDark,
+                                            border: border,
+                                            textMain: textMain,
+                                          ),
+                                          _ActionChip(
+                                            label: 'Swim',
+                                            onTap: () => _triggerAction(
+                                                MochiAction.swimPulse),
+                                            isDark: isDark,
+                                            border: border,
+                                            textMain: textMain,
+                                          ),
+                                          _ActionChip(
+                                            label: 'Twirl',
+                                            onTap: () => _triggerAction(
+                                                MochiAction.celebrateTwirl),
+                                            isDark: isDark,
+                                            border: border,
+                                            textMain: textMain,
+                                          ),
+                                          _ActionChip(
+                                            label: 'Hop',
+                                            onTap: () => _triggerAction(
+                                                MochiAction.excitedHop),
+                                            isDark: isDark,
+                                            border: border,
+                                            textMain: textMain,
+                                          ),
+                                        ]
+                                      : [
+                                          _ActionChip(
+                                            label: '👋 Wave',
+                                            onTap: () => _triggerAction(
+                                              MochiAction.waveTentacles,
+                                              atlasActId: 'wave_bounce',
+                                            ),
+                                            isDark: isDark,
+                                            border: border,
+                                            textMain: textMain,
+                                          ),
+                                          _ActionChip(
+                                            label: '🌪️ Spin',
+                                            onTap: () => _triggerAction(
+                                              MochiAction.celebrateTwirl,
+                                              atlasActId: 'rainbow_aura_twirl',
+                                            ),
+                                            isDark: isDark,
+                                            border: border,
+                                            textMain: textMain,
+                                          ),
+                                          _ActionChip(
+                                            label: '💖 Love',
+                                            onTap: () => _triggerAction(
+                                              MochiAction.boop,
+                                              atlasActId: 'love_struck_float',
+                                            ),
+                                            isDark: isDark,
+                                            border: border,
+                                            textMain: textMain,
+                                          ),
+                                          _ActionChip(
+                                            label: '🤸 Backflip',
+                                            onTap: () => _triggerAction(
+                                              MochiAction.excitedHop,
+                                              atlasActId: 'backflip_360',
+                                            ),
+                                            isDark: isDark,
+                                            border: border,
+                                            textMain: textMain,
+                                          ),
+                                        ],
                                 ),
                                 const SizedBox(height: 14),
                                 SizedBox(

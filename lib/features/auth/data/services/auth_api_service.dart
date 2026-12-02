@@ -68,9 +68,8 @@ class AuthApiService {
         'purpose': purpose.apiValue,
         if (turnstileToken != null && turnstileToken.isNotEmpty)
           'turnstileToken': turnstileToken,
-        if (challengeToken != null) 'nativeChallengeToken': challengeToken,
-        if (challengeSolution != null)
-          'nativeChallengeSolution': challengeSolution,
+        'nativeChallengeToken': ?challengeToken,
+        'nativeChallengeSolution': ?challengeSolution,
       },
     );
     return response.data ?? <String, dynamic>{};

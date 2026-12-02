@@ -341,19 +341,27 @@ class _MobilePastelHomeState extends ConsumerState<MobilePastelHome> {
 
           const SizedBox(height: 14),
 
-          // Mochi Blush Companion Banner
+          // Mochi / Atlas Blush Companion Banner (blends companion transparently into banner)
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: AppColors.pastelBlush(context),
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  AppColors.pastelBlush(context),
+                  AppColors.pastelBlush(context).withValues(alpha: isDark ? 0.78 : 0.92),
+                ],
+              ),
               borderRadius: BorderRadius.circular(26),
               border: Border.all(color: border),
             ),
             child: Row(
               children: [
-                const MochiAvatarWidget(
-                  size: 84,
+                MochiAvatarWidget(
+                  size: 86,
                   mood: MochiMood.happy,
+                  showActPill: false,
                   allowWeb3D: false,
                 ),
                 const SizedBox(width: 12),

@@ -74,7 +74,14 @@ void main() {
     expect(picked.id, subset[2].id);
   });
 
-  test('MochiConfig serializes and clamps Atlas customization defaults safely', () {
+  test('MochiConfig serializes and defaults to transparent Sunset Peach theme matching Web', () {
+    const def = MochiConfig();
+    expect(def.useWeb3D, isFalse);
+    expect(def.atlasBgTheme, 'workspace');
+    expect(def.atlasPresetName, 'Sunset Peach');
+    expect(def.atlasBodyColor, 0xFFFFEDD5);
+    expect(def.atlasAccessory, 'crown');
+
     final cfg = MochiConfig.fromJson({
       'persona': 'atlas',
       'atlasPresetName': 'Cyber Neon',
@@ -111,7 +118,11 @@ void main() {
 
     expect(find.byType(AtlasAvatarWidget), findsOneWidget);
     expect(find.text('Ask Atlas AI Anything'), findsOneWidget);
+    expect(find.text('SUGGESTED STARTERS'), findsOneWidget);
+    expect(find.text('Refresh Prompts'), findsOneWidget);
+    expect(find.text('Clarity: Balanced'), findsOneWidget);
     expect(find.text('56+ Acts'), findsOneWidget);
+    expect(tester.takeException(), isNull);
 
     await tester.tap(find.text('56+ Acts'));
     await tester.pumpAndSettle();

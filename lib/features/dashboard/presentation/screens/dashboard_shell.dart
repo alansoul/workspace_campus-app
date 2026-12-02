@@ -191,6 +191,7 @@ class DashboardShell extends ConsumerWidget {
     ];
 
     return EdgeSwitcherOverlay(
+      enabled: !isDesktop,
       onSelectApp: (idx) => _navigateToModule(context, ref, idx),
       onOpenAi: () => _openAiSheet(context, ref),
       child: Scaffold(

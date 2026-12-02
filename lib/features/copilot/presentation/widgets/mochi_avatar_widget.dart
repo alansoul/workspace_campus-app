@@ -16,6 +16,8 @@ class MochiAvatarWidget extends ConsumerStatefulWidget {
     this.boopTrigger = 0,
     this.action = MochiAction.idle,
     this.actionTrigger = 0,
+    this.atlasActId,
+    this.showActPill = false,
     this.allowWeb3D = true,
   });
 
@@ -25,6 +27,8 @@ class MochiAvatarWidget extends ConsumerStatefulWidget {
   final int boopTrigger;
   final MochiAction action;
   final int actionTrigger;
+  final String? atlasActId;
+  final bool showActPill;
   final bool allowWeb3D;
 
   @override
@@ -202,16 +206,18 @@ class _MochiAvatarWidgetState extends ConsumerState<MochiAvatarWidget>
     });
 
     if (config.persona != 'mochi') {
-      final mappedAct = switch (widget.action) {
-        MochiAction.typingCurious => 'speed_typing',
-        MochiAction.swimPulse => 'hyper_loading_orbit',
-        MochiAction.celebrateTwirl => 'rainbow_aura_twirl',
-        MochiAction.excitedHop => 'excited_hop',
-        MochiAction.waveTentacles => 'wave_bounce',
-        MochiAction.startledShake => 'surprised_jump',
-        MochiAction.boop => 'boop',
-        MochiAction.idle => widget.boopTrigger > 0 ? 'boop' : null,
-      };
+      final mappedAct = (widget.atlasActId != null && widget.atlasActId!.isNotEmpty)
+          ? widget.atlasActId
+          : switch (widget.action) {
+              MochiAction.typingCurious => 'speed_typing',
+              MochiAction.swimPulse => 'hyper_loading_orbit',
+              MochiAction.celebrateTwirl => 'rainbow_aura_twirl',
+              MochiAction.excitedHop => 'excited_hop',
+              MochiAction.waveTentacles => 'wave_bounce',
+              MochiAction.startledShake => 'surprised_jump',
+              MochiAction.boop => 'boop',
+              MochiAction.idle => widget.boopTrigger > 0 ? 'boop' : null,
+            };
       return RepaintBoundary(
         child: AtlasAvatarWidget(
           size: widget.size,
@@ -220,7 +226,7 @@ class _MochiAvatarWidgetState extends ConsumerState<MochiAvatarWidget>
           actId: mappedAct,
           actTrigger: widget.actionTrigger + widget.boopTrigger,
           allowWeb3D: widget.allowWeb3D && config.useWeb3D,
-          showActPill: widget.size >= 170,
+          showActPill: widget.showActPill,
         ),
       );
     }
