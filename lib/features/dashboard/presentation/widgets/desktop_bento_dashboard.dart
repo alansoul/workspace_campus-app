@@ -4,8 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:campus_mobile/core/constants/app_colors.dart';
 import 'package:campus_mobile/core/services/activity_tracker.dart';
+import 'package:campus_mobile/features/auth/presentation/controllers/auth_controller.dart';
 import 'package:campus_mobile/features/copilot/data/models/mochi_settings.dart';
 import 'package:campus_mobile/features/copilot/presentation/widgets/mochi_avatar_widget.dart';
+import 'package:campus_mobile/features/freelance/data/services/freelance_service.dart';
 import 'package:campus_mobile/features/settings/presentation/screens/mochi_settings_screen.dart';
 import 'package:campus_mobile/shared/widgets/northstar_logo.dart';
 
@@ -69,7 +71,11 @@ class _DesktopBentoDashboardState extends ConsumerState<DesktopBentoDashboard> {
     final firstName = fullName.trim().split(RegExp(r'\s+')).first;
     final universityName =
         (widget.user?.universityName as String?) ?? 'Personal Workspace';
-    final isAdmin = widget.user?.role == 'ADMIN';
+    final roleStr = (widget.user?.role as String?) ?? 'STUDENT';
+    final isAdmin = (widget.user?.isAdminCapable == true) ||
+        const ['ADMIN', 'SUPER_ADMIN', 'FINANCE_OPERATOR', 'SUPPORT_OPERATOR']
+            .contains(roleStr);
+    final activeMode = ref.watch(freelanceServiceProvider).activeWorkspaceMode;
 
     final modules = <_DesktopModuleItem>[
       _DesktopModuleItem(
@@ -290,6 +296,91 @@ class _DesktopBentoDashboardState extends ConsumerState<DesktopBentoDashboard> {
                           );
                         },
                       ),
+                      if (!_sidebarCollapsed) ...[
+                        const SizedBox(height: 16),
+                        Padding(
+                          padding: const EdgeInsets.only(left: 10, bottom: 8),
+                          child: Text(
+                            'WORKSPACE MODE',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.9,
+                              color: textMuted,
+                            ),
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.all(6),
+                          decoration: BoxDecoration(
+                            color: isDark
+                                ? const Color(0xFF1E293B).withValues(alpha: 0.6)
+                                : const Color(0xFFF1F5F9),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: border),
+                          ),
+                          child: GridView.count(
+                            crossAxisCount: 2,
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            crossAxisSpacing: 4,
+                            mainAxisSpacing: 4,
+                            childAspectRatio: 2.6,
+                            children: [
+                              for (final m in [
+                                ('FREELANCER', 'Freelancer'),
+                                ('CLIENT', 'Client'),
+                                ('AGENCY', 'Agency'),
+                                if (isAdmin) ('ADMIN', 'Admin'),
+                              ])
+                                InkWell(
+                                  borderRadius: BorderRadius.circular(9),
+                                  onTap: () async {
+                                    if (m.$1 == 'ADMIN' &&
+                                        widget.onSelectAdmin != null) {
+                                      await ref
+                                          .read(authControllerProvider.notifier)
+                                          .switchWorkspaceMode('ADMIN');
+                                      widget.onSelectAdmin!();
+                                      return;
+                                    }
+                                    await ref
+                                        .read(freelanceServiceProvider)
+                                        .switchWorkspaceMode(m.$1);
+                                    await ref
+                                        .read(authControllerProvider.notifier)
+                                        .switchWorkspaceMode(m.$1);
+                                    widget.onOpenModule(2);
+                                  },
+                                  child: Container(
+                                    alignment: Alignment.center,
+                                    decoration: BoxDecoration(
+                                      color: activeMode == m.$1
+                                          ? card
+                                          : Colors.transparent,
+                                      borderRadius: BorderRadius.circular(9),
+                                      border: activeMode == m.$1
+                                          ? Border.all(color: border)
+                                          : null,
+                                    ),
+                                    child: Text(
+                                      m.$2,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: activeMode == m.$1
+                                            ? FontWeight.w800
+                                            : FontWeight.w600,
+                                        color: activeMode == m.$1
+                                            ? textMain
+                                            : textMuted,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),

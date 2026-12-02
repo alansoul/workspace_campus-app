@@ -52,7 +52,17 @@ class AdminService extends ChangeNotifier {
   int pendingComplaints = 0;
   List<AdminUserRow> users = const [];
 
+  Map<String, dynamic> marketplaceMetrics = const {};
+  List<Map<String, dynamic>> pendingKycProfiles = const [];
+  List<Map<String, dynamic>> pendingProviderAccounts = const [];
+  List<Map<String, dynamic>> adminDisputes = const [];
+  List<Map<String, dynamic>> auditLogs = const [];
+  List<Map<String, dynamic>> reconciliations = const [];
+  List<Map<String, dynamic>> recentJobs = const [];
+  List<Map<String, dynamic>> recentReviews = const [];
+
   bool isLoading = false;
+  bool isLoadingGovernance = false;
   String? errorMessage;
 
   AdminService({required this.dio, bool autoInit = true}) {
@@ -113,6 +123,7 @@ class AdminService extends ChangeNotifier {
             .map(AdminUserRow.fromJson)
             .toList();
       }
+      await fetchMarketplaceGovernance();
     } catch (_) {
       errorMessage = 'Could not load admin telemetry.';
     } finally {
@@ -143,6 +154,145 @@ class AdminService extends ChangeNotifier {
           .toList();
       _safeNotify();
     } catch (_) {}
+  }
+
+  Future<void> fetchMarketplaceGovernance() async {
+    isLoadingGovernance = true;
+    _safeNotify();
+    try {
+      Response<dynamic> emptyResp() =>
+          Response<dynamic>(requestOptions: RequestOptions());
+      final res = await Future.wait([
+        dio.get<dynamic>(ApiEndpoints.adminMarketplaceOverview).catchError((_) => emptyResp()),
+        dio.get<dynamic>(ApiEndpoints.adminMarketplaceDisputes).catchError((_) => emptyResp()),
+        dio.get<dynamic>(ApiEndpoints.adminMarketplaceAuditLogs).catchError((_) => emptyResp()),
+      ]);
+      final ov = res[0].data;
+      if (ov is Map<String, dynamic>) {
+        marketplaceMetrics =
+            (ov['metrics'] as Map<String, dynamic>?) ?? const {};
+        pendingKycProfiles = (ov['pendingKycProfiles'] is List)
+            ? (ov['pendingKycProfiles'] as List)
+                .whereType<Map<String, dynamic>>()
+                .toList()
+            : const [];
+        pendingProviderAccounts = (ov['pendingProviderAccounts'] is List)
+            ? (ov['pendingProviderAccounts'] as List)
+                .whereType<Map<String, dynamic>>()
+                .toList()
+            : const [];
+        reconciliations = (ov['reconciliations'] is List)
+            ? (ov['reconciliations'] as List)
+                .whereType<Map<String, dynamic>>()
+                .toList()
+            : const [];
+        recentJobs = (ov['recentJobs'] is List)
+            ? (ov['recentJobs'] as List)
+                .whereType<Map<String, dynamic>>()
+                .toList()
+            : const [];
+        recentReviews = (ov['recentReviews'] is List)
+            ? (ov['recentReviews'] as List)
+                .whereType<Map<String, dynamic>>()
+                .toList()
+            : const [];
+      }
+      final disp = res[1].data;
+      if (disp is List) {
+        adminDisputes = disp.whereType<Map<String, dynamic>>().toList();
+      }
+      final logs = res[2].data;
+      if (logs is List) {
+        auditLogs = logs.whereType<Map<String, dynamic>>().toList();
+      }
+    } catch (_) {
+    } finally {
+      isLoadingGovernance = false;
+      _safeNotify();
+    }
+  }
+
+  Future<String?> reviewKyc({
+    required String targetType,
+    required String targetId,
+    required String status,
+  }) async {
+    try {
+      await dio.post<dynamic>(
+        ApiEndpoints.adminMarketplaceKycReview,
+        data: {
+          'targetType': targetType,
+          'targetId': targetId,
+          'status': status,
+        },
+      );
+      await fetchMarketplaceGovernance();
+      return null;
+    } catch (_) {
+      return 'Could not review KYC verification.';
+    }
+  }
+
+  Future<String?> resolveDispute({
+    required String disputeId,
+    required String decision,
+    required String notes,
+  }) async {
+    try {
+      await dio.post<dynamic>(
+        ApiEndpoints.adminResolveDispute(disputeId),
+        data: {'decision': decision, 'resolutionNotes': notes.trim()},
+      );
+      await fetchMarketplaceGovernance();
+      return null;
+    } catch (_) {
+      return 'Could not resolve dispute.';
+    }
+  }
+
+  Future<String?> reconcileSettlement({
+    required String provider,
+    required String settlementDateIso,
+    required int providerTotalMinor,
+    String? notes,
+  }) async {
+    try {
+      await dio.post<dynamic>(
+        ApiEndpoints.adminMarketplaceReconcile,
+        data: {
+          'provider': provider,
+          'settlementDate': settlementDateIso,
+          'currency': 'INR',
+          'providerTotalMinor': providerTotalMinor,
+          if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+        },
+      );
+      await fetchMarketplaceGovernance();
+      return null;
+    } catch (_) {
+      return 'Could not record settlement reconciliation.';
+    }
+  }
+
+  Future<String?> moderateEntity({
+    required String entityType,
+    required String entityId,
+    required bool currentlyModerated,
+  }) async {
+    try {
+      await dio.post<dynamic>(
+        ApiEndpoints.adminMarketplaceModerate,
+        data: {
+          'entityType': entityType,
+          'entityId': entityId,
+          'action': currentlyModerated ? 'RESTORE' : 'MODERATE',
+        },
+      );
+      await fetchMarketplaceGovernance();
+      return null;
+    } catch (_) {
+      return 'Moderation update failed.';
+    }
   }
 
   void _safeNotify() {

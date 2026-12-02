@@ -201,6 +201,15 @@ class AuthRepository {
     }
   }
 
+  Future<UserModel?> switchWorkspaceMode(String mode) async {
+    final data = await _api.switchWorkspaceMode(mode);
+    final userData = data?['user'] as Map<String, dynamic>?;
+    if (userData != null) {
+      return UserModel.fromJson(userData);
+    }
+    return null;
+  }
+
   Future<void> logout() async {
     try {
       await _api.logout();

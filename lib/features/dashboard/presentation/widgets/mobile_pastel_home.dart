@@ -6,8 +6,10 @@ import 'package:campus_mobile/core/services/activity_tracker.dart';
 import 'package:campus_mobile/features/academics/data/models/academics_models.dart';
 import 'package:campus_mobile/features/academics/data/services/academics_service.dart';
 import 'package:campus_mobile/features/academics/presentation/screens/campus_academics_screen.dart';
+import 'package:campus_mobile/features/auth/presentation/controllers/auth_controller.dart';
 import 'package:campus_mobile/features/copilot/data/models/mochi_settings.dart';
 import 'package:campus_mobile/features/copilot/presentation/widgets/mochi_avatar_widget.dart';
+import 'package:campus_mobile/features/freelance/data/services/freelance_service.dart';
 import 'package:campus_mobile/features/settings/presentation/screens/mochi_settings_screen.dart';
 import 'package:campus_mobile/shared/widgets/pastel_bento_widgets.dart';
 import '../widgets/capsule_card.dart';
@@ -237,7 +239,40 @@ class _MobilePastelHomeState extends ConsumerState<MobilePastelHome> {
             ],
           ),
 
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
+
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final m in const [
+                  ('FREELANCER', 'Freelancer'),
+                  ('CLIENT', 'Client'),
+                  ('AGENCY', 'Agency'),
+                ]) ...[
+                  ChoiceChip(
+                    label: Text(m.$2, style: const TextStyle(fontSize: 11.5)),
+                    visualDensity: VisualDensity.compact,
+                    selected:
+                        ref.watch(freelanceServiceProvider).activeWorkspaceMode ==
+                            m.$1,
+                    onSelected: (_) async {
+                      await ref
+                          .read(freelanceServiceProvider)
+                          .switchWorkspaceMode(m.$1);
+                      await ref
+                          .read(authControllerProvider.notifier)
+                          .switchWorkspaceMode(m.$1);
+                      widget.onOpenModule(2);
+                    },
+                  ),
+                  const SizedBox(width: 6),
+                ],
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 12),
 
           // Hero "Your Academic Progress" Pastel Periwinkle Card (Image 4 & 6 style)
           GestureDetector(

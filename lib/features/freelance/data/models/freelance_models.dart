@@ -83,6 +83,53 @@ class CampusGigModel {
   }
 }
 
+class ContractTaskModel {
+  final String id;
+  final String title;
+  final String status;
+  final String priority;
+
+  const ContractTaskModel({
+    required this.id,
+    required this.title,
+    this.status = 'TODO',
+    this.priority = 'MEDIUM',
+  });
+
+  factory ContractTaskModel.fromJson(Map<String, dynamic> json) =>
+      ContractTaskModel(
+        id: (json['id'] as String?) ?? '',
+        title: (json['title'] as String?) ?? 'Task',
+        status: (json['status'] as String?) ?? 'TODO',
+        priority: (json['priority'] as String?) ?? 'MEDIUM',
+      );
+}
+
+class ContractTimeEntryModel {
+  final String id;
+  final int durationMinutes;
+  final String note;
+  final bool isBillable;
+  final String startedAt;
+
+  const ContractTimeEntryModel({
+    required this.id,
+    required this.durationMinutes,
+    this.note = '',
+    this.isBillable = true,
+    this.startedAt = '',
+  });
+
+  factory ContractTimeEntryModel.fromJson(Map<String, dynamic> json) =>
+      ContractTimeEntryModel(
+        id: (json['id'] as String?) ?? '',
+        durationMinutes: (json['durationMinutes'] as num?)?.toInt() ?? 0,
+        note: (json['note'] as String?) ?? '',
+        isBillable: json['isBillable'] as bool? ?? true,
+        startedAt: (json['startedAt'] as String?) ?? '',
+      );
+}
+
 class EscrowMilestoneModel {
   final String id;
   final String title;
@@ -113,29 +160,43 @@ class EscrowContractModel {
   final String id;
   final String title;
   final String clientName;
+  final String freelancerName;
   final String category;
   final String description;
   final int totalAmount;
-  final String status; // 'FUNDS_HELD' | 'RELEASED' | 'REFUNDED'
+  final String status; // 'FUNDS_HELD' | 'RELEASED' | 'REFUNDED' | 'ACTIVE' | 'COMPLETED'
   final bool isBackedByDb;
+  final String? chatChannelId;
   final List<EscrowMilestoneModel> milestones;
+  final List<ContractTaskModel> tasks;
+  final List<ContractTimeEntryModel> timeEntries;
+  final List<Map<String, dynamic>> disputes;
+  final List<Map<String, dynamic>> reviews;
 
   const EscrowContractModel({
     required this.id,
     required this.title,
     required this.clientName,
+    this.freelancerName = 'Specialist',
     required this.category,
     required this.description,
     required this.totalAmount,
     this.status = 'FUNDS_HELD',
     this.isBackedByDb = false,
+    this.chatChannelId,
     required this.milestones,
+    this.tasks = const [],
+    this.timeEntries = const [],
+    this.disputes = const [],
+    this.reviews = const [],
   });
 
   factory EscrowContractModel.fromApiContract(Map<String, dynamic> json) {
     final rawMilestones = json['milestones'];
     if (rawMilestones is List) {
       final clientMap = (json['client'] as Map<String, dynamic>?) ?? const {};
+      final freelancerMap =
+          (json['freelancer'] as Map<String, dynamic>?) ?? const {};
       final status = (json['status'] as String?) ?? 'ACTIVE';
       final agreedMinor = (json['agreedPriceMinor'] as num?)?.toInt() ?? 0;
       final parsedMs = rawMilestones.whereType<Map<String, dynamic>>().map((ms) {
@@ -150,16 +211,50 @@ class EscrowContractModel {
         );
       }).toList();
 
+      final rawTasks = json['tasks'];
+      final parsedTasks = rawTasks is List
+          ? rawTasks
+              .whereType<Map<String, dynamic>>()
+              .map(ContractTaskModel.fromJson)
+              .toList()
+          : const <ContractTaskModel>[];
+
+      final rawTime = json['timeEntries'];
+      final parsedTime = rawTime is List
+          ? rawTime
+              .whereType<Map<String, dynamic>>()
+              .map(ContractTimeEntryModel.fromJson)
+              .toList()
+          : const <ContractTimeEntryModel>[];
+
+      final rawDisputes = json['disputes'];
+      final parsedDisputes = rawDisputes is List
+          ? rawDisputes.whereType<Map<String, dynamic>>().toList()
+          : const <Map<String, dynamic>>[];
+
+      final rawReviews = json['reviews'];
+      final parsedReviews = rawReviews is List
+          ? rawReviews.whereType<Map<String, dynamic>>().toList()
+          : const <Map<String, dynamic>>[];
+
       return EscrowContractModel(
         id: (json['id'] as String?) ?? '',
         title: (json['title'] as String?) ?? 'Marketplace Contract',
         clientName: (clientMap['fullName'] as String?) ?? 'Client',
+        freelancerName:
+            (freelancerMap['fullName'] as String?) ?? 'Specialist',
         category: (json['contractType'] as String?) ?? 'MILESTONE',
-        description: (json['terms'] as String?) ?? 'Milestone-protected agreement.',
+        description:
+            (json['terms'] as String?) ?? 'Milestone-protected agreement.',
         totalAmount: (agreedMinor / 100).round(),
         status: status,
         isBackedByDb: true,
+        chatChannelId: json['chatChannelId'] as String?,
         milestones: parsedMs,
+        tasks: parsedTasks,
+        timeEntries: parsedTime,
+        disputes: parsedDisputes,
+        reviews: parsedReviews,
       );
     }
 
@@ -269,11 +364,14 @@ class MarketplaceJobModel {
   final String description;
   final String category;
   final String contractType;
+  final String status;
   final int budgetMinMinor;
   final int budgetMaxMinor;
   final String currency;
   final String experienceLevel;
   final String visibilityScope;
+  final String estimatedDuration;
+  final String location;
   final List<String> requiredSkills;
   final int proposalCount;
   final int? matchScore;
@@ -284,11 +382,14 @@ class MarketplaceJobModel {
     required this.description,
     required this.category,
     this.contractType = 'MILESTONE',
+    this.status = 'OPEN',
     this.budgetMinMinor = 0,
     this.budgetMaxMinor = 0,
     this.currency = 'INR',
     this.experienceLevel = 'INTERMEDIATE',
     this.visibilityScope = 'GLOBAL',
+    this.estimatedDuration = '2-4 weeks',
+    this.location = 'Remote',
     this.requiredSkills = const [],
     this.proposalCount = 0,
     this.matchScore,
@@ -306,11 +407,14 @@ class MarketplaceJobModel {
       description: (json['description'] as String?) ?? '',
       category: (json['category'] as String?) ?? 'Fullstack',
       contractType: (json['contractType'] as String?) ?? 'MILESTONE',
+      status: (json['status'] as String?) ?? 'OPEN',
       budgetMinMinor: (json['budgetMinMinor'] as num?)?.toInt() ?? 0,
       budgetMaxMinor: (json['budgetMaxMinor'] as num?)?.toInt() ?? 0,
       currency: (json['currency'] as String?) ?? 'INR',
       experienceLevel: (json['experienceLevel'] as String?) ?? 'INTERMEDIATE',
       visibilityScope: (json['visibilityScope'] as String?) ?? 'GLOBAL',
+      estimatedDuration: (json['estimatedDuration'] as String?) ?? 'Flexible',
+      location: (json['location'] as String?) ?? 'Remote',
       requiredSkills: skillsRaw is List
           ? skillsRaw.map((e) => e.toString()).toList()
           : const [],
@@ -328,6 +432,10 @@ class MarketplaceProposalModel {
   final int bidAmountMinor;
   final int deliveryDays;
   final String status;
+  final String coverLetter;
+  final String applicantName;
+  final int? matchScore;
+  final Map<String, num> matchBreakdown;
 
   const MarketplaceProposalModel({
     required this.id,
@@ -335,14 +443,26 @@ class MarketplaceProposalModel {
     required this.bidAmountMinor,
     required this.deliveryDays,
     required this.status,
+    this.coverLetter = '',
+    this.applicantName = 'Applicant',
+    this.matchScore,
+    this.matchBreakdown = const {},
   });
 
   int get bidRupees => (bidAmountMinor / 100).round();
 
   factory MarketplaceProposalModel.fromJson(Map<String, dynamic> json) {
     final job = json['job'];
+    final freelancer = json['freelancer'];
+    final match = json['match'];
     final legacyAmount = (json['bidAmount'] as num?)?.toInt() ?? 0;
     final minor = (json['bidAmountMinor'] as num?)?.toInt() ?? legacyAmount * 100;
+    final breakdown = <String, num>{};
+    if (match is Map<String, dynamic> && match['breakdown'] is Map) {
+      (match['breakdown'] as Map).forEach((k, v) {
+        if (v is num) breakdown[k.toString()] = v;
+      });
+    }
     return MarketplaceProposalModel(
       id: (json['id'] as String?) ?? '',
       jobTitle: job is Map<String, dynamic>
@@ -351,6 +471,14 @@ class MarketplaceProposalModel {
       bidAmountMinor: minor,
       deliveryDays: (json['deliveryDays'] as num?)?.toInt() ?? 7,
       status: (json['status'] as String?) ?? 'SUBMITTED',
+      coverLetter: (json['coverLetter'] as String?) ?? '',
+      applicantName: freelancer is Map<String, dynamic>
+          ? (freelancer['fullName'] as String?) ?? 'Applicant'
+          : 'Applicant',
+      matchScore: match is Map<String, dynamic>
+          ? (match['score'] as num?)?.toInt()
+          : null,
+      matchBreakdown: breakdown,
     );
   }
 }
@@ -396,6 +524,127 @@ class FinanceBalanceSummary {
       invoiceCount: invoices is List ? invoices.length : 0,
       providerAccountCount: accounts is List ? accounts.length : 0,
       primaryProviderAccountId: firstAccountId,
+    );
+  }
+}
+
+class PublicTalentModel {
+  final String id;
+  final String userId;
+  final String fullName;
+  final String username;
+  final String headline;
+  final String bio;
+  final int hourlyRateMinor;
+  final String currency;
+  final String availability;
+  final String experienceLevel;
+  final String kycStatus;
+  final List<String> skills;
+  final int completedJobs;
+  final double averageRating;
+  final String? universityName;
+  final String? savedNote;
+
+  const PublicTalentModel({
+    required this.id,
+    required this.userId,
+    required this.fullName,
+    required this.username,
+    required this.headline,
+    this.bio = '',
+    this.hourlyRateMinor = 0,
+    this.currency = 'INR',
+    this.availability = 'AVAILABLE',
+    this.experienceLevel = 'INTERMEDIATE',
+    this.kycStatus = 'PENDING',
+    this.skills = const [],
+    this.completedJobs = 0,
+    this.averageRating = 0,
+    this.universityName,
+    this.savedNote,
+  });
+
+  int get hourlyRupees => hourlyRateMinor ~/ 100;
+
+  factory PublicTalentModel.fromJson(Map<String, dynamic> json) {
+    final user = (json['user'] as Map<String, dynamic>?) ?? const {};
+    final uni = user['university'];
+    final skillsRaw = json['skills'];
+    return PublicTalentModel(
+      id: (json['id'] as String?) ?? (json['savedId'] as String?) ?? '',
+      userId: (json['userId'] as String?) ?? (user['id'] as String?) ?? '',
+      fullName: (user['fullName'] as String?) ?? 'Verified Specialist',
+      username: (user['username'] as String?) ?? 'specialist',
+      headline: (json['headline'] as String?) ?? 'Specialist',
+      bio: (json['bio'] as String?) ?? '',
+      hourlyRateMinor: (json['hourlyRateMinor'] as num?)?.toInt() ?? 0,
+      currency: (json['currency'] as String?) ?? 'INR',
+      availability: (json['availability'] as String?) ?? 'AVAILABLE',
+      experienceLevel: (json['experienceLevel'] as String?) ?? 'INTERMEDIATE',
+      kycStatus: (json['kycStatus'] as String?) ?? 'PENDING',
+      skills: skillsRaw is List
+          ? skillsRaw.map((e) => e.toString()).toList()
+          : const [],
+      completedJobs: (json['completedJobs'] as num?)?.toInt() ?? 0,
+      averageRating: (json['averageRating'] as num?)?.toDouble() ?? 0.0,
+      universityName: uni is Map<String, dynamic> ? uni['name'] as String? : null,
+      savedNote: json['note'] as String?,
+    );
+  }
+}
+
+class RoleAnalyticsModel {
+  final int jobsPosted;
+  final int openJobs;
+  final int proposalsReceived;
+  final int clientHiredCount;
+  final int clientConversionPct;
+  final int totalSpentMinor;
+  final int escrowHeldMinor;
+  final int proposalsSent;
+  final int acceptedProposals;
+  final int winRatePct;
+  final int totalEarnedMinor;
+  final int loggedMinutes;
+  final double averageRating;
+  final int totalReviewsReceived;
+
+  const RoleAnalyticsModel({
+    this.jobsPosted = 0,
+    this.openJobs = 0,
+    this.proposalsReceived = 0,
+    this.clientHiredCount = 0,
+    this.clientConversionPct = 0,
+    this.totalSpentMinor = 0,
+    this.escrowHeldMinor = 0,
+    this.proposalsSent = 0,
+    this.acceptedProposals = 0,
+    this.winRatePct = 0,
+    this.totalEarnedMinor = 0,
+    this.loggedMinutes = 0,
+    this.averageRating = 0,
+    this.totalReviewsReceived = 0,
+  });
+
+  factory RoleAnalyticsModel.fromJson(Map<String, dynamic> json) {
+    final c = (json['client'] as Map<String, dynamic>?) ?? const {};
+    final f = (json['freelancer'] as Map<String, dynamic>?) ?? const {};
+    return RoleAnalyticsModel(
+      jobsPosted: (c['jobsPosted'] as num?)?.toInt() ?? 0,
+      openJobs: (c['openJobs'] as num?)?.toInt() ?? 0,
+      proposalsReceived: (c['proposalsReceived'] as num?)?.toInt() ?? 0,
+      clientHiredCount: (c['hiredContractsCount'] as num?)?.toInt() ?? 0,
+      clientConversionPct: (c['conversionRatePct'] as num?)?.toInt() ?? 0,
+      totalSpentMinor: (c['totalSpentMinor'] as num?)?.toInt() ?? 0,
+      escrowHeldMinor: (c['escrowHeldMinor'] as num?)?.toInt() ?? 0,
+      proposalsSent: (f['proposalsSent'] as num?)?.toInt() ?? 0,
+      acceptedProposals: (f['acceptedProposals'] as num?)?.toInt() ?? 0,
+      winRatePct: (f['winRatePct'] as num?)?.toInt() ?? 0,
+      totalEarnedMinor: (f['totalEarnedMinor'] as num?)?.toInt() ?? 0,
+      loggedMinutes: (f['loggedMinutes'] as num?)?.toInt() ?? 0,
+      averageRating: (f['averageRating'] as num?)?.toDouble() ?? 0.0,
+      totalReviewsReceived: (f['totalReviewsReceived'] as num?)?.toInt() ?? 0,
     );
   }
 }

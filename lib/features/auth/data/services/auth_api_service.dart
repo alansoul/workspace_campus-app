@@ -177,6 +177,14 @@ class AuthApiService {
     return response.data;
   }
 
+  Future<Map<String, dynamic>?> switchWorkspaceMode(String mode) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      ApiEndpoints.switchWorkspaceMode,
+      data: {'mode': mode},
+    );
+    return response.data;
+  }
+
   Future<void> logout() async {
     await _dio.post<void>(ApiEndpoints.logout);
   }

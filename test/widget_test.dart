@@ -78,6 +78,9 @@ class FakeAuthRepository implements AuthRepository {
   @override
   Future<UserModel> claimUniversity(UniversityClaimRequest request) =>
       throw UnimplementedError();
+
+  @override
+  Future<UserModel?> switchWorkspaceMode(String mode) async => null;
 }
 
 void main() {

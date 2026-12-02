@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:campus_mobile/features/admin/data/services/admin_service.dart';
 import 'package:campus_mobile/features/freelance/data/models/freelance_models.dart';
 import 'package:campus_mobile/features/freelance/data/services/freelance_service.dart';
 import 'package:campus_mobile/features/freelance/presentation/screens/campus_freelance_screen.dart';
@@ -163,5 +164,312 @@ void main() {
 
     expect(find.text('Flutter Escrow Flow'), findsOneWidget);
     expect(find.text('Apply'), findsOneWidget);
+  });
+
+  test('Enriched Northstar contract, talent, proposal and analytics models parse API JSON', () {
+    final contract = EscrowContractModel.fromApiContract({
+      'id': 'ctr-rich-1',
+      'title': 'Production Payment Gateway',
+      'contractType': 'MILESTONE',
+      'agreedPriceMinor': 1200000,
+      'status': 'ACTIVE',
+      'client': {'fullName': 'Priya Nair'},
+      'freelancer': {'fullName': 'Rohan Verma'},
+      'chatChannelId': 'chan-escrow-99',
+      'milestones': [
+        {
+          'id': 'ms-1',
+          'title': 'Webhook Signature Validation',
+          'amountMinor': 600000,
+          'status': 'FUNDED',
+        },
+      ],
+      'tasks': [
+        {
+          'id': 'task-1',
+          'title': 'Implement HMAC SHA-256 guard',
+          'status': 'IN_PROGRESS',
+        },
+      ],
+      'timeEntries': [
+        {
+          'id': 'te-1',
+          'durationMinutes': 90,
+          'note': 'Verified Razorpay route idempotency tests',
+        },
+      ],
+      'disputes': [
+        {'id': 'dsp-1', 'reason': 'Scope check', 'status': 'OPEN'},
+      ],
+      'reviews': [
+        {'id': 'rev-1', 'rating': 5, 'comment': 'Fast delivery'},
+      ],
+    });
+
+    expect(contract.freelancerName, 'Rohan Verma');
+    expect(contract.chatChannelId, 'chan-escrow-99');
+    expect(contract.tasks.single.status, 'IN_PROGRESS');
+    expect(contract.timeEntries.single.durationMinutes, 90);
+    expect(contract.disputes.length, 1);
+    expect(contract.reviews.length, 1);
+
+    final proposal = MarketplaceProposalModel.fromJson({
+      'id': 'prop-1',
+      'bidAmountMinor': 900000,
+      'deliveryDays': 5,
+      'status': 'SHORTLISTED',
+      'coverLetter': 'Delivered 3 Razorpay Route escrow microservices.',
+      'job': {'title': 'Payment Microservice'},
+      'freelancer': {'fullName': 'Ananya Singh'},
+      'match': {
+        'score': 94,
+        'breakdown': {'skillsScore': 40, 'experienceScore': 24},
+      },
+    });
+    expect(proposal.applicantName, 'Ananya Singh');
+    expect(proposal.matchScore, 94);
+    expect(proposal.matchBreakdown['skillsScore'], 40);
+
+    final talent = PublicTalentModel.fromJson({
+      'id': 'tp-1',
+      'userId': 'u-9',
+      'headline': 'Staff Flutter & NestJS Architect',
+      'hourlyRateMinor': 250000,
+      'skills': ['Flutter', 'NestJS'],
+      'completedJobs': 12,
+      'averageRating': 4.9,
+      'user': {
+        'fullName': 'Dev Sharma',
+        'username': 'devsharma',
+        'university': {'name': 'IIIT Naya Raipur'},
+      },
+    });
+    expect(talent.fullName, 'Dev Sharma');
+    expect(talent.hourlyRupees, 2500);
+    expect(talent.universityName, 'IIIT Naya Raipur');
+
+    final analytics = RoleAnalyticsModel.fromJson({
+      'client': {'jobsPosted': 3, 'totalSpentMinor': 850000},
+      'freelancer': {'proposalsSent': 7, 'winRatePct': 42, 'totalEarnedMinor': 1500000},
+    });
+    expect(analytics.jobsPosted, 3);
+    expect(analytics.winRatePct, 42);
+    expect(analytics.totalEarnedMinor, 1500000);
+  });
+
+  FreelanceService buildSeededNorthstarService() {
+    final service = FreelanceService(dio: Dio(), autoInit: false);
+    service.gigs = const [
+      CampusGigModel(
+        id: 'gig-ns-1',
+        title: 'AI Timetable Optimizer',
+        description: 'Build constraint solver UI for semester courses.',
+        budget: 4500,
+        category: 'Fullstack',
+        clientName: 'Academic Senate',
+        proposalCount: 2,
+      ),
+    ];
+    service.contracts = const [
+      EscrowContractModel(
+        id: 'ctr-ns-1',
+        title: 'Escrow Ledger Engine',
+        clientName: 'Northstar Labs',
+        freelancerName: 'Rohan',
+        category: 'Fullstack',
+        description: 'Multi-milestone payment escrow and chat room integration.',
+        totalAmount: 15000,
+        chatChannelId: 'chan-ns-1',
+        milestones: [
+          EscrowMilestoneModel(
+            id: 'ms-ns-1',
+            title: 'Architecture & Ledger Migration',
+            amount: 15000,
+            status: 'FUNDED',
+          ),
+        ],
+        tasks: [
+          ContractTaskModel(
+            id: 't-1',
+            title: 'Implement double-entry journal invariant',
+            status: 'TODO',
+          ),
+        ],
+        timeEntries: [
+          ContractTimeEntryModel(
+            id: 'te-1',
+            durationMinutes: 45,
+            note: 'Added advisory lock guard',
+          ),
+        ],
+      ),
+    ];
+    service.marketplaceJobs = const [
+      MarketplaceJobModel(
+        id: 'job-ns-1',
+        title: 'Realtime LiveKit Canvas Bridge',
+        description: 'Build Flutter desktop audio/video huddle bridge.',
+        category: 'Mobile App',
+        budgetMinMinor: 600000,
+        budgetMaxMinor: 1200000,
+        requiredSkills: ['Flutter', 'WebRTC'],
+        matchScore: 91,
+      ),
+    ];
+    service.myJobs = service.marketplaceJobs;
+    service.publicTalent = const [
+      PublicTalentModel(
+        id: 'tal-1',
+        userId: 'u-tal-1',
+        fullName: 'Meera Krishnan',
+        username: 'meera',
+        headline: 'Fullstack Escrow & Flutter Engineer',
+        hourlyRateMinor: 180000,
+        skills: ['Flutter', 'NestJS'],
+        averageRating: 4.8,
+        completedJobs: 9,
+      ),
+    ];
+    service.organizations = const [
+      {
+        'id': 'org-1',
+        'name': 'Northstar Collective',
+        'members': [
+          {'id': 'm1', 'role': 'OWNER'},
+        ],
+      },
+    ];
+    service.payments = const [
+      {'id': 'pay-1', 'provider': 'RAZORPAY_ROUTE', 'status': 'CAPTURED', 'amountMinor': 1500000},
+    ];
+    service.invoices = const [
+      {'id': 'inv-1', 'invoiceNumber': 'INV-2026-001', 'taxAmountMinor': 270000, 'totalAmountMinor': 1500000},
+    ];
+    service.analytics = const RoleAnalyticsModel(
+      jobsPosted: 1,
+      proposalsSent: 4,
+      winRatePct: 50,
+      totalEarnedMinor: 1500000,
+      totalSpentMinor: 500000,
+    );
+    return service;
+  }
+
+  testWidgets('Desktop 2-pane workbench and all Northstar role hubs render without overflow at 1440x900', (tester) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final service = buildSeededNorthstarService();
+    final adminService = AdminService(dio: Dio(), autoInit: false);
+    adminService.marketplaceMetrics = const {'totalGmvMinor': 1500000, 'activeContractsCount': 1};
+    adminService.adminDisputes = const [
+      {'id': 'dsp-9', 'reason': 'Clarify deliverable scope', 'status': 'OPEN'},
+    ];
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          freelanceServiceProvider.overrideWith((ref) => service),
+          adminServiceProvider.overrideWith((ref) => adminService),
+        ],
+        child: const MaterialApp(
+          home: CampusFreelanceScreen(isAdminCapable: true),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('WORKSPACE MODE'), findsOneWidget);
+    expect(find.text('Client Desk (1)'), findsOneWidget);
+    expect(find.text('Talent (1)'), findsOneWidget);
+    expect(find.text('Agency (1)'), findsOneWidget);
+    expect(find.text('Admin'), findsAtLeastNWidgets(1));
+    expect(tester.takeException(), isNull);
+
+    // Desktop Escrow Vaults 2-pane contract room
+    await tester.tap(find.text('Escrow Vaults (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Architecture & Ledger Migration'), findsOneWidget);
+    expect(find.text('Open Contract Chat'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // Switch through Client Desk, Talent Directory, Agency Studio, Insights, Wallet & Admin
+    await tester.tap(find.text('Client Desk (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Client Company Profile'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.text('Talent (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Meera Krishnan'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.text('Agency (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Northstar Collective'), findsAtLeastNWidgets(1));
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.text('Insights & Profile'));
+    await tester.pumpAndSettle();
+    expect(find.text('Save Specialist Profile'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.text('Wallet'));
+    await tester.pumpAndSettle();
+    expect(find.text('INV-2026-001 · Tax ₹2700'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.text('Admin').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Marketplace & Escrow (1)'), findsOneWidget);
+    await tester.tap(find.text('Marketplace & Escrow (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Northstar Marketplace Governance'), findsOneWidget);
+    await tester.ensureVisible(find.textContaining('Clarify deliverable scope'));
+    expect(find.textContaining('Clarify deliverable scope'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Mobile Northstar hub and bottom-sheet Contract Room render without overflow at 390x844', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final service = buildSeededNorthstarService();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          freelanceServiceProvider.overrideWith((ref) => service),
+        ],
+        child: const MaterialApp(
+          home: CampusFreelanceScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Campus Freelance Hub'), findsOneWidget);
+    expect(find.text('AI Timetable Optimizer'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.ensureVisible(find.text('Marketplace (1)'));
+    await tester.tap(find.text('Marketplace (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Realtime LiveKit Canvas Bridge'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.ensureVisible(find.text('Escrow Vaults (1)'));
+    await tester.tap(find.text('Escrow Vaults (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Escrow Ledger Engine'), findsOneWidget);
+    await tester.ensureVisible(find.text('Escrow Ledger Engine'));
+    await tester.tap(find.text('Escrow Ledger Engine'));
+    await tester.pumpAndSettle();
+    expect(find.text('Open Contract Chat'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }
