@@ -38,111 +38,118 @@ class _EdgeSwitcherOverlayState extends State<EdgeSwitcherOverlay> {
             ),
           ),
 
-        // Slide-out Dock + Handle
-        AnimatedPositioned(
-          duration: const Duration(milliseconds: 260),
-          curve: Curves.easeOutCubic,
-          right: _isOpen ? 0 : -80,
-          top: MediaQuery.of(context).size.height * 0.32,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // Edge Trigger Pill (Always accessible on the right bezel)
-              GestureDetector(
-                onTap: _toggle,
-                onHorizontalDragUpdate: (details) {
-                  if (details.primaryDelta! < -4 && !_isOpen) _toggle();
-                  if (details.primaryDelta! > 4 && _isOpen) _toggle();
-                },
-                child: Container(
-                  width: 14,
-                  height: 64,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF0F172A).withValues(alpha: 0.75),
-                    borderRadius: const BorderRadius.horizontal(
-                      left: Radius.circular(8),
-                    ),
-                  ),
-                  child: const Center(
-                    child: Icon(
-                      Icons.chevron_left_rounded,
-                      color: Colors.white,
-                      size: 14,
-                    ),
-                  ),
-                ),
-              ),
-
-              // Frosted-Glass Floating Quick-Switcher Dock
-              ClipRRect(
-                borderRadius: const BorderRadius.horizontal(
-                  left: Radius.circular(24),
-                ),
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                  child: Container(
-                    width: 76,
-                    padding: const EdgeInsets.symmetric(vertical: 18),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.88),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.6),
+        // Slide-out Dock + Handle (GPU composited slide, zero layout thrash)
+        Positioned(
+          right: 0,
+          top: MediaQuery.sizeOf(context).height * 0.32,
+          child: RepaintBoundary(
+            child: AnimatedSlide(
+              duration: (MediaQuery.maybeOf(context)?.disableAnimations ?? false)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 240),
+              curve: Curves.easeOutCubic,
+              offset: _isOpen ? Offset.zero : const Offset(76 / 90, 0),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // Edge Trigger Pill (Always accessible on the right bezel)
+                  GestureDetector(
+                    onTap: _toggle,
+                    onHorizontalDragUpdate: (details) {
+                      if (details.primaryDelta! < -4 && !_isOpen) _toggle();
+                      if (details.primaryDelta! > 4 && _isOpen) _toggle();
+                    },
+                    child: Container(
+                      width: 14,
+                      height: 64,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0F172A).withValues(alpha: 0.75),
+                        borderRadius: const BorderRadius.horizontal(
+                          left: Radius.circular(8),
+                        ),
+                      ),
+                      child: const Center(
+                        child: Icon(
+                          Icons.chevron_left_rounded,
+                          color: Colors.white,
+                          size: 14,
+                        ),
                       ),
                     ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _dockIconButton(
-                          icon: Icons.school_rounded,
-                          color: const Color(0xFF2563EB),
-                          tooltip: 'Academics',
-                          onTap: () {
-                            _toggle();
-                            widget.onSelectApp(0);
-                          },
-                        ),
-                        const SizedBox(height: 14),
-                        _dockIconButton(
-                          icon: Icons.forum_rounded,
-                          color: const Color(0xFF7C3AED),
-                          tooltip: 'Channels',
-                          onTap: () {
-                            _toggle();
-                            widget.onSelectApp(1);
-                          },
-                        ),
-                        const SizedBox(height: 14),
-                        _dockIconButton(
-                          icon: Icons.work_rounded,
-                          color: const Color(0xFFD97706),
-                          tooltip: 'Freelance',
-                          onTap: () {
-                            _toggle();
-                            widget.onSelectApp(2);
-                          },
-                        ),
-                        const Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 10,
+                  ),
+
+                  // Frosted-Glass Floating Quick-Switcher Dock
+                  ClipRRect(
+                    borderRadius: const BorderRadius.horizontal(
+                      left: Radius.circular(24),
+                    ),
+                    child: BackdropFilter(
+                      filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                      child: Container(
+                        width: 76,
+                        padding: const EdgeInsets.symmetric(vertical: 18),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.9),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.6),
                           ),
-                          child: Divider(height: 1),
                         ),
-                        _dockIconButton(
-                          icon: Icons.auto_awesome,
-                          color: const Color(0xFF0B57D0),
-                          tooltip: 'Campus AI',
-                          onTap: () {
-                            _toggle();
-                            widget.onOpenAi();
-                          },
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _dockIconButton(
+                              icon: Icons.school_rounded,
+                              color: const Color(0xFF2563EB),
+                              tooltip: 'Academics',
+                              onTap: () {
+                                _toggle();
+                                widget.onSelectApp(0);
+                              },
+                            ),
+                            const SizedBox(height: 14),
+                            _dockIconButton(
+                              icon: Icons.forum_rounded,
+                              color: const Color(0xFF7C3AED),
+                              tooltip: 'Channels',
+                              onTap: () {
+                                _toggle();
+                                widget.onSelectApp(1);
+                              },
+                            ),
+                            const SizedBox(height: 14),
+                            _dockIconButton(
+                              icon: Icons.work_rounded,
+                              color: const Color(0xFFD97706),
+                              tooltip: 'Freelance',
+                              onTap: () {
+                                _toggle();
+                                widget.onSelectApp(2);
+                              },
+                            ),
+                            const Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 10,
+                              ),
+                              child: Divider(height: 1),
+                            ),
+                            _dockIconButton(
+                              icon: Icons.auto_awesome,
+                              color: const Color(0xFF0B57D0),
+                              tooltip: 'Campus AI',
+                              onTap: () {
+                                _toggle();
+                                widget.onOpenAi();
+                              },
+                            ),
+                          ],
                         ),
-                      ],
+                      ),
                     ),
                   ),
-                ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ],

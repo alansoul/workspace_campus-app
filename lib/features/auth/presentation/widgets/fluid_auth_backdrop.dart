@@ -28,8 +28,20 @@ class _FluidAuthBackdropState extends State<FluidAuthBackdrop>
     super.initState();
     _ambientController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1200),
-    )..forward();
+      duration: const Duration(milliseconds: 900),
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnimations =
+        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    if (disableAnimations) {
+      _ambientController.value = 1.0;
+    } else if (_ambientController.status == AnimationStatus.dismissed) {
+      _ambientController.forward();
+    }
   }
 
   @override
@@ -56,43 +68,47 @@ class _FluidAuthBackdropState extends State<FluidAuthBackdrop>
             ),
           ),
         ),
-        // Floating ambient pastel orbs (gentle drift)
-        AnimatedBuilder(
-          animation: _ambientController,
-          builder: (context, _) {
-            final t = _ambientController.value;
-            return Stack(
-              children: [
-                Positioned(
-                  top: -90 + (t * 28),
-                  left: -70 + (t * 20),
-                  child: const _GlowOrb(
-                    size: 290,
-                    color: AppColors.auroraPink,
-                    opacity: 0.85,
-                  ),
-                ),
-                Positioned(
-                  top: 120 - (t * 24),
-                  right: -85 + (t * 16),
-                  child: _GlowOrb(
-                    size: 260,
-                    color: const Color(0xFFC7D2FE).withValues(alpha: 0.6),
-                    opacity: 0.9,
-                  ),
-                ),
-                Positioned(
-                  bottom: -100 + (t * 22),
-                  left: 30 - (t * 18),
-                  child: _GlowOrb(
-                    size: 310,
-                    color: const Color(0xFFBAE6FD).withValues(alpha: 0.65),
-                    opacity: 0.9,
-                  ),
-                ),
-              ],
-            );
-          },
+        // Floating ambient pastel orbs (gentle drift isolated from foreground content)
+        Positioned.fill(
+          child: RepaintBoundary(
+            child: AnimatedBuilder(
+              animation: _ambientController,
+              builder: (context, _) {
+                final t = _ambientController.value;
+                return Stack(
+                  children: [
+                    Positioned(
+                      top: -90 + (t * 28),
+                      left: -70 + (t * 20),
+                      child: const _GlowOrb(
+                        size: 290,
+                        color: AppColors.auroraPink,
+                        opacity: 0.85,
+                      ),
+                    ),
+                    Positioned(
+                      top: 120 - (t * 24),
+                      right: -85 + (t * 16),
+                      child: _GlowOrb(
+                        size: 260,
+                        color: const Color(0xFFC7D2FE).withValues(alpha: 0.6),
+                        opacity: 0.9,
+                      ),
+                    ),
+                    Positioned(
+                      bottom: -100 + (t * 22),
+                      left: 30 - (t * 18),
+                      child: _GlowOrb(
+                        size: 310,
+                        color: const Color(0xFFBAE6FD).withValues(alpha: 0.65),
+                        opacity: 0.9,
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
         ),
         SafeArea(
           child: LayoutBuilder(
@@ -179,28 +195,30 @@ class FrostedGlassCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(borderRadius),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-        child: Container(
-          padding: padding,
-          decoration: BoxDecoration(
-            color: tintColor ?? Colors.white.withValues(alpha: 0.93),
-            borderRadius: BorderRadius.circular(borderRadius),
-            border: Border.all(
-              color: const Color(0xFFE2E8F0).withValues(alpha: 0.95),
-              width: 1.2,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFF4766BE).withValues(alpha: 0.12),
-                blurRadius: 36,
-                offset: const Offset(0, 16),
+    return RepaintBoundary(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(borderRadius),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+          child: Container(
+            padding: padding,
+            decoration: BoxDecoration(
+              color: tintColor ?? Colors.white.withValues(alpha: 0.93),
+              borderRadius: BorderRadius.circular(borderRadius),
+              border: Border.all(
+                color: const Color(0xFFE2E8F0).withValues(alpha: 0.95),
+                width: 1.2,
               ),
-            ],
+              boxShadow: [
+                BoxShadow(
+                  color: const Color(0xFF4766BE).withValues(alpha: 0.12),
+                  blurRadius: 36,
+                  offset: const Offset(0, 16),
+                ),
+              ],
+            ),
+            child: child,
           ),
-          child: child,
         ),
       ),
     );

@@ -47,9 +47,17 @@ class _ObsidianMoonToggleState extends ConsumerState<ObsidianMoonToggle>
   }
 
   void _runTransition(bool toDark) {
+    final disableAnimations =
+        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
     final speed = ref.read(appThemeProvider).speed;
-    _ctrl.duration = Duration(milliseconds: (520 / speed).round());
+    _ctrl.duration = disableAnimations
+        ? Duration.zero
+        : Duration(milliseconds: (420 / speed).round());
     setState(() => _igniteFlash = toDark);
+    if (disableAnimations) {
+      _ctrl.value = toDark ? 1.0 : 0.0;
+      return;
+    }
     if (toDark) {
       _ctrl.forward(from: 0.0);
     } else {
@@ -93,17 +101,19 @@ class _ObsidianMoonToggleState extends ConsumerState<ObsidianMoonToggle>
             ref.read(appThemeProvider.notifier).toggleDarkMode();
           }
         },
-        child: SizedBox(
-          width: widget.width,
-          height: height,
-          child: AnimatedBuilder(
-            animation: _ctrl,
-            builder: (_, _) => CustomPaint(
-              painter: _ObsidianMoonPainter(
-                progress: _ctrl.value,
-                accent: themeCfg.accent,
-                studioBackdrop: themeCfg.studioBackdrop,
-                igniteFlash: _igniteFlash,
+        child: RepaintBoundary(
+          child: SizedBox(
+            width: widget.width,
+            height: height,
+            child: AnimatedBuilder(
+              animation: _ctrl,
+              builder: (_, _) => CustomPaint(
+                painter: _ObsidianMoonPainter(
+                  progress: _ctrl.value,
+                  accent: themeCfg.accent,
+                  studioBackdrop: themeCfg.studioBackdrop,
+                  igniteFlash: _igniteFlash,
+                ),
               ),
             ),
           ),

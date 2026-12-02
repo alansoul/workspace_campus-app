@@ -305,7 +305,7 @@ class _DesktopBentoDashboardState extends ConsumerState<DesktopBentoDashboard> {
                     child: Row(
                       children: [
                         const NorthstarLogo(
-                            size: 28, mode: NorthstarLogoMode.signature),
+                            size: 28, mode: NorthstarLogoMode.idle),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Column(
@@ -608,73 +608,107 @@ class _DesktopBentoDashboardState extends ConsumerState<DesktopBentoDashboard> {
                                   const SizedBox(height: 20),
                                   SizedBox(
                                     height: 130,
-                                    child: Row(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.end,
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.spaceAround,
-                                      children: List.generate(7, (i) {
-                                        final count = weeklyCounts[i];
-                                        final ratio = count == 0
-                                            ? 0.08
-                                            : (count / maxBar).clamp(0.14, 1.0);
-                                        return Column(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.end,
-                                          children: [
-                                            Text(
-                                              '$count',
-                                              style: TextStyle(
-                                                fontSize: 10,
-                                                fontWeight: FontWeight.w700,
-                                                color: textMuted,
+                                    child: RepaintBoundary(
+                                      child: Row(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.end,
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.spaceAround,
+                                        children: List.generate(7, (i) {
+                                          final count = weeklyCounts[i];
+                                          final ratio = count == 0
+                                              ? 0.08
+                                              : (count / maxBar)
+                                                  .clamp(0.14, 1.0);
+                                          final reduceMotion =
+                                              MediaQuery.maybeOf(context)
+                                                      ?.disableAnimations ??
+                                                  false;
+                                          return Column(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.end,
+                                            children: [
+                                              Text(
+                                                '$count',
+                                                style: TextStyle(
+                                                  fontSize: 10,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: textMuted,
+                                                ),
                                               ),
-                                            ),
-                                            const SizedBox(height: 4),
-                                            Container(
-                                              width: 24,
-                                              height: 82,
-                                              alignment: Alignment.bottomCenter,
-                                              decoration: BoxDecoration(
-                                                color: isDark
-                                                    ? const Color(0xFF1E293B)
-                                                    : const Color(0xFFF1F5F9),
-                                                borderRadius:
-                                                    BorderRadius.circular(99),
-                                              ),
-                                              child: AnimatedContainer(
-                                                duration: const Duration(
-                                                    milliseconds: 300),
+                                              const SizedBox(height: 4),
+                                              Container(
                                                 width: 24,
-                                                height: 82 * ratio,
+                                                height: 82,
+                                                alignment:
+                                                    Alignment.bottomCenter,
                                                 decoration: BoxDecoration(
-                                                  gradient:
-                                                      const LinearGradient(
-                                                    begin: Alignment.topCenter,
-                                                    end: Alignment.bottomCenter,
-                                                    colors: [
-                                                      Color(0xFF8B5CF6),
-                                                      Color(0xFF4F46E5),
-                                                    ],
-                                                  ),
+                                                  color: isDark
+                                                      ? const Color(0xFF1E293B)
+                                                      : const Color(0xFFF1F5F9),
                                                   borderRadius:
                                                       BorderRadius.circular(99),
                                                 ),
+                                                child: ClipRRect(
+                                                  borderRadius:
+                                                      BorderRadius.circular(99),
+                                                  child:
+                                                      TweenAnimationBuilder<
+                                                          double>(
+                                                    tween: Tween<double>(
+                                                      begin: ratio,
+                                                      end: ratio,
+                                                    ),
+                                                    duration: reduceMotion
+                                                        ? Duration.zero
+                                                        : const Duration(
+                                                            milliseconds: 260),
+                                                    curve: Curves.easeOutCubic,
+                                                    builder: (_, scaleY, _) =>
+                                                        Transform.scale(
+                                                      scaleY: scaleY,
+                                                      alignment: Alignment
+                                                          .bottomCenter,
+                                                      child: const SizedBox(
+                                                        width: 24,
+                                                        height: 82,
+                                                        child: DecoratedBox(
+                                                          decoration:
+                                                              BoxDecoration(
+                                                            gradient:
+                                                                LinearGradient(
+                                                              begin: Alignment
+                                                                  .topCenter,
+                                                              end: Alignment
+                                                                  .bottomCenter,
+                                                              colors: [
+                                                                Color(
+                                                                    0xFF8B5CF6),
+                                                                Color(
+                                                                    0xFF4F46E5),
+                                                              ],
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
                                               ),
-                                            ),
-                                            const SizedBox(height: 6),
-                                            Text(
-                                              WorkspaceActivityNotifier
-                                                  .weekDays[i],
-                                              style: TextStyle(
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.w600,
-                                                color: textMuted,
+                                              const SizedBox(height: 6),
+                                              Text(
+                                                WorkspaceActivityNotifier
+                                                    .weekDays[i],
+                                                style: TextStyle(
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: textMuted,
+                                                ),
                                               ),
-                                            ),
-                                          ],
-                                        );
-                                      }),
+                                            ],
+                                          );
+                                        }),
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -777,13 +811,15 @@ class _DesktopBentoDashboardState extends ConsumerState<DesktopBentoDashboard> {
                                   onTap: () =>
                                       setState(() => _mochiBoopTrigger++),
                                   child: Center(
-                                    child: MochiAvatarWidget(
-                                      size: 204,
-                                      mood: MochiMood.happy,
-                                      boopTrigger: _mochiBoopTrigger,
-                                      action: _mochiAction,
-                                      actionTrigger: _mochiActionTrigger,
-                                      allowWeb3D: false,
+                                    child: RepaintBoundary(
+                                      child: MochiAvatarWidget(
+                                        size: 204,
+                                        mood: MochiMood.happy,
+                                        boopTrigger: _mochiBoopTrigger,
+                                        action: _mochiAction,
+                                        actionTrigger: _mochiActionTrigger,
+                                        allowWeb3D: false,
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -1257,7 +1293,7 @@ class _DesktopModuleItem {
   final VoidCallback onTap;
 }
 
-class _DesktopModuleCard extends StatelessWidget {
+class _DesktopModuleCard extends StatefulWidget {
   const _DesktopModuleCard({
     required this.item,
     required this.card,
@@ -1275,97 +1311,139 @@ class _DesktopModuleCard extends StatelessWidget {
   final bool isDark;
 
   @override
+  State<_DesktopModuleCard> createState() => _DesktopModuleCardState();
+}
+
+class _DesktopModuleCardState extends State<_DesktopModuleCard> {
+  bool _hovered = false;
+  bool _pressed = false;
+
+  @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: item.onTap,
-      borderRadius: BorderRadius.circular(22),
-      child: Container(
-        padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(
-          color: card,
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(color: border),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: SvgPicture.asset(
-                    item.svgAsset,
-                    width: 40,
-                    height: 40,
-                    fit: BoxFit.contain,
-                  ),
+    final reduceMotion =
+        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    final scale = reduceMotion
+        ? 1.0
+        : (_pressed ? 0.98 : (_hovered ? 1.012 : 1.0));
+    final activeBorder = _hovered
+        ? widget.item.tagColor.withValues(alpha: widget.isDark ? 0.5 : 0.35)
+        : widget.border;
+
+    return RepaintBoundary(
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() {
+          _hovered = false;
+          _pressed = false;
+        }),
+        child: AnimatedScale(
+          scale: scale,
+          duration: reduceMotion
+              ? Duration.zero
+              : const Duration(milliseconds: 160),
+          curve: Curves.easeOutCubic,
+          child: Material(
+            color: Colors.transparent,
+            borderRadius: BorderRadius.circular(22),
+            child: InkWell(
+              onTap: widget.item.onTap,
+              onTapDown: (_) => setState(() => _pressed = true),
+              onTapCancel: () => setState(() => _pressed = false),
+              onTapUp: (_) => setState(() => _pressed = false),
+              borderRadius: BorderRadius.circular(22),
+              child: Ink(
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  color: widget.card,
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(color: activeBorder),
                 ),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: item.tagColor.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    item.tag,
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w700,
-                      color: isDark ? Colors.white : item.tagColor,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: SvgPicture.asset(
+                            widget.item.svgAsset,
+                            width: 40,
+                            height: 40,
+                            fit: BoxFit.contain,
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: widget.item.tagColor.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            widget.item.tag,
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              color: widget.isDark
+                                  ? Colors.white
+                                  : widget.item.tagColor,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
+                    const SizedBox(height: 12),
+                    Text(
+                      widget.item.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w800,
+                        color: widget.textMain,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Expanded(
+                      child: Text(
+                        widget.item.description,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          height: 1.4,
+                          color: widget.textMuted,
+                        ),
+                      ),
+                    ),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Open workspace',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: widget.isDark
+                                ? const Color(0xFF93C5FD)
+                                : const Color(0xFF1D4ED8),
+                          ),
+                        ),
+                        Icon(
+                          Icons.arrow_forward_rounded,
+                          size: 16,
+                          color: widget.isDark
+                              ? const Color(0xFF93C5FD)
+                              : const Color(0xFF1D4ED8),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Text(
-              item.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 15.5,
-                fontWeight: FontWeight.w800,
-                color: textMain,
               ),
             ),
-            const SizedBox(height: 4),
-            Expanded(
-              child: Text(
-                item.description,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12,
-                  height: 1.4,
-                  color: textMuted,
-                ),
-              ),
-            ),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Open workspace',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: isDark
-                        ? const Color(0xFF93C5FD)
-                        : const Color(0xFF1D4ED8),
-                  ),
-                ),
-                Icon(
-                  Icons.arrow_forward_rounded,
-                  size: 16,
-                  color: isDark
-                      ? const Color(0xFF93C5FD)
-                      : const Color(0xFF1D4ED8),
-                ),
-              ],
-            ),
-          ],
+          ),
         ),
       ),
     );

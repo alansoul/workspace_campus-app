@@ -12,15 +12,38 @@ pluginManagement {
 
     repositories {
         google()
-        mavenCentral()
         gradlePluginPortal()
+        maven {
+            name = "GoogleMavenCentralMirror"
+            url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+        }
+        mavenCentral()
+    }
+}
+
+gradle.beforeProject {
+    val mirrorUrl = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+    buildscript.repositories.apply {
+        google()
+        gradlePluginPortal()
+        maven {
+            name = "GoogleMavenCentralMirror"
+            url = mirrorUrl
+        }
+    }
+    repositories.apply {
+        google()
+        maven {
+            name = "GoogleMavenCentralMirror"
+            url = mirrorUrl
+        }
     }
 }
 
 plugins {
     id("dev.flutter.flutter-plugin-loader") version "1.0.0"
-    id("com.android.application") version "9.1.1" apply false
-    id("org.jetbrains.kotlin.android") version "2.4.0" apply false
+    id("com.android.application") version "9.3.1" apply false
+    id("org.jetbrains.kotlin.android") version "2.4.20" apply false
 }
 
 include(":app")
