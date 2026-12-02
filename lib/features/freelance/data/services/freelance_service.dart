@@ -6,9 +6,7 @@ import '../../../../core/network/api_client.dart';
 import '../models/freelance_models.dart';
 
 final freelanceServiceProvider = ChangeNotifierProvider<FreelanceService>((ref) {
-  final service = FreelanceService(dio: ref.watch(apiClientProvider));
-  ref.onDispose(service.dispose);
-  return service;
+  return FreelanceService(dio: ref.watch(apiClientProvider));
 });
 
 class FreelanceService extends ChangeNotifier {
@@ -18,9 +16,27 @@ class FreelanceService extends ChangeNotifier {
   List<CampusGigModel> gigs = const [];
   List<EscrowContractModel> contracts = const [];
   List<MarketplaceJobModel> marketplaceJobs = const [];
+  List<MarketplaceJobModel> myJobs = const [];
+  Set<String> savedJobIds = const {};
   List<MarketplaceProposalModel> myProposals = const [];
+  List<MarketplaceProposalModel> selectedJobProposals = const [];
+  String? selectedJobId;
+  List<PublicTalentModel> publicTalent = const [];
+  List<PublicTalentModel> savedTalent = const [];
+  Set<String> savedTalentUserIds = const {};
   List<Map<String, dynamic>> organizations = const [];
+  Map<String, dynamic>? selectedOrgDetail;
   FinanceBalanceSummary financeSummary = const FinanceBalanceSummary();
+  List<Map<String, dynamic>> payments = const [];
+  List<Map<String, dynamic>> payouts = const [];
+  List<Map<String, dynamic>> invoices = const [];
+  List<Map<String, dynamic>> providerAccounts = const [];
+  RoleAnalyticsModel analytics = const RoleAnalyticsModel();
+  List<Map<String, dynamic>> reviewsReceived = const [];
+  List<Map<String, dynamic>> reviewsAuthored = const [];
+  double reviewsAverageRating = 0;
+  Map<String, dynamic>? freelancerProfile;
+  Map<String, dynamic>? clientProfile;
   String activeWorkspaceMode = 'FREELANCER';
   bool isLoadingGigs = false;
   String? errorMessage;
@@ -48,13 +64,23 @@ class FreelanceService extends ChangeNotifier {
     _safeNotify();
 
     try {
+      Response<dynamic> safeResponse() => Response<dynamic>(requestOptions: RequestOptions());
       final results = await Future.wait([
-        dio.get<dynamic>(ApiEndpoints.gigs).catchError((_) => Response(requestOptions: RequestOptions())),
-        dio.get<dynamic>(ApiEndpoints.freelanceContracts).catchError((_) => Response(requestOptions: RequestOptions())),
-        dio.get<dynamic>(ApiEndpoints.jobs).catchError((_) => Response(requestOptions: RequestOptions())),
-        dio.get<dynamic>(ApiEndpoints.myProposals).catchError((_) => Response(requestOptions: RequestOptions())),
-        dio.get<dynamic>(ApiEndpoints.financeOverview).catchError((_) => Response(requestOptions: RequestOptions())),
-        dio.get<dynamic>(ApiEndpoints.myOrganizations).catchError((_) => Response(requestOptions: RequestOptions())),
+        dio.get<dynamic>(ApiEndpoints.gigs).catchError((_) => safeResponse()),
+        dio.get<dynamic>(ApiEndpoints.freelanceContracts).catchError((_) => safeResponse()),
+        dio.get<dynamic>(ApiEndpoints.jobs).catchError((_) => safeResponse()),
+        dio.get<dynamic>(ApiEndpoints.myProposals).catchError((_) => safeResponse()),
+        dio.get<dynamic>(ApiEndpoints.financeOverview).catchError((_) => safeResponse()),
+        dio.get<dynamic>(ApiEndpoints.myOrganizations).catchError((_) => safeResponse()),
+        dio
+            .get<dynamic>(ApiEndpoints.jobs, queryParameters: {'mine': true, 'limit': 30})
+            .catchError((_) => safeResponse()),
+        dio.get<dynamic>(ApiEndpoints.savedJobs).catchError((_) => safeResponse()),
+        dio.get<dynamic>(ApiEndpoints.publicTalent).catchError((_) => safeResponse()),
+        dio.get<dynamic>(ApiEndpoints.savedTalent).catchError((_) => safeResponse()),
+        dio.get<dynamic>(ApiEndpoints.freelanceAnalytics).catchError((_) => safeResponse()),
+        dio.get<dynamic>(ApiEndpoints.freelanceReviews).catchError((_) => safeResponse()),
+        dio.get<dynamic>(ApiEndpoints.profilesMe).catchError((_) => safeResponse()),
       ]);
 
       final gigsData = results[0].data;
@@ -92,11 +118,86 @@ class FreelanceService extends ChangeNotifier {
       final finData = results[4].data;
       if (finData is Map<String, dynamic>) {
         financeSummary = FinanceBalanceSummary.fromOverviewJson(finData);
+        final rawPay = finData['payments'];
+        payments = rawPay is List ? rawPay.whereType<Map<String, dynamic>>().toList() : const [];
+        final rawPo = finData['payouts'];
+        payouts = rawPo is List ? rawPo.whereType<Map<String, dynamic>>().toList() : const [];
+        final rawInv = finData['invoices'];
+        invoices = rawInv is List ? rawInv.whereType<Map<String, dynamic>>().toList() : const [];
+        final rawAcc = finData['providerAccounts'];
+        providerAccounts =
+            rawAcc is List ? rawAcc.whereType<Map<String, dynamic>>().toList() : const [];
       }
 
       final orgData = results[5].data;
       if (orgData is List) {
         organizations = orgData.whereType<Map<String, dynamic>>().toList();
+      }
+
+      final myJobsData = results[6].data;
+      if (myJobsData is Map<String, dynamic> && myJobsData['items'] is List) {
+        myJobs = (myJobsData['items'] as List)
+            .whereType<Map<String, dynamic>>()
+            .map(MarketplaceJobModel.fromJson)
+            .toList();
+        if (myJobs.isNotEmpty) {
+          selectedJobId ??= myJobs.first.id;
+        }
+      }
+
+      final savedJobsData = results[7].data;
+      if (savedJobsData is List) {
+        savedJobIds = savedJobsData
+            .whereType<Map<String, dynamic>>()
+            .map((e) => (e['job'] as Map<String, dynamic>?)?['id']?.toString() ?? '')
+            .where((id) => id.isNotEmpty)
+            .toSet();
+      }
+
+      final talentData = results[8].data;
+      if (talentData is Map<String, dynamic> && talentData['items'] is List) {
+        publicTalent = (talentData['items'] as List)
+            .whereType<Map<String, dynamic>>()
+            .map(PublicTalentModel.fromJson)
+            .toList();
+      }
+
+      final savedTalentData = results[9].data;
+      if (savedTalentData is List) {
+        savedTalent = savedTalentData
+            .whereType<Map<String, dynamic>>()
+            .map(PublicTalentModel.fromJson)
+            .toList();
+        savedTalentUserIds = savedTalent.map((t) => t.userId).toSet();
+      }
+
+      final analyticsData = results[10].data;
+      if (analyticsData is Map<String, dynamic>) {
+        analytics = RoleAnalyticsModel.fromJson(analyticsData);
+      }
+
+      final reviewsData = results[11].data;
+      if (reviewsData is Map<String, dynamic>) {
+        final rec = reviewsData['received'];
+        final auth = reviewsData['authored'];
+        reviewsReceived = rec is List ? rec.whereType<Map<String, dynamic>>().toList() : const [];
+        reviewsAuthored = auth is List ? auth.whereType<Map<String, dynamic>>().toList() : const [];
+        reviewsAverageRating =
+            (reviewsData['averageRating'] as num?)?.toDouble() ?? 0.0;
+      }
+
+      final profData = results[12].data;
+      if (profData is Map<String, dynamic>) {
+        freelancerProfile = profData['freelancerProfile'] as Map<String, dynamic>?;
+        clientProfile = profData['clientProfile'] as Map<String, dynamic>?;
+        final mode = profData['activeWorkspaceMode'] as String?;
+        if (mode != null && mode.isNotEmpty) {
+          activeWorkspaceMode = mode;
+        }
+      }
+
+      if (selectedJobId != null) {
+        await fetchJobProposals(selectedJobId!);
       }
     } catch (_) {
       errorMessage = 'Could not load live marketplace data right now.';
@@ -404,6 +505,335 @@ class FreelanceService extends ChangeNotifier {
   void _safeNotify() {
     if (!_disposed) {
       notifyListeners();
+    }
+  }
+
+  String _extractDioError(Object e, String fallback) {
+    if (e is DioException && e.response?.data is Map) {
+      final msg = (e.response!.data as Map)['message'];
+      if (msg is List && msg.isNotEmpty) return msg.join(', ');
+      if (msg != null && msg.toString().trim().isNotEmpty) return msg.toString();
+    }
+    return fallback;
+  }
+
+  Future<String?> updateJobStatus(String jobId, String status) async {
+    try {
+      await dio.patch<dynamic>(
+        ApiEndpoints.jobDetail(jobId),
+        data: {'status': status},
+      );
+      await fetchGigs();
+      return null;
+    } catch (e) {
+      return _extractDioError(e, 'Could not update project status.');
+    }
+  }
+
+  Future<void> fetchJobProposals(String jobId) async {
+    selectedJobId = jobId;
+    try {
+      final res = await dio.get<dynamic>(ApiEndpoints.jobProposals(jobId));
+      if (res.data is List) {
+        selectedJobProposals = (res.data as List)
+            .whereType<Map<String, dynamic>>()
+            .map(MarketplaceProposalModel.fromJson)
+            .toList();
+      } else {
+        selectedJobProposals = const [];
+      }
+    } catch (_) {
+      selectedJobProposals = const [];
+    }
+    _safeNotify();
+  }
+
+  Future<String?> updateProposalStatus(String proposalId, String status) async {
+    try {
+      await dio.patch<dynamic>(
+        ApiEndpoints.proposalStatus(proposalId),
+        data: {'status': status},
+      );
+      if (selectedJobId != null) {
+        await fetchJobProposals(selectedJobId!);
+      }
+      return null;
+    } catch (e) {
+      return _extractDioError(e, 'Could not update proposal status.');
+    }
+  }
+
+  Future<String?> acceptJobProposal(String proposalId) async {
+    try {
+      await dio.post<dynamic>(ApiEndpoints.acceptJobProposal(proposalId), data: {});
+      await fetchGigs();
+      return null;
+    } catch (e) {
+      return _extractDioError(e, 'Could not accept proposal into contract.');
+    }
+  }
+
+  Future<String?> toggleSaveJob(String jobId) async {
+    final alreadySaved = savedJobIds.contains(jobId);
+    try {
+      if (alreadySaved) {
+        await dio.delete<dynamic>(ApiEndpoints.saveJob(jobId));
+        savedJobIds = {...savedJobIds}..remove(jobId);
+      } else {
+        await dio.post<dynamic>(ApiEndpoints.saveJob(jobId));
+        savedJobIds = {...savedJobIds, jobId};
+      }
+      _safeNotify();
+      return null;
+    } catch (e) {
+      return _extractDioError(e, 'Could not bookmark job.');
+    }
+  }
+
+  Future<String?> toggleSaveTalent(String userId, {String? note}) async {
+    final alreadySaved = savedTalentUserIds.contains(userId);
+    try {
+      if (alreadySaved) {
+        await dio.delete<dynamic>(ApiEndpoints.saveTalent(userId));
+      } else {
+        await dio.post<dynamic>(
+          ApiEndpoints.saveTalent(userId),
+          data: {if (note != null && note.trim().isNotEmpty) 'note': note.trim()},
+        );
+      }
+      await fetchGigs();
+      return null;
+    } catch (e) {
+      return _extractDioError(e, 'Could not update saved shortlist.');
+    }
+  }
+
+  Future<void> fetchPublicTalent({String? search, String scope = 'GLOBAL'}) async {
+    try {
+      final res = await dio.get<dynamic>(
+        ApiEndpoints.publicTalent,
+        queryParameters: {
+          if (search != null && search.trim().isNotEmpty) 'search': search.trim(),
+          'scope': scope,
+        },
+      );
+      if (res.data is Map<String, dynamic> && res.data['items'] is List) {
+        publicTalent = (res.data['items'] as List)
+            .whereType<Map<String, dynamic>>()
+            .map(PublicTalentModel.fromJson)
+            .toList();
+      }
+    } catch (_) {}
+    _safeNotify();
+  }
+
+  Future<String?> upsertFreelancerProfile({
+    required String headline,
+    required int hourlyRateRupees,
+    required List<String> skills,
+    String? bio,
+    String experienceLevel = 'INTERMEDIATE',
+    String availability = 'AVAILABLE',
+  }) async {
+    try {
+      await dio.put<dynamic>(
+        ApiEndpoints.freelancerProfile,
+        data: {
+          'headline': headline.trim(),
+          'hourlyRateMinor': (hourlyRateRupees < 0 ? 0 : hourlyRateRupees) * 100,
+          'skills': skills,
+          if (bio != null && bio.trim().isNotEmpty) 'bio': bio.trim(),
+          'experienceLevel': experienceLevel,
+          'availability': availability,
+        },
+      );
+      await fetchGigs();
+      return null;
+    } catch (e) {
+      return _extractDioError(e, 'Could not update specialist profile.');
+    }
+  }
+
+  Future<String?> upsertClientProfile({
+    required String companyName,
+    String? industry,
+    String? website,
+    String? companyDescription,
+  }) async {
+    try {
+      await dio.put<dynamic>(
+        ApiEndpoints.clientProfile,
+        data: {
+          'companyName': companyName.trim(),
+          if (industry != null && industry.trim().isNotEmpty) 'industry': industry.trim(),
+          if (website != null && website.trim().isNotEmpty) 'website': website.trim(),
+          if (companyDescription != null && companyDescription.trim().isNotEmpty)
+            'companyDescription': companyDescription.trim(),
+        },
+      );
+      await fetchGigs();
+      return null;
+    } catch (e) {
+      return _extractDioError(e, 'Could not update client profile.');
+    }
+  }
+
+  Future<String?> startMilestoneWork(String milestoneId) async {
+    try {
+      await dio.post<dynamic>(ApiEndpoints.milestoneStart(milestoneId));
+      await fetchGigs();
+      return null;
+    } catch (e) {
+      return _extractDioError(e, 'Could not start milestone.');
+    }
+  }
+
+  Future<String?> createContractTask(
+    String contractId,
+    String title, {
+    String priority = 'MEDIUM',
+  }) async {
+    try {
+      await dio.post<dynamic>(
+        ApiEndpoints.contractTasks(contractId),
+        data: {'title': title.trim(), 'priority': priority},
+      );
+      await fetchGigs();
+      return null;
+    } catch (e) {
+      return _extractDioError(e, 'Could not create sprint task.');
+    }
+  }
+
+  Future<String?> updateContractTaskStatus(
+    String contractId,
+    String taskId,
+    String status,
+  ) async {
+    try {
+      await dio.patch<dynamic>(
+        ApiEndpoints.contractTaskById(contractId, taskId),
+        data: {'status': status},
+      );
+      await fetchGigs();
+      return null;
+    } catch (e) {
+      return _extractDioError(e, 'Could not update task status.');
+    }
+  }
+
+  Future<String?> logContractTime(
+    String contractId,
+    int minutes,
+    String note,
+  ) async {
+    try {
+      final now = DateTime.now().toUtc();
+      final startedAt =
+          now.subtract(Duration(minutes: minutes)).toIso8601String();
+      await dio.post<dynamic>(
+        ApiEndpoints.contractTimeEntries(contractId),
+        data: {
+          'startedAt': startedAt,
+          'durationMinutes': minutes,
+          if (note.trim().isNotEmpty) 'note': note.trim(),
+        },
+      );
+      await fetchGigs();
+      return null;
+    } catch (e) {
+      return _extractDioError(e, 'Could not log work session.');
+    }
+  }
+
+  Future<String?> submitContractReview(
+    String contractId,
+    int rating,
+    String comment,
+  ) async {
+    try {
+      await dio.post<dynamic>(
+        ApiEndpoints.contractReviews(contractId),
+        data: {'rating': rating, 'comment': comment.trim()},
+      );
+      await fetchGigs();
+      return null;
+    } catch (e) {
+      return _extractDioError(e, 'Could not publish review.');
+    }
+  }
+
+  Future<String?> openContractDispute(
+    String contractId,
+    String reason,
+    String evidenceNotes,
+  ) async {
+    try {
+      await dio.post<dynamic>(
+        ApiEndpoints.contractDisputes(contractId),
+        data: {'reason': reason.trim(), 'evidenceNotes': evidenceNotes.trim()},
+      );
+      await fetchGigs();
+      return null;
+    } catch (e) {
+      return _extractDioError(e, 'Could not open escrow dispute.');
+    }
+  }
+
+  Future<String?> createOrganization({
+    required String name,
+    required String slug,
+    String? description,
+    List<String> specializations = const ['Engineering'],
+  }) async {
+    try {
+      await dio.post<dynamic>(
+        ApiEndpoints.organizations,
+        data: {
+          'name': name.trim(),
+          'slug': slug.trim().toLowerCase(),
+          if (description != null && description.trim().isNotEmpty)
+            'description': description.trim(),
+          'specializations': specializations,
+        },
+      );
+      await fetchGigs();
+      return null;
+    } catch (e) {
+      return _extractDioError(e, 'Could not create agency organization.');
+    }
+  }
+
+  Future<void> fetchOrganizationOverview(String orgId) async {
+    try {
+      final res = await dio.get<dynamic>(ApiEndpoints.organizationOverview(orgId));
+      if (res.data is Map<String, dynamic>) {
+        selectedOrgDetail = res.data as Map<String, dynamic>;
+        _safeNotify();
+      }
+    } catch (_) {}
+  }
+
+  Future<String?> inviteOrganizationMember({
+    required String orgId,
+    required String email,
+    required String role,
+    required int revenueShareBps,
+  }) async {
+    try {
+      await dio.post<dynamic>(
+        ApiEndpoints.organizationMembers(orgId),
+        data: {
+          'email': email.trim(),
+          'role': role,
+          'revenueShareBps': revenueShareBps,
+        },
+      );
+      await fetchOrganizationOverview(orgId);
+      await fetchGigs();
+      return null;
+    } catch (e) {
+      return _extractDioError(e, 'Could not invite member.');
     }
   }
 

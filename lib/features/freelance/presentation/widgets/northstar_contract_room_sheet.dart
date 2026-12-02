@@ -1,0 +1,642 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/constants/app_colors.dart';
+import '../../../chat/presentation/screens/campus_chat_screen.dart';
+import '../../data/models/freelance_models.dart';
+import '../../data/services/freelance_service.dart';
+
+void openContractRoomSheet(BuildContext context, String contractId) {
+  showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+    ),
+    builder: (ctx) => DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: 0.88,
+      minChildSize: 0.55,
+      maxChildSize: 0.96,
+      builder: (_, scrollCtrl) => NorthstarContractRoomPanel(
+        contractId: contractId,
+        scrollController: scrollCtrl,
+        isBottomSheet: true,
+      ),
+    ),
+  );
+}
+
+class NorthstarContractRoomPanel extends ConsumerStatefulWidget {
+  const NorthstarContractRoomPanel({
+    super.key,
+    required this.contractId,
+    this.scrollController,
+    this.isBottomSheet = false,
+  });
+
+  final String contractId;
+  final ScrollController? scrollController;
+  final bool isBottomSheet;
+
+  @override
+  ConsumerState<NorthstarContractRoomPanel> createState() =>
+      _NorthstarContractRoomPanelState();
+}
+
+class _NorthstarContractRoomPanelState
+    extends ConsumerState<NorthstarContractRoomPanel> {
+  final _taskCtrl = TextEditingController();
+  final _timeNoteCtrl = TextEditingController();
+  final _timeMinutesCtrl = TextEditingController(text: '60');
+  final _reviewCtrl = TextEditingController();
+  int _reviewRating = 5;
+  String _selectedTab = 'milestones';
+
+  @override
+  void dispose() {
+    _taskCtrl.dispose();
+    _timeNoteCtrl.dispose();
+    _timeMinutesCtrl.dispose();
+    _reviewCtrl.dispose();
+    super.dispose();
+  }
+
+  void _showSnack(String msg) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  Future<void> _openDeliverableDialog(
+    FreelanceService service,
+    EscrowMilestoneModel ms,
+  ) async {
+    final notesCtrl = TextEditingController();
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Submit Work · ${ms.title}'),
+        content: TextField(
+          controller: notesCtrl,
+          maxLines: 3,
+          decoration: const InputDecoration(
+            labelText: 'Deliverable summary & repository/demo link',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              if (notesCtrl.text.trim().length < 5) {
+                _showSnack('Add short deliverable notes before submitting.');
+                return;
+              }
+              Navigator.pop(ctx);
+              final err =
+                  await service.submitMilestoneDeliverable(ms.id, notesCtrl.text);
+              _showSnack(err ?? 'Deliverable submitted for client sign-off.');
+            },
+            child: const Text('Submit'),
+          ),
+        ],
+      ),
+    );
+    notesCtrl.dispose();
+  }
+
+  Future<void> _openDisputeDialog(
+    FreelanceService service,
+    EscrowContractModel contract,
+  ) async {
+    final reasonCtrl = TextEditingController();
+    final evidenceCtrl = TextEditingController();
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('File Escrow Dispute'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: reasonCtrl,
+              decoration: const InputDecoration(labelText: 'Reason'),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: evidenceCtrl,
+              maxLines: 3,
+              decoration: const InputDecoration(
+                labelText: 'Evidence & timeline notes',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              if (reasonCtrl.text.trim().length < 4 ||
+                  evidenceCtrl.text.trim().length < 5) {
+                _showSnack('Provide dispute reason and evidence notes.');
+                return;
+              }
+              Navigator.pop(ctx);
+              final err = await service.openContractDispute(
+                contract.id,
+                reasonCtrl.text,
+                evidenceCtrl.text,
+              );
+              _showSnack(err ?? 'Dispute escalated to Marketplace Governance.');
+            },
+            child: const Text('Escalate'),
+          ),
+        ],
+      ),
+    );
+    reasonCtrl.dispose();
+    evidenceCtrl.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final service = ref.watch(freelanceServiceProvider);
+    final contract = service.contracts
+        .where((c) => c.id == widget.contractId)
+        .firstOrNull;
+    if (contract == null) {
+      return const Padding(
+        padding: EdgeInsets.all(24),
+        child: Center(child: Text('Contract record is unavailable.')),
+      );
+    }
+
+    final textMain = AppColors.textMain(context);
+    final textMuted = AppColors.textMuted(context);
+    final card = AppColors.card(context);
+    final border = AppColors.cardBorder(context);
+    final isClientMode = service.activeWorkspaceMode == 'CLIENT';
+
+    return Container(
+      decoration: BoxDecoration(
+        color: widget.isBottomSheet ? AppColors.bg(context) : card,
+        borderRadius: widget.isBottomSheet
+            ? const BorderRadius.vertical(top: Radius.circular(28))
+            : BorderRadius.circular(22),
+        border: widget.isBottomSheet ? null : Border.all(color: border),
+      ),
+      child: ListView(
+        controller: widget.scrollController,
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+        children: [
+          if (widget.isBottomSheet)
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 14),
+                decoration: BoxDecoration(
+                  color: border,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+            ),
+          Row(
+            children: [
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.pastelPeriwinkle(context),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      '${contract.category} · ${contract.status}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: textMain,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                '₹${contract.totalAmount}',
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.success,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            contract.title,
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+              color: textMain,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Client: ${contract.clientName} · Specialist: ${contract.freelancerName}',
+            style: TextStyle(fontSize: 12, color: textMuted),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FilledButton.tonalIcon(
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => CampusChatScreen(
+                        initialChannelId: contract.chatChannelId,
+                      ),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.forum_outlined, size: 16),
+                label: const Text('Open Contract Chat'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => _openDisputeDialog(service, contract),
+                icon: const Icon(Icons.gavel_rounded, size: 15),
+                label: const Text('Dispute'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final t in const [
+                  ('milestones', 'Milestones'),
+                  ('tasks', 'Kanban Tasks'),
+                  ('time', 'Time Logs'),
+                  ('review', 'Review'),
+                ]) ...[
+                  ChoiceChip(
+                    label: Text(t.$2),
+                    selected: _selectedTab == t.$1,
+                    onSelected: (_) => setState(() => _selectedTab = t.$1),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          if (_selectedTab == 'milestones') ...[
+            if (contract.milestones.isEmpty)
+              Text(
+                'No milestone escrow items found.',
+                style: TextStyle(fontSize: 12.5, color: textMuted),
+              ),
+            ...contract.milestones.map((ms) {
+              return Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: card,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: border),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          ms.isCompleted
+                              ? Icons.check_circle_rounded
+                              : Icons.radio_button_unchecked_rounded,
+                          size: 18,
+                          color: ms.isCompleted ? AppColors.success : textMuted,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            ms.title,
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                              color: textMain,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          '₹${ms.amount}',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                            color: textMain,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Status: ${ms.status}',
+                      style: TextStyle(fontSize: 11.5, color: textMuted),
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        if (ms.status == 'CREATED' ||
+                            ms.status == 'FUNDING_PENDING')
+                          FilledButton(
+                            onPressed: () async {
+                              final err = await service.fundMilestoneSandbox(
+                                ms.id,
+                                'RAZORPAY_ROUTE',
+                              );
+                              _showSnack(
+                                err ?? 'Escrow funded & captured via Sandbox.',
+                              );
+                            },
+                            child: const Text('Fund Escrow'),
+                          ),
+                        if (ms.status == 'FUNDED')
+                          OutlinedButton(
+                            onPressed: () async {
+                              final err = await service.startMilestoneWork(ms.id);
+                              _showSnack(err ?? 'Milestone moved to IN_PROGRESS.');
+                            },
+                            child: const Text('Start Work'),
+                          ),
+                        if (ms.status == 'FUNDED' ||
+                            ms.status == 'IN_PROGRESS' ||
+                            ms.status == 'REVISION_REQUESTED')
+                          FilledButton.tonal(
+                            onPressed: () =>
+                                _openDeliverableDialog(service, ms),
+                            child: const Text('Submit Deliverable'),
+                          ),
+                        if ((ms.status == 'SUBMITTED' ||
+                                ms.status == 'UNDER_REVIEW') &&
+                            (isClientMode || service.activeWorkspaceMode == 'AGENCY'))
+                          FilledButton(
+                            onPressed: () async {
+                              final err =
+                                  await service.reviewMilestoneDeliverable(
+                                ms.id,
+                                'APPROVE',
+                              );
+                              _showSnack(
+                                err ?? 'Deliverable approved for release.',
+                              );
+                            },
+                            child: const Text('Approve'),
+                          ),
+                        if (ms.status == 'SUBMITTED' ||
+                            ms.status == 'UNDER_REVIEW')
+                          OutlinedButton(
+                            onPressed: () async {
+                              final err =
+                                  await service.reviewMilestoneDeliverable(
+                                ms.id,
+                                'REQUEST_REVISION',
+                                feedback: 'Please refine milestone acceptance items.',
+                              );
+                              _showSnack(err ?? 'Revision requested.');
+                            },
+                            child: const Text('Revision'),
+                          ),
+                        if (ms.status == 'APPROVED')
+                          FilledButton(
+                            onPressed: () async {
+                              final err =
+                                  await service.releaseMilestonePayout(ms.id);
+                              _showSnack(
+                                err ?? 'Escrow released cleanly to ledger.',
+                              );
+                            },
+                            child: const Text('Release Payout'),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              );
+            }),
+          ] else if (_selectedTab == 'tasks') ...[
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _taskCtrl,
+                    decoration: const InputDecoration(
+                      isDense: true,
+                      hintText: 'Add sprint task...',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilledButton(
+                  onPressed: () async {
+                    if (_taskCtrl.text.trim().isEmpty) return;
+                    final title = _taskCtrl.text;
+                    _taskCtrl.clear();
+                    final err = await service.createContractTask(contract.id, title);
+                    _showSnack(err ?? 'Sprint task created.');
+                  },
+                  child: const Text('Add'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (contract.tasks.isEmpty)
+              Text(
+                'No sprint tasks added yet.',
+                style: TextStyle(fontSize: 12.5, color: textMuted),
+              ),
+            ...contract.tasks.map((task) {
+              const states = ['TODO', 'IN_PROGRESS', 'REVIEW', 'DONE'];
+              final nextIdx = (states.indexOf(task.status) + 1) % states.length;
+              final nextStatus = states[nextIdx];
+              return Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: card,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: border),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            task.title,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: textMain,
+                            ),
+                          ),
+                          Text(
+                            'Priority: ${task.priority}',
+                            style: TextStyle(fontSize: 11, color: textMuted),
+                          ),
+                        ],
+                      ),
+                    ),
+                    ActionChip(
+                      label: Text(task.status, style: const TextStyle(fontSize: 11)),
+                      onPressed: () async {
+                        final err = await service.updateContractTaskStatus(
+                          contract.id,
+                          task.id,
+                          nextStatus,
+                        );
+                        _showSnack(err ?? 'Task moved to $nextStatus.');
+                      },
+                    ),
+                  ],
+                ),
+              );
+            }),
+          ] else if (_selectedTab == 'time') ...[
+            Row(
+              children: [
+                SizedBox(
+                  width: 90,
+                  child: TextField(
+                    controller: _timeMinutesCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      isDense: true,
+                      labelText: 'Mins',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextField(
+                    controller: _timeNoteCtrl,
+                    decoration: const InputDecoration(
+                      isDense: true,
+                      labelText: 'Session summary',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilledButton(
+                  onPressed: () async {
+                    final mins = int.tryParse(_timeMinutesCtrl.text.trim()) ?? 60;
+                    final note = _timeNoteCtrl.text;
+                    _timeNoteCtrl.clear();
+                    final err = await service.logContractTime(
+                      contract.id,
+                      mins.clamp(1, 1440),
+                      note,
+                    );
+                    _showSnack(err ?? 'Logged $mins mins.');
+                  },
+                  child: const Text('Log'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (contract.timeEntries.isEmpty)
+              Text(
+                'No tracked work sessions yet.',
+                style: TextStyle(fontSize: 12.5, color: textMuted),
+              ),
+            ...contract.timeEntries.map(
+              (t) => ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.timer_outlined, size: 18),
+                title: Text(t.note.isEmpty ? 'Work session' : t.note),
+                trailing: Text(
+                  '${t.durationMinutes} min',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+            ),
+          ] else ...[
+            Text(
+              'Verified Contract Rating',
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w800,
+                color: textMain,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: List.generate(5, (i) {
+                final star = i + 1;
+                return IconButton(
+                  onPressed: () => setState(() => _reviewRating = star),
+                  icon: Icon(
+                    star <= _reviewRating
+                        ? Icons.star_rounded
+                        : Icons.star_border_rounded,
+                    color: const Color(0xFFF59E0B),
+                  ),
+                );
+              }),
+            ),
+            TextField(
+              controller: _reviewCtrl,
+              maxLines: 3,
+              decoration: const InputDecoration(
+                hintText: 'Write constructive verified feedback...',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 10),
+            FilledButton(
+              onPressed: () async {
+                if (_reviewCtrl.text.trim().length < 4) {
+                  _showSnack('Enter review comment first.');
+                  return;
+                }
+                final comment = _reviewCtrl.text;
+                _reviewCtrl.clear();
+                final err = await service.submitContractReview(
+                  contract.id,
+                  _reviewRating,
+                  comment,
+                );
+                _showSnack(err ?? 'Review submitted to marketplace ledger.');
+              },
+              child: const Text('Submit Verified Review'),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}

@@ -19,6 +19,8 @@ class UserModel {
   final String? institutionalEmail;
   final bool isEmailVerified;
   final String accountType;
+  final String activeWorkspaceMode;
+  final bool isAdminCapable;
 
   UserModel({
     required this.id,
@@ -41,13 +43,48 @@ class UserModel {
     this.institutionalEmail,
     this.isEmailVerified = false,
     required this.accountType,
+    this.activeWorkspaceMode = 'FREELANCER',
+    this.isAdminCapable = false,
   });
+
+  UserModel copyWith({
+    String? activeWorkspaceMode,
+  }) {
+    return UserModel(
+      id: id,
+      email: email,
+      username: username,
+      fullName: fullName,
+      role: role,
+      universityId: universityId,
+      universityName: universityName,
+      branch: branch,
+      semester: semester,
+      section: section,
+      rollNumber: rollNumber,
+      cgpa: cgpa,
+      bio: bio,
+      phone: phone,
+      skills: skills,
+      githubUrl: githubUrl,
+      linkedinUrl: linkedinUrl,
+      institutionalEmail: institutionalEmail,
+      isEmailVerified: isEmailVerified,
+      accountType: accountType,
+      activeWorkspaceMode: activeWorkspaceMode ?? this.activeWorkspaceMode,
+      isAdminCapable: isAdminCapable,
+    );
+  }
 
   factory UserModel.fromJson(Map<String, dynamic> json) {
     final email = (json['email'] as String?) ?? '';
     final fallbackUsername =
         email.contains('@') ? email.split('@').first : 'campus_user';
     final rawSkills = json['skills'];
+    final roleStr = (json['role'] as String?) ?? 'STUDENT';
+    final caps = json['capabilities'];
+    final adminCap = (caps is Map<String, dynamic> && caps['isAdminCapable'] == true) ||
+        const ['ADMIN', 'SUPER_ADMIN', 'FINANCE_OPERATOR', 'SUPPORT_OPERATOR'].contains(roleStr);
     return UserModel(
       id: (json['id'] as String?) ?? '',
       email: email,
@@ -55,7 +92,7 @@ class UserModel {
       fullName: (json['fullName'] as String?) ??
           (json['name'] as String?) ??
           fallbackUsername,
-      role: (json['role'] as String?) ?? 'STUDENT',
+      role: roleStr,
       universityId: json['universityId'] as String?,
       universityName: json['universityName'] as String?,
       branch: json['branch'] as String?,
@@ -74,6 +111,8 @@ class UserModel {
       isEmailVerified: json['isEmailVerified'] as bool? ?? false,
       accountType: json['accountType'] as String? ??
           (json['universityId'] != null ? 'INSTITUTIONAL' : 'INDIVIDUAL'),
+      activeWorkspaceMode: (json['activeWorkspaceMode'] as String?) ?? 'FREELANCER',
+      isAdminCapable: adminCap,
     );
   }
 }

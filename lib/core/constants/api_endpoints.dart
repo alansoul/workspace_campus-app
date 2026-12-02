@@ -112,8 +112,22 @@ class ApiEndpoints {
       '/freelance/proposals/${Uri.encodeComponent(id)}/accept';
   static const String myProposals = '/freelance/proposals/mine';
   static const String savedJobs = '/freelance/jobs/saved';
+  static String saveJob(String id) =>
+      '/freelance/jobs/${Uri.encodeComponent(id)}/save';
+  static String proposalStatus(String id) =>
+      '/freelance/proposals/${Uri.encodeComponent(id)}/status';
   static String contractDetail(String id) =>
       '/freelance/contracts/${Uri.encodeComponent(id)}';
+  static String contractTasks(String id) =>
+      '/freelance/contracts/${Uri.encodeComponent(id)}/tasks';
+  static String contractTaskById(String contractId, String taskId) =>
+      '/freelance/contracts/${Uri.encodeComponent(contractId)}/tasks/${Uri.encodeComponent(taskId)}';
+  static String contractTimeEntries(String id) =>
+      '/freelance/contracts/${Uri.encodeComponent(id)}/time-entries';
+  static String contractReviews(String id) =>
+      '/freelance/contracts/${Uri.encodeComponent(id)}/reviews';
+  static String contractDisputes(String id) =>
+      '/freelance/contracts/${Uri.encodeComponent(id)}/disputes';
   static String milestoneStart(String id) =>
       '/freelance/milestones/${Uri.encodeComponent(id)}/start';
   static String milestoneDeliverables(String id) =>
@@ -130,9 +144,30 @@ class ApiEndpoints {
   static const String providerAccounts = '/finance/provider-accounts';
   static const String withdrawPayout = '/finance/payouts/withdraw';
   static const String profilesMe = '/freelance/profiles/me';
+  static const String freelancerProfile = '/freelance/profiles/freelancer';
+  static const String clientProfile = '/freelance/profiles/client';
+  static const String freelanceAnalytics = '/freelance/analytics/me';
+  static const String freelanceReviews = '/freelance/reviews/me';
   static const String publicTalent = '/freelance/talent';
+  static const String savedTalent = '/freelance/talent/saved';
+  static String publicTalentDetail(String userId) =>
+      '/freelance/talent/${Uri.encodeComponent(userId)}';
+  static String saveTalent(String userId) =>
+      '/freelance/talent/${Uri.encodeComponent(userId)}/save';
   static const String myOrganizations = '/organizations/mine';
   static const String organizations = '/organizations';
+  static String organizationOverview(String id) =>
+      '/organizations/${Uri.encodeComponent(id)}/overview';
+  static String organizationMembers(String id) =>
+      '/organizations/${Uri.encodeComponent(id)}/members';
+  static const String adminMarketplaceOverview = '/admin/marketplace/overview';
+  static const String adminMarketplaceDisputes = '/admin/marketplace/disputes';
+  static String adminResolveDispute(String id) =>
+      '/admin/marketplace/disputes/${Uri.encodeComponent(id)}/resolve';
+  static const String adminMarketplaceKycReview = '/admin/marketplace/kyc/review';
+  static const String adminMarketplaceAuditLogs = '/admin/marketplace/audit-logs';
+  static const String adminMarketplaceReconcile = '/admin/marketplace/reconcile';
+  static const String adminMarketplaceModerate = '/admin/marketplace/moderate';
 
   // AI Copilot
   static const String aiChat = '/ai/chat';

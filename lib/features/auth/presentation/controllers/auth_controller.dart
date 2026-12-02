@@ -60,6 +60,26 @@ class AuthController extends StateNotifier<AsyncValue<UserModel?>> {
     }
   }
 
+  Future<String?> switchWorkspaceMode(String mode) async {
+    try {
+      final updated = await _repo.switchWorkspaceMode(mode);
+      if (updated != null) {
+        state = AsyncValue.data(updated);
+      } else {
+        final current = state.valueOrNull;
+        if (current != null) {
+          state = AsyncValue.data(current.copyWith(activeWorkspaceMode: mode));
+        }
+      }
+      return null;
+    } catch (e) {
+      return AuthApiService.extractErrorMessage(
+        e,
+        fallback: 'Could not switch workspace mode.',
+      );
+    }
+  }
+
   Future<void> login(String email, String password) async {
     final user = await _repo.login(email: email, password: password);
     state = AsyncValue.data(user);

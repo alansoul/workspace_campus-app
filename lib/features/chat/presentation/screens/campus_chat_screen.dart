@@ -7,7 +7,9 @@ import '../../data/models/chat_models.dart';
 import '../../data/services/chat_service.dart';
 
 class CampusChatScreen extends ConsumerStatefulWidget {
-  const CampusChatScreen({super.key});
+  const CampusChatScreen({super.key, this.initialChannelId});
+
+  final String? initialChannelId;
 
   @override
   ConsumerState<CampusChatScreen> createState() => _CampusChatScreenState();
@@ -25,8 +27,31 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
   bool _showSearch = false;
   bool _showPinnedOnly = false;
   bool _showEmojiStrip = false;
+  bool _appliedInitialChannel = false;
   ChatMessageModel? _replyingTo;
   ChatMessageModel? _editingMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    final targetId = widget.initialChannelId;
+    if (targetId != null && targetId.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _trySelectInitialChannel(targetId));
+    }
+  }
+
+  void _trySelectInitialChannel(String channelId) {
+    if (_appliedInitialChannel || !mounted) return;
+    final chat = ref.read(chatServiceProvider);
+    final match = [...chat.channels, ...chat.directChats]
+        .where((c) => c.id == channelId)
+        .firstOrNull;
+    if (match != null) {
+      _appliedInitialChannel = true;
+      chat.selectChannel(match);
+      setState(() => _sectionIndex = 0);
+    }
+  }
 
   @override
   void dispose() {
@@ -338,6 +363,14 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
     final chat = ref.watch(chatServiceProvider);
     final currentUser = ref.watch(authControllerProvider).valueOrNull;
     final activeChannel = chat.currentChannel;
+    final targetChannelId = widget.initialChannelId;
+    if (targetChannelId != null &&
+        targetChannelId.isNotEmpty &&
+        !_appliedInitialChannel &&
+        (chat.channels.isNotEmpty || chat.directChats.isNotEmpty)) {
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => _trySelectInitialChannel(targetChannelId));
+    }
 
     final query = _searchController.text.trim().toLowerCase();
     final filteredMessages = chat.messages.where((msg) {
