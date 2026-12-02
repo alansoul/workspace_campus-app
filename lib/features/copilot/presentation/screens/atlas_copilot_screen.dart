@@ -2015,7 +2015,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
                     child: _messages.isEmpty
                         ? Center(
                             child: SingleChildScrollView(
-                              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+                              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
                               child: ConstrainedBox(
                                 constraints: const BoxConstraints(maxWidth: 680),
                                 child: Column(
@@ -2023,13 +2023,14 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
                                   children: [
                                     if (cfg.persona == 'mochi')
                                       MochiAvatarWidget(
-                                        size: 164,
+                                        size: 168,
                                         mood: _mood,
+                                        showActPill: false,
                                         allowWeb3D: cfg.useWeb3D,
                                       )
                                     else
                                       AtlasAvatarWidget(
-                                        size: 176,
+                                        size: 178,
                                         mood: _mood,
                                         actId: _actId,
                                         actTrigger: _actTrigger,
@@ -2041,55 +2042,171 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
                                           }
                                         },
                                       ),
-                                    const SizedBox(height: 12),
+                                    const SizedBox(height: 10),
                                     Text(
                                       'Ask Atlas AI Anything',
                                       textAlign: TextAlign.center,
                                       style: TextStyle(
                                         fontSize: 22,
                                         fontWeight: FontWeight.w800,
+                                        letterSpacing: -0.4,
                                         color: textMain,
                                       ),
                                     ),
-                                    const SizedBox(height: 14),
+                                    const SizedBox(height: 16),
                                     Row(
-                                      mainAxisAlignment: MainAxisAlignment.end,
+                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                       children: [
-                                        TextButton.icon(
-                                          onPressed: _loadingSuggestions
+                                        Expanded(
+                                          child: Text(
+                                            'SUGGESTED STARTERS',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 10.5,
+                                              fontWeight: FontWeight.w800,
+                                              letterSpacing: 0.8,
+                                              color: textMuted,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        InkWell(
+                                          borderRadius: BorderRadius.circular(999),
+                                          onTap: _loadingSuggestions
                                               ? null
                                               : () => _fetchServerSuggestions(mode: 'ai'),
-                                          icon: _loadingSuggestions
-                                              ? const SizedBox(
-                                                  width: 13,
-                                                  height: 13,
-                                                  child: CircularProgressIndicator(strokeWidth: 2),
-                                                )
-                                              : const Icon(Icons.refresh_rounded, size: 15),
-                                          label: const Text(
-                                            'Refresh Prompts',
-                                            style: TextStyle(fontSize: 11.5),
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 10,
+                                              vertical: 5,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: card.withValues(alpha: 0.76),
+                                              borderRadius: BorderRadius.circular(999),
+                                              border: Border.all(color: border),
+                                            ),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                if (_loadingSuggestions)
+                                                  const SizedBox(
+                                                    width: 12,
+                                                    height: 12,
+                                                    child: CircularProgressIndicator(
+                                                      strokeWidth: 2,
+                                                    ),
+                                                  )
+                                                else
+                                                  Icon(
+                                                    Icons.refresh_rounded,
+                                                    size: 13,
+                                                    color: textMuted,
+                                                  ),
+                                                const SizedBox(width: 5),
+                                                Text(
+                                                  'Refresh Prompts',
+                                                  style: TextStyle(
+                                                    fontSize: 11,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: textMain,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
                                           ),
                                         ),
                                       ],
                                     ),
-                                    Wrap(
-                                      spacing: 8,
-                                      runSpacing: 8,
-                                      alignment: WrapAlignment.center,
-                                      children: starterSuggestions.map((item) {
-                                        return ActionChip(
-                                          avatar: Text(
-                                            item.category.characters.take(1).toString(),
-                                            style: const TextStyle(fontSize: 10),
-                                          ),
-                                          label: Text(
-                                            item.text,
-                                            style: const TextStyle(fontSize: 11.5),
-                                          ),
-                                          onPressed: () => _send(item.text),
+                                    const SizedBox(height: 10),
+                                    LayoutBuilder(
+                                      builder: (ctx, box) {
+                                        final twoCols = box.maxWidth >= 540;
+                                        final tileWidth = twoCols
+                                            ? (box.maxWidth - 10) / 2
+                                            : box.maxWidth;
+                                        return Wrap(
+                                          spacing: 10,
+                                          runSpacing: 10,
+                                          children: starterSuggestions.map((item) {
+                                            return SizedBox(
+                                              width: tileWidth,
+                                              child: Material(
+                                                color: card.withValues(
+                                                  alpha: isDark ? 0.72 : 0.84,
+                                                ),
+                                                borderRadius: BorderRadius.circular(16),
+                                                child: InkWell(
+                                                  onTap: () => _send(item.text),
+                                                  borderRadius: BorderRadius.circular(16),
+                                                  child: Container(
+                                                    padding: const EdgeInsets.symmetric(
+                                                      horizontal: 12,
+                                                      vertical: 11,
+                                                    ),
+                                                    decoration: BoxDecoration(
+                                                      borderRadius:
+                                                          BorderRadius.circular(16),
+                                                      border: Border.all(color: border),
+                                                    ),
+                                                    child: Row(
+                                                      children: [
+                                                        Container(
+                                                          width: 26,
+                                                          height: 26,
+                                                          decoration: BoxDecoration(
+                                                            color: Color(
+                                                              cfg.atlasGlowColor,
+                                                            ).withValues(alpha: 0.14),
+                                                            shape: BoxShape.circle,
+                                                          ),
+                                                          child: Center(
+                                                            child: Text(
+                                                              item.category.characters
+                                                                  .take(1)
+                                                                  .toString()
+                                                                  .toUpperCase(),
+                                                              style: TextStyle(
+                                                                fontSize: 11,
+                                                                fontWeight: FontWeight.w800,
+                                                                color: Color(
+                                                                  cfg.atlasGlowColor,
+                                                                ),
+                                                              ),
+                                                            ),
+                                                          ),
+                                                        ),
+                                                        const SizedBox(width: 10),
+                                                        Expanded(
+                                                          child: Text(
+                                                            item.text,
+                                                            maxLines: 2,
+                                                            overflow:
+                                                                TextOverflow.ellipsis,
+                                                            style: TextStyle(
+                                                              fontSize: 12,
+                                                              height: 1.3,
+                                                              fontWeight: FontWeight.w600,
+                                                              color: textMain,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                        const SizedBox(width: 6),
+                                                        Icon(
+                                                          Icons
+                                                              .arrow_forward_ios_rounded,
+                                                          size: 12,
+                                                          color: textMuted,
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                            );
+                                          }).toList(),
                                         );
-                                      }).toList(),
+                                      },
                                     ),
                                   ],
                                 ),
@@ -2317,17 +2434,25 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
                             ),
                           ),
                   ),
-                  // Controls + Multimodal Composer
+                  // Seamlessly Blended Controls + Capsule Composer
                   Container(
                     padding: EdgeInsets.fromLTRB(
                       12,
-                      8,
+                      10,
                       12,
                       math.max(12, MediaQuery.paddingOf(context).bottom + 6),
                     ),
                     decoration: BoxDecoration(
-                      color: card.withValues(alpha: 0.96),
-                      border: Border(top: BorderSide(color: border)),
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          bg.withValues(alpha: 0.0),
+                          bg.withValues(alpha: 0.72),
+                          bg,
+                        ],
+                        stops: const [0.0, 0.25, 0.55],
+                      ),
                     ),
                     child: Center(
                       child: ConstrainedBox(
@@ -2393,6 +2518,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
                                   FilterChip(
                                     label: Text(_attachContext ? 'Context On' : 'Context Off',
                                         style: const TextStyle(fontSize: 11)),
+                                    visualDensity: VisualDensity.compact,
                                     selected: _attachContext,
                                     onSelected: (v) => setState(() => _attachContext = v),
                                   ),
@@ -2400,75 +2526,126 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
                                   FilterChip(
                                     label: const Text('Cite Sources',
                                         style: TextStyle(fontSize: 11)),
+                                    visualDensity: VisualDensity.compact,
                                     selected: _includeCitations,
                                     onSelected: (v) => setState(() => _includeCitations = v),
                                   ),
                                   const SizedBox(width: 6),
-                                  DropdownButton<String>(
-                                    value: _writingStyle,
-                                    underline: const SizedBox.shrink(),
-                                    isDense: true,
-                                    items: _writingStyles
-                                        .map((s) => DropdownMenuItem(
-                                              value: s.id,
-                                              child: Text(s.label,
-                                                  style: const TextStyle(fontSize: 11.5)),
-                                            ))
-                                        .toList(),
-                                    onChanged: (v) {
-                                      if (v != null) setState(() => _writingStyle = v);
-                                    },
+                                  Container(
+                                    height: 32,
+                                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                                    decoration: BoxDecoration(
+                                      color: card.withValues(alpha: 0.9),
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(color: border),
+                                    ),
+                                    child: DropdownButtonHideUnderline(
+                                      child: DropdownButton<String>(
+                                        value: _writingStyle,
+                                        isDense: true,
+                                        icon: Icon(
+                                          Icons.keyboard_arrow_down_rounded,
+                                          size: 16,
+                                          color: textMuted,
+                                        ),
+                                        items: _writingStyles
+                                            .map((s) => DropdownMenuItem(
+                                                  value: s.id,
+                                                  child: Text(
+                                                    s.label,
+                                                    style: TextStyle(
+                                                      fontSize: 11,
+                                                      fontWeight: FontWeight.w600,
+                                                      color: textMain,
+                                                    ),
+                                                  ),
+                                                ))
+                                            .toList(),
+                                        onChanged: (v) {
+                                          if (v != null) setState(() => _writingStyle = v);
+                                        },
+                                      ),
+                                    ),
                                   ),
                                 ],
                               ),
                             ),
-                            const SizedBox(height: 6),
-                            Row(
-                              children: [
-                                IconButton.filledTonal(
-                                  onPressed: _openAttachSheet,
-                                  tooltip: 'Upload Photos, Videos & Context',
-                                  icon: const Icon(Icons.add_rounded, size: 20),
-                                ),
-                                const SizedBox(width: 6),
-                                Expanded(
-                                  child: TextField(
-                                    controller: _inputCtrl,
-                                    minLines: 1,
-                                    maxLines: 3,
-                                    textInputAction: TextInputAction.send,
-                                    onSubmitted: (_) => _send(),
-                                    decoration: InputDecoration(
-                                      hintText: 'Ask Atlas AI, attach photos/videos...',
-                                      isDense: true,
-                                      contentPadding: const EdgeInsets.symmetric(
-                                          horizontal: 14, vertical: 10),
-                                      border: OutlineInputBorder(
-                                        borderRadius: BorderRadius.circular(18),
-                                        borderSide: BorderSide(color: border),
+                            const SizedBox(height: 8),
+                            Container(
+                              padding: const EdgeInsets.fromLTRB(6, 5, 6, 5),
+                              decoration: BoxDecoration(
+                                color: card.withValues(alpha: 0.96),
+                                borderRadius: BorderRadius.circular(24),
+                                border: Border.all(color: border),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: isDark ? 0.28 : 0.05),
+                                    blurRadius: 14,
+                                    offset: const Offset(0, 4),
+                                  ),
+                                ],
+                              ),
+                              child: Row(
+                                children: [
+                                  IconButton(
+                                    onPressed: _openAttachSheet,
+                                    tooltip: 'Upload Photos, Videos & Context',
+                                    visualDensity: VisualDensity.compact,
+                                    style: IconButton.styleFrom(
+                                      backgroundColor: isDark
+                                          ? Colors.white.withValues(alpha: 0.08)
+                                          : const Color(0xFFF3E8FF).withValues(alpha: 0.7),
+                                    ),
+                                    icon: const Icon(Icons.add_rounded, size: 19),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: TextField(
+                                      controller: _inputCtrl,
+                                      minLines: 1,
+                                      maxLines: 3,
+                                      textInputAction: TextInputAction.send,
+                                      onSubmitted: (_) => _send(),
+                                      style: TextStyle(fontSize: 13.5, color: textMain),
+                                      decoration: InputDecoration(
+                                        hintText: 'Ask Atlas AI anything...',
+                                        hintStyle: TextStyle(
+                                          fontSize: 13,
+                                          color: textMuted,
+                                        ),
+                                        isDense: true,
+                                        contentPadding: const EdgeInsets.symmetric(
+                                          horizontal: 6,
+                                          vertical: 8,
+                                        ),
+                                        border: InputBorder.none,
                                       ),
                                     ),
                                   ),
-                                ),
-                                const SizedBox(width: 6),
-                                IconButton.filledTonal(
-                                  onPressed: _openVoiceTalkSheet,
-                                  tooltip: 'Voice & Talk Input',
-                                  icon: const Icon(Icons.mic_none_rounded, size: 20),
-                                ),
-                                const SizedBox(width: 6),
-                                FilledButton(
-                                  onPressed: _sending ? null : _send,
-                                  style: FilledButton.styleFrom(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 14, vertical: 12),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(16),
+                                  IconButton(
+                                    onPressed: _openVoiceTalkSheet,
+                                    tooltip: 'Voice & Talk Input',
+                                    visualDensity: VisualDensity.compact,
+                                    icon: Icon(
+                                      Icons.mic_none_rounded,
+                                      size: 20,
+                                      color: textMuted,
                                     ),
                                   ),
-                                  child: const Icon(Icons.send_rounded, size: 18),
-                                ),
-                              ],
+                                  const SizedBox(width: 4),
+                                  FilledButton(
+                                    onPressed: _sending ? null : _send,
+                                    style: FilledButton.styleFrom(
+                                      minimumSize: const Size(38, 38),
+                                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(18),
+                                      ),
+                                    ),
+                                    child: const Icon(Icons.send_rounded, size: 17),
+                                  ),
+                                ],
+                              ),
                             ),
                           ],
                         ),

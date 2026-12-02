@@ -186,8 +186,8 @@ class HatchedBarChart extends StatelessWidget {
           final ratio = item.value <= 0
               ? 0.16
               : (item.value / maxValue).clamp(0.22, 1.0);
-          final maxBarH = height - 46;
-          final barH = math.max(20.0, maxBarH * ratio);
+          final maxBarH = math.max(24.0, height - 58);
+          final barH = math.max(18.0, maxBarH * ratio);
 
           return Expanded(
             child: GestureDetector(
@@ -648,27 +648,41 @@ class FloatingPastelDock extends StatelessWidget {
       );
     }
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 0, 18, 14),
-      child: SafeArea(
-        top: false,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          decoration: BoxDecoration(
-            color: dockBg,
-            borderRadius: BorderRadius.circular(34),
-            border: Border.all(color: AppColors.cardBorder(context)),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.08),
-                blurRadius: 24,
-                offset: const Offset(0, 10),
-              ),
-            ],
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: children,
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            AppColors.bg(context).withValues(alpha: 0.0),
+            AppColors.bg(context).withValues(alpha: 0.88),
+            AppColors.bg(context),
+          ],
+          stops: const [0.0, 0.38, 1.0],
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(18, 10, 18, 14),
+        child: SafeArea(
+          top: false,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color: dockBg,
+              borderRadius: BorderRadius.circular(34),
+              border: Border.all(color: AppColors.cardBorder(context)),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.08),
+                  blurRadius: 24,
+                  offset: const Offset(0, 10),
+                ),
+              ],
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: children,
+            ),
           ),
         ),
       ),

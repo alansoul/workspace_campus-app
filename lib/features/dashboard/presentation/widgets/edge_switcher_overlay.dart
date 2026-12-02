@@ -5,12 +5,14 @@ class EdgeSwitcherOverlay extends StatefulWidget {
   final Widget child;
   final Function(int) onSelectApp;
   final VoidCallback onOpenAi;
+  final bool enabled;
 
   const EdgeSwitcherOverlay({
     super.key,
     required this.child,
     required this.onSelectApp,
     required this.onOpenAi,
+    this.enabled = true,
   });
 
   @override
@@ -24,6 +26,8 @@ class _EdgeSwitcherOverlayState extends State<EdgeSwitcherOverlay> {
 
   @override
   Widget build(BuildContext context) {
+    if (!widget.enabled) return widget.child;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Stack(
       children: [
         widget.child,
@@ -41,7 +45,7 @@ class _EdgeSwitcherOverlayState extends State<EdgeSwitcherOverlay> {
         // Slide-out Dock + Handle (GPU composited slide, zero layout thrash)
         Positioned(
           right: 0,
-          top: MediaQuery.sizeOf(context).height * 0.32,
+          top: MediaQuery.sizeOf(context).height * 0.56,
           child: RepaintBoundary(
             child: AnimatedSlide(
               duration: (MediaQuery.maybeOf(context)?.disableAnimations ?? false)
@@ -52,7 +56,7 @@ class _EdgeSwitcherOverlayState extends State<EdgeSwitcherOverlay> {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // Edge Trigger Pill (Always accessible on the right bezel)
+                  // Edge Trigger Pill (Subtle translucent glass handle on bezel)
                   GestureDetector(
                     onTap: _toggle,
                     onHorizontalDragUpdate: (details) {
@@ -61,17 +65,24 @@ class _EdgeSwitcherOverlayState extends State<EdgeSwitcherOverlay> {
                     },
                     child: Container(
                       width: 14,
-                      height: 64,
+                      height: 52,
                       decoration: BoxDecoration(
-                        color: const Color(0xFF0F172A).withValues(alpha: 0.75),
+                        color: (isDark
+                                ? const Color(0xFF1E293B)
+                                : const Color(0xFFE2E8F0))
+                            .withValues(alpha: 0.86),
                         borderRadius: const BorderRadius.horizontal(
-                          left: Radius.circular(8),
+                          left: Radius.circular(10),
+                        ),
+                        border: Border.all(
+                          color: (isDark ? Colors.white : Colors.black)
+                              .withValues(alpha: 0.08),
                         ),
                       ),
-                      child: const Center(
+                      child: Center(
                         child: Icon(
                           Icons.chevron_left_rounded,
-                          color: Colors.white,
+                          color: isDark ? Colors.white70 : const Color(0xFF475569),
                           size: 14,
                         ),
                       ),

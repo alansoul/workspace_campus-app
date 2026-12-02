@@ -106,6 +106,11 @@ void main() {
     expect(find.text('Workspace Activity Pulse'), findsOneWidget);
     expect(find.text('Tracked Questions'), findsOneWidget);
     expect(find.text('Ask Atlas AI'), findsOneWidget);
+    expect(find.text('👋 Wave'), findsOneWidget);
+    expect(find.text('🌪️ Spin'), findsOneWidget);
+    expect(find.text('💖 Love'), findsOneWidget);
+    expect(find.text('🤸 Backflip'), findsOneWidget);
+    expect(tester.takeException(), isNull);
 
     // Mobile viewport keeps mobile layout untouched
     await tester.binding.setSurfaceSize(const Size(390, 844));
