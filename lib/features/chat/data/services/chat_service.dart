@@ -594,33 +594,78 @@ class ChatService extends ChangeNotifier {
       _safeNotify();
     }
 
-    if (_socket != null && _socket!.connected) {
-      _socket!.emit('circle:message:send', {
-        'channelId': channel.id,
-        'content': trimmed,
-        'clientMessageId': clientMessageId,
-        'replyToId': ?replyToId,
-      });
-      return;
-    }
+    final payload = {
+      'channelId': channel.id,
+      'content': trimmed,
+      'clientMessageId': clientMessageId,
+      'replyToId': ?replyToId,
+    };
 
-    try {
-      final res = await dio.post<dynamic>(
-        ApiEndpoints.circleConversationMessages(channel.id),
-        data: {
-          'content': trimmed,
-          'clientMessageId': clientMessageId,
-          'replyToId': ?replyToId,
+    if (_socket != null && _socket!.connected) {
+      final ackCompleter = Completer<bool>();
+      _socket!.emitWithAck(
+        'circle:message:send',
+        payload,
+        ack: (dynamic ackRes) {
+          if (!ackCompleter.isCompleted) {
+            final ok = ackRes is! Map || ackRes['error'] == null;
+            ackCompleter.complete(ok);
+          }
         },
       );
-      if (res.data is Map<String, dynamic>) {
-        final created = ChatMessageModel.fromJson(res.data as Map<String, dynamic>);
-        if (!messages.any((m) => m.id == created.id)) {
-          messages = [...messages, created];
+      final socketDelivered = await Future.any<bool>([
+        ackCompleter.future,
+        Future<bool>.delayed(const Duration(milliseconds: 3500), () => false),
+      ]);
+      if (socketDelivered) {
+        return;
+      }
+    }
+
+    await _sendViaRestFallback(
+      channel.id,
+      content: trimmed,
+      clientMessageId: clientMessageId,
+      replyToId: replyToId,
+    );
+  }
+
+  Future<void> _sendViaRestFallback(
+    String channelId, {
+    required String content,
+    required String clientMessageId,
+    String? replyToId,
+  }) async {
+    final body = {
+      'content': content,
+      'clientMessageId': clientMessageId,
+      'replyToId': ?replyToId,
+    };
+    try {
+      final res = await dio.post<dynamic>(
+        ApiEndpoints.circleConversationMessages(channelId),
+        data: body,
+      );
+      _appendSentRestMessage(res.data, clientMessageId);
+      return;
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 404) {
+        try {
+          final legacyRes = await dio.post<dynamic>(
+            '${ApiEndpoints.channels}/${Uri.encodeComponent(channelId)}/messages',
+            data: body,
+          );
+          _appendSentRestMessage(legacyRes.data, clientMessageId);
+          return;
+        } on DioException catch (legacyErr) {
+          final data = legacyErr.response?.data;
+          final serverMsg =
+              data is Map<String, dynamic> ? data['message']?.toString() : null;
+          errorMessage = serverMsg ?? 'Failed to send message. Check connection.';
           _safeNotify();
+          return;
         }
       }
-    } on DioException catch (e) {
       final data = e.response?.data;
       final serverMsg =
           data is Map<String, dynamic> ? data['message']?.toString() : null;
@@ -629,6 +674,18 @@ class ChatService extends ChangeNotifier {
     } catch (_) {
       errorMessage = 'Failed to send message. Check connection.';
       _safeNotify();
+    }
+  }
+
+  void _appendSentRestMessage(dynamic raw, String clientMessageId) {
+    if (raw is Map<String, dynamic>) {
+      final created = ChatMessageModel.fromJson(raw);
+      if (!messages.any(
+        (m) => m.id == created.id || m.clientMessageId == clientMessageId,
+      )) {
+        messages = [...messages, created];
+        _safeNotify();
+      }
     }
   }
 
@@ -1023,6 +1080,14 @@ class ChatService extends ChangeNotifier {
     bool isVideo = true,
     CallNetworkProfile? networkProfile,
   }) async {
+    final existing = activeCalls
+        .where((c) => c.channelId == channel.id)
+        .firstOrNull;
+    if (existing != null) {
+      switchFocusedCall(existing.sessionId);
+      return null;
+    }
+
     final profile = networkProfile ?? defaultNetworkProfile;
     final mode = channel.isDirect ? 'DIRECT_ONE_TO_ONE' : 'GROUP_CALL';
     final title = channel.isDirect ? channel.displayTitle : '# ${channel.name}';
@@ -1085,10 +1150,82 @@ class ChatService extends ChangeNotifier {
       unawaited(fetchActiveCalls());
       return null;
     } on DioException catch (e) {
+      if (e.response?.statusCode == 404) {
+        return _startLegacyLiveKitCall(
+          channel: channel,
+          title: title,
+          mode: mode,
+          isVideo: isVideo,
+          profile: profile,
+        );
+      }
       final msg = e.response?.data is Map
           ? (e.response?.data as Map)['message']?.toString()
           : null;
       return msg ?? 'Could not connect call right now.';
+    } catch (_) {
+      return 'Could not connect call right now.';
+    }
+  }
+
+  Future<String?> _startLegacyLiveKitCall({
+    required ChatChannelModel channel,
+    required String title,
+    required String mode,
+    required bool isVideo,
+    required CallNetworkProfile profile,
+  }) async {
+    try {
+      final roomName = 'campus-${channel.id}';
+      final meId = circleMe?.userId;
+      final meName = circleMe?.fullName;
+      final res = await dio.get<dynamic>(
+        ApiEndpoints.liveKitToken,
+        queryParameters: {
+          'room': roomName,
+          if (meId != null && meId.isNotEmpty)
+            'userId': '$meId::${currentDeviceKey()}',
+          'deviceKey': currentDeviceKey(),
+          'username': meName ?? 'Campus Peer',
+        },
+      );
+      final data = res.data is Map<String, dynamic>
+          ? res.data as Map<String, dynamic>
+          : <String, dynamic>{};
+      final token = data['token'] as String?;
+      if (token == null || token.isEmpty) {
+        return 'Unable to obtain call token.';
+      }
+      const fallbackUrl = String.fromEnvironment(
+        'LIVEKIT_URL',
+        defaultValue: 'wss://northstar-workspace-1d4bpd9g.livekit.cloud',
+      );
+      focusOrAddLocalCall(
+        ActiveLocalCallEntry(
+          sessionId: roomName,
+          channelId: channel.id,
+          roomName: roomName,
+          title: title,
+          mode: mode,
+          isVideo: isVideo,
+          networkProfile: profile,
+          isOnHold: false,
+          isDirect: channel.isDirect,
+          token: token,
+          serverUrl: (data['serverUrl'] as String?) ?? fallbackUrl,
+          identity: meId,
+        ),
+      );
+      _socket?.emit('call:offer', {
+        'channelId': channel.id,
+        if (channel.isDirect && channel.friend != null)
+          'targetUserId': channel.friend!.id,
+        'callerName': meName ?? 'Campus Peer',
+        'callerId': (meId != null && meId.isNotEmpty) ? meId : 'anonymous',
+        'roomName': roomName,
+        'isVideo': isVideo,
+      });
+      return null;
     } catch (_) {
       return 'Could not connect call right now.';
     }

@@ -7,18 +7,18 @@
 
 | Status | File | What It Is For |
 | :--- | :--- | :--- |
-| `✏️ Edited` | [`lib/core/constants/api_endpoints.dart`](./lib/core/constants/api_endpoints.dart) | ✅ Backend base URL & auth/university API routes |
-| `✏️ Edited` | [`lib/features/chat/data/models/chat_models.dart`](./lib/features/chat/data/models/chat_models.dart) | ✅ Model (ChatSenderModel) |
+| `✏️ Edited` | [`lib/core/constants/app_colors.dart`](./lib/core/constants/app_colors.dart) | 🎨 Global UI colors (primary, aurora pastels, text, borders) |
 | `✏️ Edited` | [`lib/features/chat/data/services/chat_service.dart`](./lib/features/chat/data/services/chat_service.dart) | ✅ Service (ChatService) |
 | `✏️ Edited` | [`lib/features/chat/presentation/screens/campus_chat_screen.dart`](./lib/features/chat/presentation/screens/campus_chat_screen.dart) | 🎨 Screen UI (CampusChatScreen) |
-| `🆕 New` | [`lib/features/chat/presentation/widgets/northstar_communities_workbench.dart`](./lib/features/chat/presentation/widgets/northstar_communities_workbench.dart) | 🎨 UI widget |
-| `✏️ Edited` | [`test/chat_screen_test.dart`](./test/chat_screen_test.dart) | 🧪 Tests (_StubAuthRepository) |
-| `🆕 New` | [`lib/features/chat/presentation/widgets/adaptive_video_call_sheet.dart`](./lib/features/chat/presentation/widgets/adaptive_video_call_sheet.dart) | 🎨 UI widget |
+| `✏️ Edited` | [`lib/features/chat/presentation/widgets/adaptive_video_call_sheet.dart`](./lib/features/chat/presentation/widgets/adaptive_video_call_sheet.dart) | 🎨 UI widget |
 | `✏️ Edited` | [`lib/features/chat/presentation/widgets/northstar_circle_panels.dart`](./lib/features/chat/presentation/widgets/northstar_circle_panels.dart) | 🎨 UI widget (CirclePresenceChip) |
+| `✏️ Edited` | [`lib/features/chat/presentation/widgets/northstar_communities_workbench.dart`](./lib/features/chat/presentation/widgets/northstar_communities_workbench.dart) | 🎨 UI widget |
+| `🆕 New` | [`lib/features/chat/presentation/widgets/whatsapp_emoji_picker.dart`](./lib/features/chat/presentation/widgets/whatsapp_emoji_picker.dart) | 🎨 UI widget (_EmojiItem) |
+| `✏️ Edited` | [`test/chat_screen_test.dart`](./test/chat_screen_test.dart) | 🧪 Tests (_StubAuthRepository) |
+| `✏️ Edited` | [`lib/core/constants/api_endpoints.dart`](./lib/core/constants/api_endpoints.dart) | ✅ Backend base URL & auth/university API routes |
+| `✏️ Edited` | [`lib/features/chat/data/models/chat_models.dart`](./lib/features/chat/data/models/chat_models.dart) | ✅ Model (ChatSenderModel) |
 | `✏️ Edited` | [`lib/features/admin/data/services/admin_service.dart`](./lib/features/admin/data/services/admin_service.dart) | ✅ Service (AdminUserRow) |
 | `✏️ Edited` | [`lib/features/admin/presentation/views/admin_console_view.dart`](./lib/features/admin/presentation/views/admin_console_view.dart) | 🎨 Widget (AdminConsoleView) |
-| `✏️ Edited` | [`lib/features/auth/data/auth_repository.dart`](./lib/features/auth/data/auth_repository.dart) | ✅ Connects Auth API endpoints to secure storage |
-| `✏️ Edited` | [`lib/features/auth/data/models/user_model.dart`](./lib/features/auth/data/models/user_model.dart) | ✅ Campus UserModel (role, university, profile) |
 
 ---
 
@@ -33,7 +33,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   ├── core/                                          # Shared app-wide foundations
 │   │   ├── constants/                                 # API URLs & global UI color palette
 │   │   │   ├── api_endpoints.dart                     # ✅ Backend base URL & auth/university API routes [Edited]
-│   │   │   └── app_colors.dart                        # 🎨 Global UI colors (primary, aurora pastels, text, borders)
+│   │   │   └── app_colors.dart                        # 🎨 Global UI colors (primary, aurora pastels, text, borders) [Edited]
 │   │   ├── network/                                   # HTTP client & auth token interceptor
 │   │   │   ├── api_client.dart                        # ✅ Configured Dio client provider
 │   │   │   └── auth_interceptor.dart                  # ✅ Auto Bearer token attach, cookies & 401 refresh
@@ -100,31 +100,32 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │       ├── screens/                           # 🎨 Screen UI pages
 │   │   │       │   └── campus_chat_screen.dart        # 🎨 Screen UI (CampusChatScreen) [Edited]
 │   │   │       └── widgets/                           # 🎨 Reusable UI widgets
-│   │   │           ├── adaptive_video_call_sheet.dart   # 🎨 UI widget [New]
+│   │   │           ├── adaptive_video_call_sheet.dart   # 🎨 UI widget [Edited]
 │   │   │           ├── northstar_circle_panels.dart   # 🎨 UI widget (CirclePresenceChip) [Edited]
-│   │   │           └── northstar_communities_workbench.dart   # 🎨 UI widget [New]
+│   │   │           ├── northstar_communities_workbench.dart   # 🎨 UI widget [Edited]
+│   │   │           └── whatsapp_emoji_picker.dart     # 🎨 UI widget (_EmojiItem) [New]
 │   │   ├── copilot/                                   # Feature module folder
 │   │   │   ├── data/                                  # Data layer
 │   │   │   │   └── models/                            # Data models
 │   │   │   │       ├── atlas_animations.dart          # ✅ Dart module (AtlasExpression)
-│   │   │   │       └── mochi_settings.dart            # ✅ Dart module (MochiMood) [Edited]
+│   │   │   │       └── mochi_settings.dart            # ✅ Dart module (MochiMood)
 │   │   │   └── presentation/                          # UI presentation layer
 │   │   │       ├── screens/                           # 🎨 Screen UI pages
-│   │   │       │   ├── atlas_copilot_screen.dart      # 🎨 Screen UI (AtlasSidebarSection) [Edited]
+│   │   │       │   ├── atlas_copilot_screen.dart      # 🎨 Screen UI (AtlasSidebarSection)
 │   │   │       │   └── mochi_copilot_sheet.dart       # 🎨 Screen UI (MochiCopilotSheet)
 │   │   │       └── widgets/                           # 🎨 Reusable UI widgets
-│   │   │           ├── atlas_avatar_widget.dart       # 🎨 UI widget (_EmojiParticle) [Edited]
+│   │   │           ├── atlas_avatar_widget.dart       # 🎨 UI widget (_EmojiParticle)
 │   │   │           ├── atlas_markdown_view.dart       # 🎨 Clean, dependency-free Markdown, GFM Table, and Fenced Code renderer for Atlas AI answers.
-│   │   │           └── mochi_avatar_widget.dart       # 🎨 UI widget (MochiAvatarWidget) [Edited]
+│   │   │           └── mochi_avatar_widget.dart       # 🎨 UI widget (MochiAvatarWidget)
 │   │   ├── dashboard/                                 # ✅ Post-login Home Hub, Bottom Nav, Cards & Starter Modules
 │   │   │   └── presentation/                          # Dashboard screens & cards
 │   │   │       ├── screens/                           # Dashboard pages
-│   │   │       │   ├── dashboard_shell.dart           # 🎨 Top AppBar, Home/Admin/Profile tabs & Copilot sheet [Edited]
+│   │   │       │   ├── dashboard_shell.dart           # 🎨 Top AppBar, Home/Admin/Profile tabs & Copilot sheet
 │   │   │       │   └── module_screens.dart            # 🎨 Starter screens for Academics, Channels & Freelance
 │   │   │       └── widgets/                           # Dashboard cards & overlays
 │   │   │           ├── capsule_card.dart              # 🎨 Feature launcher gradient cards
 │   │   │           ├── desktop_bento_dashboard.dart   # 🎨 UI widget (DesktopBentoDashboard) [Edited]
-│   │   │           ├── edge_switcher_overlay.dart     # 🎨 Right-edge slide-out quick app switcher [Edited]
+│   │   │           ├── edge_switcher_overlay.dart     # 🎨 Right-edge slide-out quick app switcher
 │   │   │           └── mobile_pastel_home.dart        # 🎨 UI widget (MobilePastelHome) [Edited]
 │   │   ├── freelance/                                 # Feature module folder
 │   │   │   ├── data/                                  # Data layer
@@ -146,7 +147,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   └── widgets/                                   # Reusable UI widgets
 │   │       ├── northstar_logo.dart                    # 🎨 Custom vector Northstar logo (3D tilt, 60 sparkles, 4 modes)
 │   │       ├── obsidian_moon_toggle.dart              # 🎨 3D Brushed Liquid-Chrome <-> Depressed Obsidian Crescent Pill Toggle
-│   │       └── pastel_bento_widgets.dart              # 🎨 Circular radial gauge widget matching pastel progress hero cards. [Edited]
+│   │       └── pastel_bento_widgets.dart              # 🎨 Circular radial gauge widget matching pastel progress hero cards.
 │   └── main.dart                                      # ✅ App entry: Sentry setup, Material 3 theme, Splash & Auth gate
 ├── assets/logo/                                       # 🖼️ Northstar vector SVG logo files (static, mark & 4.4s animated)
 │   ├── northstar-logo-animated.svg                    # 🖼️ Exact 4.4s CSS-animated SVG (60 sparkles + comet)
@@ -156,11 +157,11 @@ campus_mobile/                                         # Flutter multi-platform 
 │   ├── core/                                          # Core security tests
 │   │   └── security_hardening_test.dart               # 🧪 Enforces HTTPS config, allowBackup=false & safe OAuth
 │   ├── academics_screen_test.dart                     # 🧪 Tests
-│   ├── atlas_copilot_test.dart                        # 🧪 Tests (_StudentTestAuthRepo) [Edited]
+│   ├── atlas_copilot_test.dart                        # 🧪 Tests (_StudentTestAuthRepo)
 │   ├── auth_flow_test.dart                            # 🧪 Auth flow, OTP & onboarding widget tests
 │   ├── chat_screen_test.dart                          # 🧪 Tests (_StubAuthRepository) [Edited]
 │   ├── desktop_performance_test.dart                  # 🧪 Tests (_SignedInDesktopUserRepo)
-│   ├── desktop_theme_test.dart                        # 🧪 Tests (_SignedInFakeAuthRepository) [Edited]
+│   ├── desktop_theme_test.dart                        # 🧪 Tests (_SignedInFakeAuthRepository)
 │   ├── freelance_screen_test.dart                     # 🧪 Tests [Edited]
 │   ├── mochi_settings_test.dart                       # 🧪 Tests
 │   ├── university_pastel_test.dart                    # 🧪 Tests (_StudentFakeAuthRepo)

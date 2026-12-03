@@ -307,7 +307,7 @@ class _NorthstarCommunitiesWorkbenchState
                       borderRadius: BorderRadius.circular(16),
                       border: Border.all(
                         color: isSelected
-                            ? AppColors.accentIndigo
+                            ? AppColors.accentEmerald
                             : AppColors.cardBorder(context),
                       ),
                     ),
@@ -334,7 +334,7 @@ class _NorthstarCommunitiesWorkbenchState
                                 vertical: 2,
                               ),
                               decoration: BoxDecoration(
-                                color: AppColors.accentIndigo.withValues(alpha: 0.12),
+                                color: AppColors.accentEmerald.withValues(alpha: 0.12),
                                 borderRadius: BorderRadius.circular(8),
                               ),
                               child: Text(
@@ -344,7 +344,7 @@ class _NorthstarCommunitiesWorkbenchState
                                 style: const TextStyle(
                                   fontSize: 10,
                                   fontWeight: FontWeight.w700,
-                                  color: AppColors.accentIndigo,
+                                  color: AppColors.accentEmerald,
                                 ),
                               ),
                             ),
@@ -373,7 +373,7 @@ class _NorthstarCommunitiesWorkbenchState
                                   style: TextStyle(
                                     fontSize: 11.5,
                                     fontWeight: FontWeight.w800,
-                                    color: AppColors.accentIndigo,
+                                    color: AppColors.accentEmerald,
                                   ),
                                 ),
                               )
@@ -571,7 +571,7 @@ class _NorthstarCommunitiesWorkbenchState
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
           child: Row(
             children: [
-              Icon(channelTypeIcon(ch.type), size: 18, color: AppColors.accentIndigo),
+              Icon(channelTypeIcon(ch.type), size: 18, color: AppColors.accentEmerald),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
@@ -882,7 +882,7 @@ class _NorthstarCommunitiesWorkbenchState
                           style: const TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w800,
-                            color: AppColors.accentIndigo,
+                            color: AppColors.accentEmerald,
                           ),
                         ),
                         Text(
@@ -1599,7 +1599,7 @@ class _ThreadDrawerPanelState extends State<ThreadDrawerPanel> {
                                   style: const TextStyle(
                                     fontSize: 11.5,
                                     fontWeight: FontWeight.w800,
-                                    color: AppColors.accentIndigo,
+                                    color: AppColors.accentEmerald,
                                   ),
                                 ),
                                 const SizedBox(height: 3),

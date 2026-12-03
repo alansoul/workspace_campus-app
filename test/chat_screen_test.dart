@@ -509,4 +509,87 @@ void main() {
     expect(find.text('Campus Spaces & Communities'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('WhatsAppEmojiPicker searches, switches categories, and inserts emoji into composer', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(430, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final service = ChatService(
+      dio: Dio(),
+      storage: SecureStorageService(const FlutterSecureStorage()),
+      autoInit: false,
+    );
+    service.channels = const [
+      ChatChannelModel(id: 'ch-1', name: 'general'),
+    ];
+    service.currentChannel = service.channels.first;
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(_StubAuthRepository()),
+          chatServiceProvider.overrideWith((ref) => service),
+        ],
+        child: const MaterialApp(
+          home: CampusChatScreen(),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    await tester.tap(find.byTooltip('Emoji tray'));
+    await tester.pump();
+
+    final emojiSearchFinder = find.byWidgetPredicate(
+      (w) => w is TextField && w.decoration?.hintText == 'Search emoji...',
+    );
+    expect(emojiSearchFinder, findsOneWidget);
+    await tester.enterText(emojiSearchFinder, 'rocket');
+    await tester.pump();
+
+    await tester.tap(find.text('🚀'));
+    await tester.pump();
+
+    final textField = tester.widget<TextField>(find.byType(TextField).last);
+    expect(textField.controller?.text, contains('🚀'));
+  });
+
+  test('ChatService keeps multiple active calls in parallel and toggles hold cleanly on switch', () {
+    final service = ChatService(
+      dio: Dio(),
+      storage: SecureStorageService(const FlutterSecureStorage()),
+      autoInit: false,
+    );
+
+    const callA = ActiveLocalCallEntry(
+      sessionId: 'sess-a',
+      channelId: 'ch-a',
+      roomName: 'campus-ch-a',
+      title: 'Aarav Rao',
+      isDirect: true,
+    );
+    const callB = ActiveLocalCallEntry(
+      sessionId: 'sess-b',
+      channelId: 'ch-b',
+      roomName: 'campus-ch-b',
+      title: '#ml-club',
+      isDirect: false,
+    );
+
+    service.focusOrAddLocalCall(callA);
+    service.focusOrAddLocalCall(callB);
+
+    expect(service.activeCalls.length, 2);
+    expect(service.focusedCall?.sessionId, 'sess-b');
+    expect(service.activeCalls.firstWhere((c) => c.sessionId == 'sess-a').isOnHold, isTrue);
+    expect(service.activeCalls.firstWhere((c) => c.sessionId == 'sess-b').isOnHold, isFalse);
+
+    service.switchFocusedCall('sess-a');
+    expect(service.focusedCall?.sessionId, 'sess-a');
+    expect(service.activeCalls.firstWhere((c) => c.sessionId == 'sess-a').isOnHold, isFalse);
+    expect(service.activeCalls.firstWhere((c) => c.sessionId == 'sess-b').isOnHold, isTrue);
+  });
 }

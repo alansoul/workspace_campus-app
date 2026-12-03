@@ -14,7 +14,7 @@ Color circleStatusColor(String status) {
     case 'FOCUS':
     case 'IN_CALL':
     case 'IN_MEETING':
-      return AppColors.accentIndigo;
+      return AppColors.accentEmerald;
     default:
       return AppColors.textSecondary;
   }
@@ -778,7 +778,7 @@ class _CircleSavedPanelState extends State<CircleSavedPanel> {
                             style: const TextStyle(
                               fontWeight: FontWeight.w800,
                               fontSize: 12.5,
-                              color: AppColors.accentIndigo,
+                              color: AppColors.accentEmerald,
                             ),
                           ),
                           const Spacer(),
@@ -1082,7 +1082,7 @@ class CircleCallsHubPanel extends StatelessWidget {
                       ),
                       IconButton(
                         tooltip: 'Start video call in ${room.name}',
-                        icon: const Icon(Icons.videocam_rounded, color: AppColors.accentIndigo),
+                        icon: const Icon(Icons.videocam_rounded, color: AppColors.accentEmerald),
                         onPressed: () async {
                           final err = await chat.startOrJoinCall(
                             channel: room,

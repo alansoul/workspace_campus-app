@@ -111,16 +111,16 @@ class AdaptiveCallOverlay extends StatefulWidget {
 }
 
 class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
-  lk.Room? _room;
-  lk.EventsListener<lk.RoomEvent>? _listener;
-  bool _connecting = false;
-  bool _micMuted = false;
-  bool _camOff = false;
-  bool _screenSharing = false;
+  final Map<String, lk.Room> _rooms = {};
+  final Map<String, lk.EventsListener<lk.RoomEvent>> _listeners = {};
+  final Set<String> _connectingSessions = {};
+  final Map<String, String> _sessionErrors = {};
+  final Map<String, lk.ConnectionQuality> _sessionQualities = {};
+  final Map<String, bool> _wasHeldBySession = {};
+  final Map<String, bool> _micMutedBySession = {};
+  final Map<String, bool> _camOffBySession = {};
+  final Map<String, bool> _screenShareBySession = {};
   bool _frontCamera = true;
-  String? _connectionError;
-  lk.ConnectionQuality _quality = lk.ConnectionQuality.good;
-  String _activeSessionKey = '';
 
   bool get _isWidgetTest {
     try {
@@ -133,155 +133,205 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
   @override
   void initState() {
     super.initState();
-    _syncRoomConnection();
+    _syncRooms();
   }
 
   @override
   void didUpdateWidget(covariant AdaptiveCallOverlay oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _syncRoomConnection();
+    _syncRooms();
   }
 
-  Future<void> _syncRoomConnection() async {
-    final focused = widget.chat.focusedCall;
-    if (focused == null) {
-      await _teardownRoom();
-      return;
-    }
-    final key = '${focused.sessionId}::${focused.networkProfile.apiValue}::${focused.token ?? ''}';
-    if (key == _activeSessionKey) {
-      _applyHoldAndAudioOnlyState(focused);
-      return;
+  Future<void> _syncRooms() async {
+    final activeEntries = widget.chat.activeCalls;
+    final activeIds = activeEntries.map((c) => c.sessionId).toSet();
+
+    // Dispose rooms that are no longer in activeCalls (leaveCall / call:ended)
+    final staleIds = _rooms.keys.where((id) => !activeIds.contains(id)).toList();
+    for (final staleId in staleIds) {
+      await _disposeSingleRoom(staleId);
     }
 
-    _activeSessionKey = key;
-    await _teardownRoom();
-
-    if (_isWidgetTest || focused.token == null || focused.serverUrl == null) {
-      if (mounted) {
-        setState(() {
-          _connecting = false;
-          _camOff = !focused.isVideo || focused.networkProfile == CallNetworkProfile.audioOnly;
-        });
+    // Connect newly joined calls and sync hold / quality state across every live room
+    for (final entry in activeEntries) {
+      final sid = entry.sessionId;
+      final existingRoom = _rooms[sid];
+      if (existingRoom != null) {
+        _applyHoldAndAudioOnlyState(entry, existingRoom);
+        continue;
       }
-      return;
-    }
 
-    if (mounted) {
-      setState(() {
-        _connecting = true;
-        _connectionError = null;
-        _camOff = !focused.isVideo || focused.networkProfile == CallNetworkProfile.audioOnly;
-      });
-    }
+      if (_connectingSessions.contains(sid)) continue;
+      if (_isWidgetTest || entry.token == null || entry.serverUrl == null) {
+        _camOffBySession.putIfAbsent(
+          sid,
+          () => !entry.isVideo || entry.networkProfile == CallNetworkProfile.audioOnly,
+        );
+        continue;
+      }
 
-    final room = lk.Room(roomOptions: buildAdaptiveRoomOptions(focused.networkProfile));
-    final listener = room.createListener();
-    listener
-      ..on<lk.RoomConnectedEvent>((_) {
-        if (mounted) setState(() => _connecting = false);
-      })
-      ..on<lk.RoomDisconnectedEvent>((_) {
+      _connectingSessions.add(sid);
+      _sessionErrors.remove(sid);
+      _camOffBySession[sid] =
+          !entry.isVideo || entry.networkProfile == CallNetworkProfile.audioOnly;
+      _micMutedBySession[sid] = entry.isOnHold;
+      if (mounted) setState(() {});
+
+      final room = lk.Room(roomOptions: buildAdaptiveRoomOptions(entry.networkProfile));
+      final listener = room.createListener();
+      listener
+        ..on<lk.RoomConnectedEvent>((_) {
+          _connectingSessions.remove(sid);
+          if (mounted) setState(() {});
+        })
+        ..on<lk.RoomDisconnectedEvent>((_) {
+          if (mounted) setState(() {});
+        })
+        ..on<lk.ParticipantConnectedEvent>((_) {
+          if (mounted) setState(() {});
+        })
+        ..on<lk.ParticipantDisconnectedEvent>((_) {
+          if (mounted) setState(() {});
+        })
+        ..on<lk.TrackSubscribedEvent>((_) {
+          _applyRemoteHoldAudio(entry, room);
+          if (mounted) setState(() {});
+        })
+        ..on<lk.TrackUnsubscribedEvent>((_) {
+          if (mounted) setState(() {});
+        })
+        ..on<lk.LocalTrackPublishedEvent>((_) {
+          if (mounted) setState(() {});
+        })
+        ..on<lk.ParticipantConnectionQualityUpdatedEvent>((ev) {
+          if (ev.participant is lk.LocalParticipant && mounted) {
+            setState(() => _sessionQualities[sid] = ev.connectionQuality);
+          }
+        });
+
+      _rooms[sid] = room;
+      _listeners[sid] = listener;
+
+      try {
+        await room.connect(entry.serverUrl!, entry.token!);
+        _connectingSessions.remove(sid);
+        final latestEntry = widget.chat.activeCalls
+                .where((c) => c.sessionId == sid)
+                .firstOrNull ??
+            entry;
+        final shouldMic = !latestEntry.isOnHold;
+        final shouldCam =
+            latestEntry.isVideo &&
+            !latestEntry.isOnHold &&
+            latestEntry.networkProfile != CallNetworkProfile.audioOnly;
+
+        await room.localParticipant?.setMicrophoneEnabled(shouldMic);
+        await room.localParticipant?.setCameraEnabled(shouldCam);
+        _wasHeldBySession[sid] = latestEntry.isOnHold;
+        _micMutedBySession[sid] = !shouldMic;
+        _camOffBySession[sid] = !shouldCam;
+        _applyRemoteHoldAudio(latestEntry, room);
         if (mounted) setState(() {});
-      })
-      ..on<lk.ParticipantConnectedEvent>((_) {
-        if (mounted) setState(() {});
-      })
-      ..on<lk.ParticipantDisconnectedEvent>((_) {
-        if (mounted) setState(() {});
-      })
-      ..on<lk.TrackSubscribedEvent>((_) {
-        if (mounted) setState(() {});
-      })
-      ..on<lk.TrackUnsubscribedEvent>((_) {
-        if (mounted) setState(() {});
-      })
-      ..on<lk.LocalTrackPublishedEvent>((_) {
-        if (mounted) setState(() {});
-      })
-      ..on<lk.ParticipantConnectionQualityUpdatedEvent>((ev) {
-        if (ev.participant is lk.LocalParticipant && mounted) {
-          setState(() => _quality = ev.connectionQuality);
+      } catch (e) {
+        _connectingSessions.remove(sid);
+        if (mounted) {
+          setState(() {
+            _sessionErrors[sid] = 'Could not join LiveKit room: $e';
+          });
         }
-      });
-
-    _room = room;
-    _listener = listener;
-
-    try {
-      await room.connect(focused.serverUrl!, focused.token!);
-      final shouldMic = !focused.isOnHold;
-      final shouldCam =
-          focused.isVideo &&
-          !focused.isOnHold &&
-          focused.networkProfile != CallNetworkProfile.audioOnly;
-
-      await room.localParticipant?.setMicrophoneEnabled(shouldMic);
-      await room.localParticipant?.setCameraEnabled(shouldCam);
-      if (mounted) {
-        setState(() {
-          _connecting = false;
-          _micMuted = !shouldMic;
-          _camOff = !shouldCam;
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _connecting = false;
-          _connectionError = 'Could not join LiveKit room: $e';
-        });
       }
     }
   }
 
-  void _applyHoldAndAudioOnlyState(ActiveLocalCallEntry focused) {
-    final lp = _room?.localParticipant;
+  void _applyRemoteHoldAudio(ActiveLocalCallEntry entry, lk.Room room) {
+    for (final remote in room.remoteParticipants.values) {
+      for (final pub in remote.audioTrackPublications) {
+        try {
+          pub.track?.mediaStreamTrack.enabled = !entry.isOnHold;
+        } catch (_) {
+          // Ignore platform track toggle edge cases
+        }
+      }
+    }
+  }
+
+  void _applyHoldAndAudioOnlyState(ActiveLocalCallEntry entry, lk.Room room) {
+    final lp = room.localParticipant;
     if (lp == null) return;
-    if (focused.isOnHold) {
+    final sid = entry.sessionId;
+    final wasHeld = _wasHeldBySession[sid] ?? false;
+    _wasHeldBySession[sid] = entry.isOnHold;
+
+    _applyRemoteHoldAudio(entry, room);
+
+    if (entry.isOnHold) {
       unawaited(lp.setMicrophoneEnabled(false));
       unawaited(lp.setCameraEnabled(false));
-    } else if (focused.networkProfile == CallNetworkProfile.audioOnly) {
+      return;
+    }
+
+    if (wasHeld && !entry.isOnHold) {
+      final restoreMic = !(_micMutedBySession[sid] ?? false);
+      final restoreCam =
+          entry.isVideo &&
+          entry.networkProfile != CallNetworkProfile.audioOnly &&
+          !(_camOffBySession[sid] ?? false);
+      unawaited(lp.setMicrophoneEnabled(restoreMic));
+      unawaited(lp.setCameraEnabled(restoreCam));
+    } else if (entry.networkProfile == CallNetworkProfile.audioOnly) {
       unawaited(lp.setCameraEnabled(false));
     }
   }
 
-  Future<void> _teardownRoom() async {
-    await _listener?.dispose();
-    _listener = null;
-    if (_room != null) {
-      await _room!.disconnect();
-      await _room!.dispose();
-      _room = null;
+  Future<void> _disposeSingleRoom(String sessionId) async {
+    _connectingSessions.remove(sessionId);
+    _sessionErrors.remove(sessionId);
+    _sessionQualities.remove(sessionId);
+    _wasHeldBySession.remove(sessionId);
+    _micMutedBySession.remove(sessionId);
+    _camOffBySession.remove(sessionId);
+    _screenShareBySession.remove(sessionId);
+    await _listeners.remove(sessionId)?.dispose();
+    final room = _rooms.remove(sessionId);
+    if (room != null) {
+      await room.disconnect();
+      await room.dispose();
+    }
+  }
+
+  Future<void> _disposeAllRooms() async {
+    final keys = _rooms.keys.toList();
+    for (final sid in keys) {
+      await _disposeSingleRoom(sid);
     }
   }
 
   @override
   void dispose() {
-    unawaited(_teardownRoom());
+    unawaited(_disposeAllRooms());
     super.dispose();
   }
 
-  Future<void> _toggleMic() async {
-    final nextMuted = !_micMuted;
-    setState(() => _micMuted = nextMuted);
-    await _room?.localParticipant?.setMicrophoneEnabled(!nextMuted);
+  Future<void> _toggleMic(String sessionId) async {
+    final nextMuted = !(_micMutedBySession[sessionId] ?? false);
+    setState(() => _micMutedBySession[sessionId] = nextMuted);
+    await _rooms[sessionId]?.localParticipant?.setMicrophoneEnabled(!nextMuted);
   }
 
-  Future<void> _toggleCam() async {
-    final nextOff = !_camOff;
-    setState(() => _camOff = nextOff);
-    await _room?.localParticipant?.setCameraEnabled(!nextOff);
+  Future<void> _toggleCam(String sessionId) async {
+    final nextOff = !(_camOffBySession[sessionId] ?? false);
+    setState(() => _camOffBySession[sessionId] = nextOff);
+    await _rooms[sessionId]?.localParticipant?.setCameraEnabled(!nextOff);
   }
 
-  Future<void> _toggleScreenShare() async {
-    final next = !_screenSharing;
-    setState(() => _screenSharing = next);
-    await _room?.localParticipant?.setScreenShareEnabled(next);
+  Future<void> _toggleScreenShare(String sessionId) async {
+    final next = !(_screenShareBySession[sessionId] ?? false);
+    setState(() => _screenShareBySession[sessionId] = next);
+    await _rooms[sessionId]?.localParticipant?.setScreenShareEnabled(next);
   }
 
-  Future<void> _switchCamera() async {
-    final lp = _room?.localParticipant;
+  Future<void> _switchCamera(String sessionId) async {
+    final lp = _rooms[sessionId]?.localParticipant;
     if (lp == null) return;
     final camPub = lp.videoTrackPublications.firstOrNull;
     final track = camPub?.track;
@@ -299,15 +349,25 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
     final focused = widget.chat.focusedCall;
     if (focused == null) return const SizedBox.shrink();
 
-    final remoteParticipants = _room?.remoteParticipants.values.toList() ?? const [];
-    final localParticipant = _room?.localParticipant;
-    final isLowQuality = _quality == lk.ConnectionQuality.poor ||
+    final room = _rooms[focused.sessionId];
+    final connecting = _connectingSessions.contains(focused.sessionId);
+    final connectionError = _sessionErrors[focused.sessionId];
+    final quality = _sessionQualities[focused.sessionId] ?? lk.ConnectionQuality.good;
+    final micMuted = _micMutedBySession[focused.sessionId] ?? focused.isOnHold;
+    final camOff =
+        _camOffBySession[focused.sessionId] ??
+        (!focused.isVideo || focused.networkProfile == CallNetworkProfile.audioOnly);
+    final screenSharing = _screenShareBySession[focused.sessionId] ?? false;
+
+    final remoteParticipants = room?.remoteParticipants.values.toList() ?? const [];
+    final localParticipant = room?.localParticipant;
+    final isLowQuality = quality == lk.ConnectionQuality.poor ||
         focused.networkProfile == CallNetworkProfile.lowBandwidth ||
         focused.networkProfile == CallNetworkProfile.audioOnly;
 
     return Positioned.fill(
       child: Material(
-        color: const Color(0xFF090D16),
+        color: AppColors.chatWallpaperDark,
         child: SafeArea(
           child: Column(
             children: [
@@ -315,7 +375,7 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 decoration: const BoxDecoration(
-                  color: Color(0xFF111827),
+                  color: Color(0xFF111B21),
                   border: Border(bottom: BorderSide(color: Color(0x1FFFFFFF))),
                 ),
                 child: Row(
@@ -432,7 +492,7 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
                 ),
 
               // Weak Network Recovery Prompt
-              if (_quality == lk.ConnectionQuality.poor &&
+              if (quality == lk.ConnectionQuality.poor &&
                   focused.networkProfile != CallNetworkProfile.lowBandwidth &&
                   focused.networkProfile != CallNetworkProfile.audioOnly)
                 Container(
@@ -485,7 +545,7 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
 
               // Main Stage: 1-on-1 Cinema Stage OR Responsive Group Grid
               Expanded(
-                child: _connecting
+                child: connecting
                     ? const Center(
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
@@ -499,12 +559,12 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
                           ],
                         ),
                       )
-                    : _connectionError != null
+                    : connectionError != null
                         ? Center(
                             child: Padding(
                               padding: const EdgeInsets.all(24),
                               child: Text(
-                                _connectionError!,
+                                connectionError,
                                 textAlign: TextAlign.center,
                                 style: const TextStyle(color: Colors.redAccent),
                               ),
@@ -515,6 +575,7 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
                                 focused,
                                 remoteParticipants.firstOrNull,
                                 localParticipant,
+                                camOff,
                               )
                             : _buildGroupGrid(
                                 remoteParticipants,
@@ -526,7 +587,7 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
                 decoration: const BoxDecoration(
-                  color: Color(0xFF111827),
+                  color: Color(0xFF111B21),
                   border: Border(top: BorderSide(color: Color(0x1FFFFFFF))),
                 ),
                 child: Wrap(
@@ -535,16 +596,16 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
                   runSpacing: 8,
                   children: [
                     _CallActionButton(
-                      icon: _micMuted ? Icons.mic_off_rounded : Icons.mic_rounded,
-                      label: _micMuted ? 'Unmute' : 'Mute',
-                      active: !_micMuted,
-                      onPressed: _toggleMic,
+                      icon: micMuted ? Icons.mic_off_rounded : Icons.mic_rounded,
+                      label: micMuted ? 'Unmute' : 'Mute',
+                      active: !micMuted,
+                      onPressed: () => _toggleMic(focused.sessionId),
                     ),
                     _CallActionButton(
-                      icon: _camOff ? Icons.videocam_off_rounded : Icons.videocam_rounded,
-                      label: _camOff ? 'Start Cam' : 'Cam Off',
-                      active: !_camOff,
-                      onPressed: _toggleCam,
+                      icon: camOff ? Icons.videocam_off_rounded : Icons.videocam_rounded,
+                      label: camOff ? 'Start Cam' : 'Cam Off',
+                      active: !camOff,
+                      onPressed: () => _toggleCam(focused.sessionId),
                     ),
                     if (!kIsWeb &&
                         (defaultTargetPlatform == TargetPlatform.android ||
@@ -553,16 +614,16 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
                         icon: Icons.flip_camera_ios_rounded,
                         label: 'Flip',
                         active: true,
-                        onPressed: _switchCamera,
+                        onPressed: () => _switchCamera(focused.sessionId),
                       ),
                     _CallActionButton(
-                      icon: _screenSharing
+                      icon: screenSharing
                           ? Icons.stop_screen_share_rounded
                           : Icons.screen_share_rounded,
-                      label: _screenSharing ? 'Stop Share' : 'Share',
-                      active: _screenSharing,
-                      highlight: _screenSharing,
-                      onPressed: _toggleScreenShare,
+                      label: screenSharing ? 'Stop Share' : 'Share',
+                      active: screenSharing,
+                      highlight: screenSharing,
+                      onPressed: () => _toggleScreenShare(focused.sessionId),
                     ),
                     _CallActionButton(
                       icon: focused.isOnHold ? Icons.play_arrow_rounded : Icons.pause_rounded,
@@ -596,6 +657,7 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
     ActiveLocalCallEntry entry,
     lk.RemoteParticipant? remote,
     lk.LocalParticipant? local,
+    bool camOff,
   ) {
     final remoteTrack = _findFirstVideoTrack(remote);
     final localTrack = _findFirstVideoTrack(local);
@@ -612,7 +674,7 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
               children: [
                 CircleAvatar(
                   radius: 42,
-                  backgroundColor: AppColors.accentIndigo,
+                  backgroundColor: AppColors.accentEmerald,
                   child: Text(
                     entry.title.isNotEmpty ? entry.title[0].toUpperCase() : 'P',
                     style: const TextStyle(
@@ -641,10 +703,10 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
             borderRadius: BorderRadius.circular(18),
             child: Container(
               decoration: BoxDecoration(
-                color: const Color(0xFF1F2937),
+                color: const Color(0xFF202C33),
                 border: Border.all(color: Colors.white30, width: 1.5),
               ),
-              child: localTrack != null && !_camOff
+              child: localTrack != null && !camOff
                   ? lk.VideoTrackRenderer(localTrack, fit: lk.VideoViewFit.cover)
                   : const Center(
                       child: Icon(Icons.person_rounded, color: Colors.white70, size: 36),
@@ -702,7 +764,7 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
                       Center(
                         child: CircleAvatar(
                           radius: 28,
-                          backgroundColor: AppColors.accentIndigo,
+                          backgroundColor: AppColors.accentEmerald,
                           child: Text(
                             p.name.isNotEmpty ? p.name[0].toUpperCase() : 'U',
                             style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
@@ -764,7 +826,7 @@ class FloatingCallDock extends StatelessWidget {
       child: Material(
         elevation: 10,
         borderRadius: BorderRadius.circular(18),
-        color: const Color(0xFF111827),
+        color: const Color(0xFF111B21),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           decoration: BoxDecoration(
@@ -796,7 +858,7 @@ class FloatingCallDock extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                   decoration: BoxDecoration(
-                    color: Colors.indigoAccent.withValues(alpha: 0.35),
+                    color: AppColors.accentTeal.withValues(alpha: 0.35),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
@@ -846,7 +908,7 @@ class _CallActionButton extends StatelessWidget {
     final bg = destructive
         ? AppColors.error
         : (highlight
-            ? AppColors.accentIndigo
+            ? AppColors.accentEmerald
             : (active ? Colors.white.withValues(alpha: 0.14) : Colors.white.withValues(alpha: 0.08)));
 
     return InkWell(

@@ -7,6 +7,12 @@ class AppColors {
   static const Color primaryDeep = Color(0xFF1E40AF);
   static const Color primaryContainer = Color(0xFFEFF6FF);
   static const Color accentIndigo = Color(0xFF4F46E5);
+  static const Color accentEmerald = Color(0xFF008069);
+  static const Color accentTeal = Color(0xFF00A884);
+  static const Color bubbleSentDark = Color(0xFF005C4B);
+  static const Color bubbleLightMint = Color(0xFFD9FDD3);
+  static const Color chatWallpaperLight = Color(0xFFEFEAE2);
+  static const Color chatWallpaperDark = Color(0xFF0B141A);
   static const Color secondary = Color(0xFF0F172A);
   static const Color background = Color(0xFFF8FAFC);
   static const Color surface = Colors.white;
