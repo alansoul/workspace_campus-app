@@ -115,6 +115,7 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
   final Map<String, lk.EventsListener<lk.RoomEvent>> _listeners = {};
   final Set<String> _connectingSessions = {};
   final Map<String, String> _sessionErrors = {};
+  final Map<String, String> _sessionWarnings = {};
   final Map<String, lk.ConnectionQuality> _sessionQualities = {};
   final Map<String, bool> _wasHeldBySession = {};
   final Map<String, bool> _micMutedBySession = {};
@@ -225,11 +226,38 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
             !latestEntry.isOnHold &&
             latestEntry.networkProfile != CallNetworkProfile.audioOnly;
 
-        await room.localParticipant?.setMicrophoneEnabled(shouldMic);
-        await room.localParticipant?.setCameraEnabled(shouldCam);
+        bool micEnabled = false;
+        bool camEnabled = false;
+        String? mediaWarning;
+
+        if (shouldMic) {
+          try {
+            await room.localParticipant?.setMicrophoneEnabled(true);
+            micEnabled = true;
+          } catch (micErr) {
+            mediaWarning =
+                'Microphone blocked or unavailable ($micErr). Connected in listen-only mode.';
+          }
+        }
+
+        if (shouldCam) {
+          try {
+            await room.localParticipant?.setCameraEnabled(true);
+            camEnabled = true;
+          } catch (_) {
+            mediaWarning ??=
+                'Camera permission blocked or busy. Connected in audio/listen mode.';
+          }
+        }
+
         _wasHeldBySession[sid] = latestEntry.isOnHold;
-        _micMutedBySession[sid] = !shouldMic;
-        _camOffBySession[sid] = !shouldCam;
+        _micMutedBySession[sid] = !micEnabled;
+        _camOffBySession[sid] = !camEnabled;
+        if (mediaWarning != null) {
+          _sessionWarnings[sid] = mediaWarning;
+        } else {
+          _sessionWarnings.remove(sid);
+        }
         _applyRemoteHoldAudio(latestEntry, room);
         if (mounted) setState(() {});
       } catch (e) {
@@ -286,6 +314,7 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
   Future<void> _disposeSingleRoom(String sessionId) async {
     _connectingSessions.remove(sessionId);
     _sessionErrors.remove(sessionId);
+    _sessionWarnings.remove(sessionId);
     _sessionQualities.remove(sessionId);
     _wasHeldBySession.remove(sessionId);
     _micMutedBySession.remove(sessionId);
@@ -314,14 +343,53 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
 
   Future<void> _toggleMic(String sessionId) async {
     final nextMuted = !(_micMutedBySession[sessionId] ?? false);
-    setState(() => _micMutedBySession[sessionId] = nextMuted);
-    await _rooms[sessionId]?.localParticipant?.setMicrophoneEnabled(!nextMuted);
+    try {
+      await _rooms[sessionId]?.localParticipant?.setMicrophoneEnabled(!nextMuted);
+      _micMutedBySession[sessionId] = nextMuted;
+      if (!nextMuted) _sessionWarnings.remove(sessionId);
+    } catch (e) {
+      _micMutedBySession[sessionId] = true;
+      _sessionWarnings[sessionId] =
+          'Microphone permission blocked or unavailable. Connected in listen-only mode ($e).';
+    }
+    if (mounted) setState(() {});
   }
 
   Future<void> _toggleCam(String sessionId) async {
     final nextOff = !(_camOffBySession[sessionId] ?? false);
-    setState(() => _camOffBySession[sessionId] = nextOff);
-    await _rooms[sessionId]?.localParticipant?.setCameraEnabled(!nextOff);
+    try {
+      await _rooms[sessionId]?.localParticipant?.setCameraEnabled(!nextOff);
+      _camOffBySession[sessionId] = nextOff;
+      if (!nextOff) _sessionWarnings.remove(sessionId);
+    } catch (e) {
+      _camOffBySession[sessionId] = true;
+      _sessionWarnings[sessionId] =
+          'Camera permission blocked or busy. Staying in audio/listen mode ($e).';
+    }
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _retryMediaPermissions(String sessionId, bool wantsVideo) async {
+    final room = _rooms[sessionId];
+    if (room?.localParticipant == null) return;
+    _sessionWarnings.remove(sessionId);
+    try {
+      await room!.localParticipant!.setMicrophoneEnabled(true);
+      _micMutedBySession[sessionId] = false;
+    } catch (e) {
+      _micMutedBySession[sessionId] = true;
+      _sessionWarnings[sessionId] =
+          'Allow microphone/camera access in device/browser settings, then tap Retry ($e).';
+    }
+    if (wantsVideo) {
+      try {
+        await room!.localParticipant!.setCameraEnabled(true);
+        _camOffBySession[sessionId] = false;
+      } catch (_) {
+        _camOffBySession[sessionId] = true;
+      }
+    }
+    if (mounted) setState(() {});
   }
 
   Future<void> _toggleScreenShare(String sessionId) async {
@@ -352,6 +420,7 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
     final room = _rooms[focused.sessionId];
     final connecting = _connectingSessions.contains(focused.sessionId);
     final connectionError = _sessionErrors[focused.sessionId];
+    final mediaWarning = _sessionWarnings[focused.sessionId];
     final quality = _sessionQualities[focused.sessionId] ?? lk.ConnectionQuality.good;
     final micMuted = _micMutedBySession[focused.sessionId] ?? focused.isOnHold;
     final camOff =
@@ -538,6 +607,35 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
                       FilledButton.tonal(
                         onPressed: () => widget.chat.toggleHoldCall(focused.sessionId),
                         child: const Text('Resume'),
+                      ),
+                    ],
+                  ),
+                ),
+
+              if (mediaWarning != null)
+                Container(
+                  width: double.infinity,
+                  color: Colors.amber.withValues(alpha: 0.16),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.mic_off_rounded, color: Colors.amber, size: 18),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          mediaWarning,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.amberAccent, fontSize: 12),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => _retryMediaPermissions(
+                          focused.sessionId,
+                          focused.isVideo &&
+                              focused.networkProfile != CallNetworkProfile.audioOnly,
+                        ),
+                        child: const Text('Retry'),
                       ),
                     ],
                   ),

@@ -24,6 +24,7 @@ class ChatService extends ChangeNotifier {
 
   io.Socket? _socket;
   bool _disposed = false;
+  String? _cachedAccessToken;
   Timer? _draftTimer;
   final Map<String, Timer> _typingExpiryTimers = {};
   final Set<String> _markedReadIds = {};
@@ -150,7 +151,33 @@ class ChatService extends ChangeNotifier {
     return diff > 0 ? diff : 0;
   }
 
+  Map<String, String> get mediaAuthHeaders {
+    final token = _cachedAccessToken?.trim();
+    if (token == null || token.isEmpty) return const {};
+    return {'Authorization': 'Bearer $token'};
+  }
+
+  String? resolveMediaUrl(String? rawUrl) {
+    final raw = rawUrl?.trim();
+    if (raw == null || raw.isEmpty) return null;
+    if (raw.startsWith('data:') || raw.startsWith('blob:')) return raw;
+
+    final fileMatch = RegExp(
+      r'(?:^|https?://[^/]+)(/api)?(/chat/files/[^?#]+(?:\?[^#]*)?)',
+      caseSensitive: false,
+    ).firstMatch(raw);
+    if (fileMatch != null) {
+      return '${ApiEndpoints.socketUrl}/api${fileMatch.group(2)}';
+    }
+
+    if (raw.startsWith('/')) {
+      return '${ApiEndpoints.socketUrl}$raw';
+    }
+    return raw;
+  }
+
   Future<void> initialize() async {
+    _cachedAccessToken ??= await storage.getAccessToken();
     await Future.wait([
       fetchRooms(),
       fetchCommunities(),
@@ -163,6 +190,9 @@ class ChatService extends ChangeNotifier {
 
   Future<void> _connectSocket() async {
     final token = await storage.getAccessToken();
+    if (token != null && token.isNotEmpty) {
+      _cachedAccessToken = token;
+    }
     if (_disposed || token == null || token.isEmpty) return;
 
     final socket = io.io(
@@ -575,10 +605,17 @@ class ChatService extends ChangeNotifier {
   Future<void> sendMessage(
     String content, {
     String? replyToId,
+    String? fileUrl,
+    String? fileType,
+    String? fileName,
+    int? fileSize,
   }) async {
     final trimmed = content.trim();
     final channel = currentChannel;
-    if (trimmed.isEmpty || channel == null || isChannelReadOnly) return;
+    final hasAttachment = fileUrl != null && fileUrl.trim().isNotEmpty;
+    if ((trimmed.isEmpty && !hasAttachment) || channel == null || isChannelReadOnly) {
+      return;
+    }
 
     final clientMessageId = _generateClientMessageId();
     draftsByChannel[channel.id] = '';
@@ -599,6 +636,10 @@ class ChatService extends ChangeNotifier {
       'content': trimmed,
       'clientMessageId': clientMessageId,
       'replyToId': ?replyToId,
+      'fileUrl': ?fileUrl,
+      'fileType': ?fileType,
+      'fileName': ?fileName,
+      'fileSize': ?fileSize,
     };
 
     if (_socket != null && _socket!.connected) {
@@ -627,7 +668,52 @@ class ChatService extends ChangeNotifier {
       content: trimmed,
       clientMessageId: clientMessageId,
       replyToId: replyToId,
+      fileUrl: fileUrl,
+      fileType: fileType,
+      fileName: fileName,
+      fileSize: fileSize,
     );
+  }
+
+  Future<String?> uploadAndSendAttachment({
+    required Uint8List bytes,
+    required String fileName,
+    String caption = '',
+    String? replyToId,
+  }) async {
+    final channel = currentChannel;
+    if (channel == null || isChannelReadOnly) {
+      return 'Select a channel before sharing attachments.';
+    }
+    try {
+      final formData = FormData.fromMap({
+        'file': MultipartFile.fromBytes(bytes, filename: fileName),
+      });
+      final res = await dio.post<dynamic>(
+        ApiEndpoints.upload,
+        data: formData,
+      );
+      final data = res.data;
+      if (data is! Map<String, dynamic> || data['fileUrl'] == null) {
+        return 'Upload did not return a valid attachment URL.';
+      }
+      await sendMessage(
+        caption,
+        replyToId: replyToId,
+        fileUrl: data['fileUrl'].toString(),
+        fileType: data['fileType']?.toString(),
+        fileName: data['fileName']?.toString() ?? fileName,
+        fileSize: data['fileSize'] is num ? (data['fileSize'] as num).toInt() : bytes.length,
+      );
+      return null;
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      final serverMsg =
+          data is Map<String, dynamic> ? data['message']?.toString() : null;
+      return serverMsg ?? 'Could not upload attachment.';
+    } catch (e) {
+      return 'Could not upload attachment ($e).';
+    }
   }
 
   Future<void> _sendViaRestFallback(
@@ -635,11 +721,19 @@ class ChatService extends ChangeNotifier {
     required String content,
     required String clientMessageId,
     String? replyToId,
+    String? fileUrl,
+    String? fileType,
+    String? fileName,
+    int? fileSize,
   }) async {
     final body = {
       'content': content,
       'clientMessageId': clientMessageId,
       'replyToId': ?replyToId,
+      'fileUrl': ?fileUrl,
+      'fileType': ?fileType,
+      'fileName': ?fileName,
+      'fileSize': ?fileSize,
     };
     try {
       final res = await dio.post<dynamic>(

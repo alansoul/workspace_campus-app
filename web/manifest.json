@@ -1,6 +1,6 @@
 {
-    "name": "campus_mobile",
-    "short_name": "campus_mobile",
+    "name": "Northstar Campus",
+    "short_name": "Northstar Campus",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
