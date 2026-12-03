@@ -59,6 +59,20 @@ class ChatService extends ChangeNotifier {
   List<CircleSearchUserModel> directoryUsers = const [];
   List<CircleMessageSearchHitModel> circleSearchHits = const [];
 
+  // Phase 3: Communities, Role Overrides, Moderation, Threads & Forums
+  List<CommunitySummaryModel> communities = const [];
+  CommunityDetailModel? selectedCommunity;
+  List<CommunityInviteModel> communityInvites = const [];
+  EffectiveChannelPermissionsModel? currentChannelPermissions;
+  List<ChatThreadModel> channelThreads = const [];
+  ChatThreadModel? activeThread;
+  List<ChatMessageModel> threadMessages = const [];
+  List<ForumPostModel> forumPosts = const [];
+  bool isLoadingCommunities = false;
+  bool isLoadingForum = false;
+  bool isLoadingThreadMessages = false;
+  DateTime? slowCooldownUntil;
+
   // Cross-device & Adaptive Multi-Call State
   List<ActiveLocalCallEntry> activeCalls = const [];
   String? focusedSessionId;
@@ -114,9 +128,32 @@ class ChatService extends ChangeNotifier {
     return draftsByChannel[channelId] ?? '';
   }
 
+  bool get isChannelReadOnly {
+    final ch = currentChannel;
+    if (ch == null || ch.isDirect) return false;
+    final perms = currentChannelPermissions ?? ch.effectivePermissions;
+    if (perms != null && !perms.canSend) return true;
+    if (ch.isLocked &&
+        !(perms?.isOwner ?? false) &&
+        !(perms?.isAdmin ?? false) &&
+        !(perms?.canManageMessages ?? false) &&
+        !(perms?.canModerateThreads ?? false)) {
+      return true;
+    }
+    return false;
+  }
+
+  int get slowRemainingSeconds {
+    final until = slowCooldownUntil;
+    if (until == null) return 0;
+    final diff = until.difference(DateTime.now()).inSeconds;
+    return diff > 0 ? diff : 0;
+  }
+
   Future<void> initialize() async {
     await Future.wait([
       fetchRooms(),
+      fetchCommunities(),
       registerCurrentDevice(),
       fetchCircleMe(),
       fetchActiveCalls(),
@@ -166,6 +203,15 @@ class ChatService extends ChangeNotifier {
     socket.on('newMessage', (data) {
       if (data is! Map<String, dynamic>) return;
       final incoming = ChatMessageModel.fromJson(data);
+      if (incoming.threadId != null) {
+        if (activeThread != null &&
+            incoming.threadId == activeThread!.id &&
+            !threadMessages.any((m) => m.id == incoming.id)) {
+          threadMessages = [...threadMessages, incoming];
+          _safeNotify();
+        }
+        return;
+      }
       if (currentChannel != null && incoming.channelId != currentChannel!.id) {
         return;
       }
@@ -335,6 +381,28 @@ class ChatService extends ChangeNotifier {
     socket.on('circle:call:state', (_) {
       unawaited(fetchActiveCalls());
     });
+
+    socket.on('circle:thread:created', (data) {
+      if (data is! Map<String, dynamic>) return;
+      final thr = ChatThreadModel.fromJson(data);
+      if (currentChannel != null && thr.channelId == currentChannel!.id) {
+        if (!channelThreads.any((t) => t.id == thr.id)) {
+          channelThreads = [thr, ...channelThreads];
+          _safeNotify();
+        }
+      }
+    });
+
+    socket.on('circle:forum:post:created', (data) {
+      if (data is! Map<String, dynamic>) return;
+      final post = ForumPostModel.fromJson(data);
+      if (currentChannel != null && post.channelId == currentChannel!.id) {
+        if (!forumPosts.any((p) => p.id == post.id)) {
+          forumPosts = [post, ...forumPosts];
+          _safeNotify();
+        }
+      }
+    });
   }
 
   Future<void> fetchRooms() async {
@@ -387,13 +455,32 @@ class ChatService extends ChangeNotifier {
     }
 
     currentChannel = channel;
-    isLoadingMessages = true;
-    messages = const [];
-    hasMoreMessages = false;
-    _nextCursor = null;
+    isLoadingMessages = !_isDetachedTestClient;
+    activeThread = null;
+    currentChannelPermissions = channel.effectivePermissions;
+    errorMessage = null;
+
+    if (!_isDetachedTestClient) {
+      messages = const [];
+      hasMoreMessages = false;
+      _nextCursor = null;
+      threadMessages = const [];
+      forumPosts = const [];
+    }
     _safeNotify();
 
     _socket?.emit('joinChannel', channel.id);
+
+    if (_isDetachedTestClient) {
+      return;
+    }
+
+    if (channel.communityId != null) {
+      unawaited(fetchEffectivePermissions(channel.id));
+    }
+    if (channel.type.toUpperCase() == 'FORUM') {
+      unawaited(fetchForumPosts(channel.id));
+    }
 
     try {
       final response = await dio.get<dynamic>(
@@ -491,12 +578,21 @@ class ChatService extends ChangeNotifier {
   }) async {
     final trimmed = content.trim();
     final channel = currentChannel;
-    if (trimmed.isEmpty || channel == null) return;
+    if (trimmed.isEmpty || channel == null || isChannelReadOnly) return;
 
     final clientMessageId = _generateClientMessageId();
     draftsByChannel[channel.id] = '';
     unawaited(_persistDraftNow(channel.id, '', null));
     emitTyping(false);
+
+    if (channel.slowModeSeconds > 0 &&
+        !(currentChannelPermissions?.isOwner ?? false) &&
+        !(currentChannelPermissions?.isAdmin ?? false) &&
+        !(currentChannelPermissions?.canManageMessages ?? false)) {
+      slowCooldownUntil =
+          DateTime.now().add(Duration(seconds: channel.slowModeSeconds));
+      _safeNotify();
+    }
 
     if (_socket != null && _socket!.connected) {
       _socket!.emit('circle:message:send', {
@@ -524,6 +620,12 @@ class ChatService extends ChangeNotifier {
           _safeNotify();
         }
       }
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      final serverMsg =
+          data is Map<String, dynamic> ? data['message']?.toString() : null;
+      errorMessage = serverMsg ?? 'Failed to send message. Check connection.';
+      _safeNotify();
     } catch (_) {
       errorMessage = 'Failed to send message. Check connection.';
       _safeNotify();
@@ -1340,6 +1442,556 @@ class ChatService extends ChangeNotifier {
       circleSearchHits = const [];
     }
     _safeNotify();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Phase 3: Communities, Roles, Overrides, Invites, Moderation, Threads & Forums
+  // ---------------------------------------------------------------------------
+
+  Future<void> fetchCommunities() async {
+    if (_isDetachedTestClient) return;
+    isLoadingCommunities = true;
+    _safeNotify();
+    try {
+      final res = await dio.get<dynamic>(ApiEndpoints.circleCommunities);
+      if (res.data is List) {
+        communities = (res.data as List)
+            .whereType<Map<String, dynamic>>()
+            .map(CommunitySummaryModel.fromJson)
+            .toList();
+        if (selectedCommunity == null && communities.isNotEmpty) {
+          await selectCommunity(communities.first.id);
+        }
+      }
+    } catch (_) {
+      communities = const [];
+    } finally {
+      isLoadingCommunities = false;
+      _safeNotify();
+    }
+  }
+
+  Future<void> selectCommunity(String communityId) async {
+    if (_isDetachedTestClient) return;
+    try {
+      final res = await dio.get<dynamic>(ApiEndpoints.circleCommunityById(communityId));
+      if (res.data is Map<String, dynamic>) {
+        selectedCommunity = CommunityDetailModel.fromJson(
+          res.data as Map<String, dynamic>,
+        );
+        final perms = selectedCommunity?.myPermissions;
+        final canInvites = selectedCommunity?.ownerId == circleMe?.userId ||
+            (perms?.isAdmin ?? false) ||
+            (perms?.permissions.contains('MANAGE_INVITES') ?? false);
+        if (canInvites) {
+          await fetchInvites(communityId);
+        } else {
+          communityInvites = const [];
+        }
+      }
+    } catch (_) {
+      // Keep previous selection on error
+    }
+    _safeNotify();
+  }
+
+  Future<String?> createCommunity({
+    required String name,
+    String? description,
+    String visibility = 'CAMPUS_ONLY',
+  }) async {
+    try {
+      final res = await dio.post<dynamic>(
+        ApiEndpoints.circleCommunities,
+        data: {
+          'name': name.trim(),
+          if (description != null && description.trim().isNotEmpty)
+            'description': description.trim(),
+          'visibility': visibility,
+        },
+      );
+      if (res.data is Map<String, dynamic>) {
+        selectedCommunity = CommunityDetailModel.fromJson(
+          res.data as Map<String, dynamic>,
+        );
+      }
+      await fetchCommunities();
+      return null;
+    } catch (_) {
+      return 'Unable to create community right now.';
+    }
+  }
+
+  Future<String?> joinCommunity(String communityId) async {
+    try {
+      final res = await dio.post<dynamic>(
+        ApiEndpoints.circleCommunityJoin(communityId),
+        data: {},
+      );
+      if (res.data is Map<String, dynamic>) {
+        selectedCommunity = CommunityDetailModel.fromJson(
+          res.data as Map<String, dynamic>,
+        );
+      }
+      await fetchCommunities();
+      return null;
+    } catch (_) {
+      return 'Could not join this community.';
+    }
+  }
+
+  Future<String?> joinByInviteCode(String code) async {
+    if (code.trim().isEmpty) return 'Invite code is required.';
+    try {
+      final res = await dio.post<dynamic>(
+        ApiEndpoints.circleCommunityInviteJoin(code),
+        data: {},
+      );
+      if (res.data is Map<String, dynamic>) {
+        selectedCommunity = CommunityDetailModel.fromJson(
+          res.data as Map<String, dynamic>,
+        );
+      }
+      await fetchCommunities();
+      return null;
+    } catch (_) {
+      return 'Invite code is invalid, expired, or reached max uses.';
+    }
+  }
+
+  Future<String?> leaveCommunity(String communityId) async {
+    try {
+      await dio.post<dynamic>(
+        ApiEndpoints.circleCommunityLeave(communityId),
+        data: {},
+      );
+      selectedCommunity = null;
+      await fetchCommunities();
+      return null;
+    } catch (_) {
+      return 'Community owners cannot leave without transferring ownership.';
+    }
+  }
+
+  Future<String?> createCategory(String communityId, String name) async {
+    try {
+      await dio.post<dynamic>(
+        ApiEndpoints.circleCommunityCategories(communityId),
+        data: {'name': name.trim()},
+      );
+      await selectCommunity(communityId);
+      return null;
+    } catch (_) {
+      return 'Could not create category.';
+    }
+  }
+
+  Future<String?> createCommunityChannel({
+    required String communityId,
+    required String name,
+    String? topic,
+    String type = 'TEXT',
+    String? categoryId,
+    bool isPrivate = false,
+    int slowModeSeconds = 0,
+  }) async {
+    try {
+      await dio.post<dynamic>(
+        ApiEndpoints.circleCommunityChannels(communityId),
+        data: {
+          'name': name.trim(),
+          if (topic != null && topic.trim().isNotEmpty) 'topic': topic.trim(),
+          'type': type,
+          if (categoryId != null && categoryId.isNotEmpty) 'categoryId': categoryId,
+          'isPrivate': isPrivate,
+          'slowModeSeconds': slowModeSeconds,
+        },
+      );
+      await selectCommunity(communityId);
+      return null;
+    } catch (_) {
+      return 'Could not create typed channel.';
+    }
+  }
+
+  Future<String?> updateChannelSettings({
+    required String channelId,
+    String? communityId,
+    int? slowModeSeconds,
+    bool? isLocked,
+    bool? isPrivate,
+  }) async {
+    try {
+      await dio.patch<dynamic>(
+        ApiEndpoints.circleChannelSettings(channelId),
+        data: {
+          'slowModeSeconds': ?slowModeSeconds,
+          'isLocked': ?isLocked,
+          'isPrivate': ?isPrivate,
+        },
+      );
+      if (communityId != null) {
+        await selectCommunity(communityId);
+      }
+      return null;
+    } catch (_) {
+      return 'Could not update channel settings.';
+    }
+  }
+
+  Future<String?> createCommunityRole({
+    required String communityId,
+    required String name,
+    String color = '#4F46E5',
+    List<String> permissions = const ['VIEW_CHANNEL', 'SEND_MESSAGES'],
+  }) async {
+    try {
+      await dio.post<dynamic>(
+        ApiEndpoints.circleCommunityRoles(communityId),
+        data: {
+          'name': name.trim(),
+          'color': color,
+          'permissions': permissions,
+        },
+      );
+      await selectCommunity(communityId);
+      return null;
+    } catch (_) {
+      return 'Failed to create role.';
+    }
+  }
+
+  Future<String?> upsertChannelOverride({
+    required String communityId,
+    required String channelId,
+    required String roleId,
+    required List<String> allow,
+    required List<String> deny,
+  }) async {
+    try {
+      await dio.put<dynamic>(
+        ApiEndpoints.circleChannelOverride(channelId, roleId),
+        data: {'allow': allow, 'deny': deny},
+      );
+      await selectCommunity(communityId);
+      await fetchEffectivePermissions(channelId);
+      return null;
+    } catch (_) {
+      return 'Failed to save channel permission override.';
+    }
+  }
+
+  Future<EffectiveChannelPermissionsModel?> fetchEffectivePermissions(
+    String channelId,
+  ) async {
+    if (_isDetachedTestClient) return currentChannelPermissions;
+    try {
+      final res = await dio.get<dynamic>(
+        ApiEndpoints.circleChannelEffectivePermissions(channelId),
+      );
+      if (res.data is Map<String, dynamic>) {
+        final model = EffectiveChannelPermissionsModel.fromJson(
+          res.data as Map<String, dynamic>,
+        );
+        if (currentChannel?.id == channelId) {
+          currentChannelPermissions = model;
+          _safeNotify();
+        }
+        return model;
+      }
+    } catch (_) {
+      // Optional effective permissions fetch
+    }
+    return null;
+  }
+
+  Future<void> fetchInvites(String communityId) async {
+    if (_isDetachedTestClient) return;
+    try {
+      final res = await dio.get<dynamic>(
+        ApiEndpoints.circleCommunityInvites(communityId),
+      );
+      if (res.data is List) {
+        communityInvites = (res.data as List)
+            .whereType<Map<String, dynamic>>()
+            .map(CommunityInviteModel.fromJson)
+            .toList();
+      }
+    } catch (_) {
+      communityInvites = const [];
+    }
+    _safeNotify();
+  }
+
+  Future<String?> createInvite(
+    String communityId, {
+    int maxUses = 25,
+    int expiresInHours = 48,
+  }) async {
+    try {
+      await dio.post<dynamic>(
+        ApiEndpoints.circleCommunityInvites(communityId),
+        data: {'maxUses': maxUses, 'expiresInHours': expiresInHours},
+      );
+      await fetchInvites(communityId);
+      return null;
+    } catch (_) {
+      return 'Could not generate invite.';
+    }
+  }
+
+  Future<String?> revokeInvite(String communityId, String inviteId) async {
+    try {
+      await dio.delete<dynamic>(
+        ApiEndpoints.circleCommunityInviteById(communityId, inviteId),
+      );
+      communityInvites =
+          communityInvites.where((i) => i.id != inviteId).toList();
+      _safeNotify();
+      return null;
+    } catch (_) {
+      return 'Could not revoke invite.';
+    }
+  }
+
+  Future<String?> kickMember(String communityId, String targetUserId) async {
+    try {
+      await dio.post<dynamic>(
+        ApiEndpoints.circleCommunityKick(communityId),
+        data: {'targetUserId': targetUserId},
+      );
+      await selectCommunity(communityId);
+      return null;
+    } catch (_) {
+      return 'Failed to kick member.';
+    }
+  }
+
+  Future<String?> banMember(String communityId, String targetUserId) async {
+    try {
+      await dio.post<dynamic>(
+        ApiEndpoints.circleCommunityBan(communityId),
+        data: {'targetUserId': targetUserId},
+      );
+      await selectCommunity(communityId);
+      return null;
+    } catch (_) {
+      return 'Failed to ban member.';
+    }
+  }
+
+  Future<String?> muteMember(
+    String communityId,
+    String targetUserId,
+    int durationMinutes,
+  ) async {
+    try {
+      await dio.post<dynamic>(
+        ApiEndpoints.circleCommunityMute(communityId),
+        data: {
+          'targetUserId': targetUserId,
+          'durationMinutes': durationMinutes,
+        },
+      );
+      await selectCommunity(communityId);
+      return null;
+    } catch (_) {
+      return 'Failed to mute member.';
+    }
+  }
+
+  Future<void> fetchChannelThreads(String channelId) async {
+    if (_isDetachedTestClient) return;
+    try {
+      final res = await dio.get<dynamic>(
+        ApiEndpoints.circleChannelThreads(channelId),
+      );
+      if (res.data is List) {
+        channelThreads = (res.data as List)
+            .whereType<Map<String, dynamic>>()
+            .map(ChatThreadModel.fromJson)
+            .toList();
+        _safeNotify();
+      }
+    } catch (_) {
+      channelThreads = const [];
+    }
+  }
+
+  Future<ChatThreadModel?> createOrOpenThread({
+    required String channelId,
+    required String title,
+    String? parentMessageId,
+  }) async {
+    try {
+      final res = await dio.post<dynamic>(
+        ApiEndpoints.circleChannelThreads(channelId),
+        data: {
+          'title': title.trim(),
+          'parentMessageId': ?parentMessageId,
+        },
+      );
+      if (res.data is Map<String, dynamic>) {
+        final thread = ChatThreadModel.fromJson(res.data as Map<String, dynamic>);
+        await openThread(thread);
+        return thread;
+      }
+    } catch (_) {
+      // Fallback
+    }
+    return null;
+  }
+
+  Future<void> openThread(ChatThreadModel thread) async {
+    if (activeThread != null && activeThread!.id != thread.id) {
+      _socket?.emit('leaveThread', activeThread!.id);
+    }
+    activeThread = thread;
+    isLoadingThreadMessages = !_isDetachedTestClient;
+    if (!_isDetachedTestClient) {
+      threadMessages = const [];
+    }
+    _safeNotify();
+    _socket?.emit('joinThread', thread.id);
+
+    if (_isDetachedTestClient) return;
+    try {
+      final res = await dio.get<dynamic>(
+        ApiEndpoints.circleThreadMessages(thread.id),
+      );
+      if (res.data is Map<String, dynamic>) {
+        final map = res.data as Map<String, dynamic>;
+        if (map['thread'] is Map<String, dynamic>) {
+          activeThread = ChatThreadModel.fromJson(map['thread'] as Map<String, dynamic>);
+        }
+        if (map['messages'] is List) {
+          threadMessages = (map['messages'] as List)
+              .whereType<Map<String, dynamic>>()
+              .map(ChatMessageModel.fromJson)
+              .toList();
+        }
+      }
+    } catch (_) {
+      threadMessages = const [];
+    } finally {
+      isLoadingThreadMessages = false;
+      _safeNotify();
+    }
+  }
+
+  void closeThread() {
+    if (activeThread != null) {
+      _socket?.emit('leaveThread', activeThread!.id);
+    }
+    activeThread = null;
+    threadMessages = const [];
+    _safeNotify();
+  }
+
+  Future<String?> sendThreadMessage(String threadId, String content) async {
+    if (content.trim().isEmpty) return null;
+    try {
+      final res = await dio.post<dynamic>(
+        ApiEndpoints.circleThreadMessages(threadId),
+        data: {
+          'content': content.trim(),
+          'clientMessageId': _generateClientMessageId(),
+        },
+      );
+      if (res.data is Map<String, dynamic>) {
+        final created = ChatMessageModel.fromJson(res.data as Map<String, dynamic>);
+        if (!threadMessages.any((m) => m.id == created.id)) {
+          threadMessages = [...threadMessages, created];
+          _safeNotify();
+        }
+      }
+      return null;
+    } catch (_) {
+      return 'Unable to send reply in thread.';
+    }
+  }
+
+  Future<void> toggleThreadLock(ChatThreadModel thread) async {
+    if (_isDetachedTestClient) return;
+    try {
+      final res = await dio.patch<dynamic>(
+        ApiEndpoints.circleThreadById(thread.id),
+        data: {'isLocked': !thread.isLocked},
+      );
+      if (res.data is Map<String, dynamic>) {
+        activeThread = ChatThreadModel.fromJson(res.data as Map<String, dynamic>);
+        _safeNotify();
+      }
+    } catch (_) {
+      // Ignore on permission mismatch
+    }
+  }
+
+  Future<void> fetchForumPosts(String channelId) async {
+    if (_isDetachedTestClient) return;
+    isLoadingForum = true;
+    _safeNotify();
+    try {
+      final res = await dio.get<dynamic>(
+        ApiEndpoints.circleChannelForumPosts(channelId),
+      );
+      if (res.data is List) {
+        forumPosts = (res.data as List)
+            .whereType<Map<String, dynamic>>()
+            .map(ForumPostModel.fromJson)
+            .toList();
+      }
+    } catch (_) {
+      forumPosts = const [];
+    } finally {
+      isLoadingForum = false;
+      _safeNotify();
+    }
+  }
+
+  Future<String?> createForumPost({
+    required String channelId,
+    required String title,
+    required String content,
+    List<String> tags = const [],
+  }) async {
+    try {
+      final res = await dio.post<dynamic>(
+        ApiEndpoints.circleChannelForumPosts(channelId),
+        data: {
+          'title': title.trim(),
+          'content': content.trim(),
+          'tags': tags,
+        },
+      );
+      if (res.data is Map<String, dynamic>) {
+        final created = ForumPostModel.fromJson(res.data as Map<String, dynamic>);
+        forumPosts = [created, ...forumPosts.where((p) => p.id != created.id)];
+        _safeNotify();
+      }
+      return null;
+    } catch (_) {
+      return 'Unable to create forum post.';
+    }
+  }
+
+  Future<void> toggleForumPostFlags(
+    ForumPostModel post, {
+    bool? isPinned,
+    bool? isLocked,
+  }) async {
+    try {
+      await dio.patch<dynamic>(
+        ApiEndpoints.circleForumPostById(post.id),
+        data: {
+          'isPinned': ?isPinned,
+          'isLocked': ?isLocked,
+        },
+      );
+      await fetchForumPosts(post.channelId);
+    } catch (_) {
+      // Ignore on permission mismatch
+    }
   }
 
   void _safeNotify() {

@@ -7,13 +7,18 @@
 
 | Status | File | What It Is For |
 | :--- | :--- | :--- |
-| `✏️ Edited` | [`lib/features/chat/presentation/screens/campus_chat_screen.dart`](./lib/features/chat/presentation/screens/campus_chat_screen.dart) | 🎨 Screen UI (CampusChatScreen) |
-| `✏️ Edited` | [`test/chat_screen_test.dart`](./test/chat_screen_test.dart) | 🧪 Tests (_StubAuthRepository) |
-| `🆕 New` | [`lib/features/chat/presentation/widgets/adaptive_video_call_sheet.dart`](./lib/features/chat/presentation/widgets/adaptive_video_call_sheet.dart) | 🎨 UI widget |
-| `✏️ Edited` | [`lib/features/chat/presentation/widgets/northstar_circle_panels.dart`](./lib/features/chat/presentation/widgets/northstar_circle_panels.dart) | 🎨 UI widget (CirclePresenceChip) |
 | `✏️ Edited` | [`lib/core/constants/api_endpoints.dart`](./lib/core/constants/api_endpoints.dart) | ✅ Backend base URL & auth/university API routes |
 | `✏️ Edited` | [`lib/features/chat/data/models/chat_models.dart`](./lib/features/chat/data/models/chat_models.dart) | ✅ Model (ChatSenderModel) |
 | `✏️ Edited` | [`lib/features/chat/data/services/chat_service.dart`](./lib/features/chat/data/services/chat_service.dart) | ✅ Service (ChatService) |
+| `✏️ Edited` | [`lib/features/chat/presentation/screens/campus_chat_screen.dart`](./lib/features/chat/presentation/screens/campus_chat_screen.dart) | 🎨 Screen UI (CampusChatScreen) |
+| `🆕 New` | [`lib/features/chat/presentation/widgets/northstar_communities_workbench.dart`](./lib/features/chat/presentation/widgets/northstar_communities_workbench.dart) | 🎨 UI widget |
+| `✏️ Edited` | [`test/chat_screen_test.dart`](./test/chat_screen_test.dart) | 🧪 Tests (_StubAuthRepository) |
+| `🆕 New` | [`lib/features/chat/presentation/widgets/adaptive_video_call_sheet.dart`](./lib/features/chat/presentation/widgets/adaptive_video_call_sheet.dart) | 🎨 UI widget |
+| `✏️ Edited` | [`lib/features/chat/presentation/widgets/northstar_circle_panels.dart`](./lib/features/chat/presentation/widgets/northstar_circle_panels.dart) | 🎨 UI widget (CirclePresenceChip) |
+| `✏️ Edited` | [`lib/features/admin/data/services/admin_service.dart`](./lib/features/admin/data/services/admin_service.dart) | ✅ Service (AdminUserRow) |
+| `✏️ Edited` | [`lib/features/admin/presentation/views/admin_console_view.dart`](./lib/features/admin/presentation/views/admin_console_view.dart) | 🎨 Widget (AdminConsoleView) |
+| `✏️ Edited` | [`lib/features/auth/data/auth_repository.dart`](./lib/features/auth/data/auth_repository.dart) | ✅ Connects Auth API endpoints to secure storage |
+| `✏️ Edited` | [`lib/features/auth/data/models/user_model.dart`](./lib/features/auth/data/models/user_model.dart) | ✅ Campus UserModel (role, university, profile) |
 
 ---
 
@@ -55,24 +60,24 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   ├── admin/                                     # Feature module folder
 │   │   │   ├── data/                                  # Data layer
 │   │   │   │   └── services/                          # API & platform services
-│   │   │   │       └── admin_service.dart             # ✅ Service (AdminUserRow)
+│   │   │   │       └── admin_service.dart             # ✅ Service (AdminUserRow) [Edited]
 │   │   │   └── presentation/                          # UI presentation layer
 │   │   │       └── views/                             # Feature module folder
-│   │   │           └── admin_console_view.dart        # 🎨 Widget (AdminConsoleView)
+│   │   │           └── admin_console_view.dart        # 🎨 Widget (AdminConsoleView) [Edited]
 │   │   ├── auth/                                      # ✅ Login, Register, OTP, Password Reset, Google OAuth & Org Onboarding
 │   │   │   ├── data/                                  # Auth API calls, models & token repository
 │   │   │   │   ├── models/                            # Auth & user data models
 │   │   │   │   │   ├── auth_models.dart               # ✅ Domain resolution, OTP & onboarding payloads
-│   │   │   │   │   └── user_model.dart                # ✅ Campus UserModel (role, university, profile)
+│   │   │   │   │   └── user_model.dart                # ✅ Campus UserModel (role, university, profile) [Edited]
 │   │   │   │   ├── services/                          # REST auth service & platform-safe Google OAuth
-│   │   │   │   │   ├── auth_api_service.dart          # ✅ Login, register, OTP, password reset & domain check calls
+│   │   │   │   │   ├── auth_api_service.dart          # ✅ Login, register, OTP, password reset & domain check calls [Edited]
 │   │   │   │   │   ├── google_oauth_service_io.dart   # ✅ Android deep-link & Windows loopback Google OAuth
 │   │   │   │   │   ├── google_oauth_service_stub.dart   # ✅ Flutter Web redirect Google OAuth
 │   │   │   │   │   └── google_oauth_service.dart      # ✅ Cross-platform Google OAuth entry export
-│   │   │   │   └── auth_repository.dart               # ✅ Connects Auth API endpoints to secure storage
+│   │   │   │   └── auth_repository.dart               # ✅ Connects Auth API endpoints to secure storage [Edited]
 │   │   │   └── presentation/                          # Auth controllers, screen & UI widgets
 │   │   │       ├── controllers/                       # Riverpod auth state management
-│   │   │       │   └── auth_controller.dart           # ✅ Multi-step AuthController & AuthFlowController
+│   │   │       │   └── auth_controller.dart           # ✅ Multi-step AuthController & AuthFlowController [Edited]
 │   │   │       ├── screens/                           # Auth screens
 │   │   │       │   └── login_screen.dart              # 🎨 Main Auth card, OTP/Reset views & Desktop split showcase
 │   │   │       └── widgets/                           # Auth UI components
@@ -96,42 +101,43 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │       │   └── campus_chat_screen.dart        # 🎨 Screen UI (CampusChatScreen) [Edited]
 │   │   │       └── widgets/                           # 🎨 Reusable UI widgets
 │   │   │           ├── adaptive_video_call_sheet.dart   # 🎨 UI widget [New]
-│   │   │           └── northstar_circle_panels.dart   # 🎨 UI widget (CirclePresenceChip) [Edited]
+│   │   │           ├── northstar_circle_panels.dart   # 🎨 UI widget (CirclePresenceChip) [Edited]
+│   │   │           └── northstar_communities_workbench.dart   # 🎨 UI widget [New]
 │   │   ├── copilot/                                   # Feature module folder
 │   │   │   ├── data/                                  # Data layer
 │   │   │   │   └── models/                            # Data models
 │   │   │   │       ├── atlas_animations.dart          # ✅ Dart module (AtlasExpression)
-│   │   │   │       └── mochi_settings.dart            # ✅ Dart module (MochiMood)
+│   │   │   │       └── mochi_settings.dart            # ✅ Dart module (MochiMood) [Edited]
 │   │   │   └── presentation/                          # UI presentation layer
 │   │   │       ├── screens/                           # 🎨 Screen UI pages
-│   │   │       │   ├── atlas_copilot_screen.dart      # 🎨 Screen UI (AtlasSidebarSection)
+│   │   │       │   ├── atlas_copilot_screen.dart      # 🎨 Screen UI (AtlasSidebarSection) [Edited]
 │   │   │       │   └── mochi_copilot_sheet.dart       # 🎨 Screen UI (MochiCopilotSheet)
 │   │   │       └── widgets/                           # 🎨 Reusable UI widgets
-│   │   │           ├── atlas_avatar_widget.dart       # 🎨 UI widget (_EmojiParticle)
+│   │   │           ├── atlas_avatar_widget.dart       # 🎨 UI widget (_EmojiParticle) [Edited]
 │   │   │           ├── atlas_markdown_view.dart       # 🎨 Clean, dependency-free Markdown, GFM Table, and Fenced Code renderer for Atlas AI answers.
-│   │   │           └── mochi_avatar_widget.dart       # 🎨 UI widget (MochiAvatarWidget)
+│   │   │           └── mochi_avatar_widget.dart       # 🎨 UI widget (MochiAvatarWidget) [Edited]
 │   │   ├── dashboard/                                 # ✅ Post-login Home Hub, Bottom Nav, Cards & Starter Modules
 │   │   │   └── presentation/                          # Dashboard screens & cards
 │   │   │       ├── screens/                           # Dashboard pages
-│   │   │       │   ├── dashboard_shell.dart           # 🎨 Top AppBar, Home/Admin/Profile tabs & Copilot sheet
+│   │   │       │   ├── dashboard_shell.dart           # 🎨 Top AppBar, Home/Admin/Profile tabs & Copilot sheet [Edited]
 │   │   │       │   └── module_screens.dart            # 🎨 Starter screens for Academics, Channels & Freelance
 │   │   │       └── widgets/                           # Dashboard cards & overlays
 │   │   │           ├── capsule_card.dart              # 🎨 Feature launcher gradient cards
-│   │   │           ├── desktop_bento_dashboard.dart   # 🎨 UI widget (DesktopBentoDashboard)
-│   │   │           ├── edge_switcher_overlay.dart     # 🎨 Right-edge slide-out quick app switcher
-│   │   │           └── mobile_pastel_home.dart        # 🎨 UI widget (MobilePastelHome)
+│   │   │           ├── desktop_bento_dashboard.dart   # 🎨 UI widget (DesktopBentoDashboard) [Edited]
+│   │   │           ├── edge_switcher_overlay.dart     # 🎨 Right-edge slide-out quick app switcher [Edited]
+│   │   │           └── mobile_pastel_home.dart        # 🎨 UI widget (MobilePastelHome) [Edited]
 │   │   ├── freelance/                                 # Feature module folder
 │   │   │   ├── data/                                  # Data layer
 │   │   │   │   ├── models/                            # Data models
-│   │   │   │   │   └── freelance_models.dart          # ✅ Model (GigProposalModel)
+│   │   │   │   │   └── freelance_models.dart          # ✅ Model (GigProposalModel) [Edited]
 │   │   │   │   └── services/                          # API & platform services
-│   │   │   │       └── freelance_service.dart         # ✅ Service (FreelanceService)
+│   │   │   │       └── freelance_service.dart         # ✅ Service (FreelanceService) [Edited]
 │   │   │   └── presentation/                          # UI presentation layer
 │   │   │       ├── screens/                           # 🎨 Screen UI pages
-│   │   │       │   └── campus_freelance_screen.dart   # 🎨 Screen UI (CampusFreelanceScreen)
+│   │   │       │   └── campus_freelance_screen.dart   # 🎨 Screen UI (CampusFreelanceScreen) [Edited]
 │   │   │       └── widgets/                           # 🎨 Reusable UI widgets
-│   │   │           ├── northstar_contract_room_sheet.dart   # 🎨 UI widget (NorthstarContractRoomPanel)
-│   │   │           └── northstar_role_panels.dart     # 🎨 UI widget (NorthstarClientPanel)
+│   │   │           ├── northstar_contract_room_sheet.dart   # 🎨 UI widget (NorthstarContractRoomPanel) [New]
+│   │   │           └── northstar_role_panels.dart     # 🎨 UI widget (NorthstarClientPanel) [New]
 │   │   └── settings/                                  # Feature module folder
 │   │       └── presentation/                          # UI presentation layer
 │   │           └── screens/                           # 🎨 Screen UI pages
@@ -140,7 +146,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   └── widgets/                                   # Reusable UI widgets
 │   │       ├── northstar_logo.dart                    # 🎨 Custom vector Northstar logo (3D tilt, 60 sparkles, 4 modes)
 │   │       ├── obsidian_moon_toggle.dart              # 🎨 3D Brushed Liquid-Chrome <-> Depressed Obsidian Crescent Pill Toggle
-│   │       └── pastel_bento_widgets.dart              # 🎨 Circular radial gauge widget matching pastel progress hero cards.
+│   │       └── pastel_bento_widgets.dart              # 🎨 Circular radial gauge widget matching pastel progress hero cards. [Edited]
 │   └── main.dart                                      # ✅ App entry: Sentry setup, Material 3 theme, Splash & Auth gate
 ├── assets/logo/                                       # 🖼️ Northstar vector SVG logo files (static, mark & 4.4s animated)
 │   ├── northstar-logo-animated.svg                    # 🖼️ Exact 4.4s CSS-animated SVG (60 sparkles + comet)
@@ -150,15 +156,15 @@ campus_mobile/                                         # Flutter multi-platform 
 │   ├── core/                                          # Core security tests
 │   │   └── security_hardening_test.dart               # 🧪 Enforces HTTPS config, allowBackup=false & safe OAuth
 │   ├── academics_screen_test.dart                     # 🧪 Tests
-│   ├── atlas_copilot_test.dart                        # 🧪 Tests (_StudentTestAuthRepo)
+│   ├── atlas_copilot_test.dart                        # 🧪 Tests (_StudentTestAuthRepo) [Edited]
 │   ├── auth_flow_test.dart                            # 🧪 Auth flow, OTP & onboarding widget tests
 │   ├── chat_screen_test.dart                          # 🧪 Tests (_StubAuthRepository) [Edited]
 │   ├── desktop_performance_test.dart                  # 🧪 Tests (_SignedInDesktopUserRepo)
-│   ├── desktop_theme_test.dart                        # 🧪 Tests (_SignedInFakeAuthRepository)
-│   ├── freelance_screen_test.dart                     # 🧪 Tests
+│   ├── desktop_theme_test.dart                        # 🧪 Tests (_SignedInFakeAuthRepository) [Edited]
+│   ├── freelance_screen_test.dart                     # 🧪 Tests [Edited]
 │   ├── mochi_settings_test.dart                       # 🧪 Tests
 │   ├── university_pastel_test.dart                    # 🧪 Tests (_StudentFakeAuthRepo)
-│   └── widget_test.dart                               # 🧪 App boot & login screen smoke tests
+│   └── widget_test.dart                               # 🧪 App boot & login screen smoke tests [Edited]
 ├── docs/                                              # 📘 Guides & this auto-filtered structure map
 │   ├── adr/                                           # Feature module folder
 │   │   └── README.md                                  # 📘 Doc: Architecture Decision Records (`campus_mobile`)
