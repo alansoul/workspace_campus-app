@@ -9,6 +9,7 @@ import '../../data/models/chat_models.dart';
 import '../../data/services/chat_service.dart';
 import '../widgets/adaptive_video_call_sheet.dart';
 import '../widgets/northstar_circle_panels.dart';
+import '../widgets/northstar_communities_workbench.dart';
 
 class CampusChatScreen extends ConsumerStatefulWidget {
   const CampusChatScreen({super.key, this.initialChannelId});
@@ -420,6 +421,36 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                       });
                     },
                   ),
+                if (!msg.isDeleted &&
+                    chat.currentChannel != null &&
+                    !chat.currentChannel!.isDirect)
+                  ListTile(
+                    leading: const Icon(Icons.forum_outlined),
+                    title: const Text('Reply in thread'),
+                    onTap: () {
+                      Navigator.of(ctx).pop();
+                      final snippet = parseReplyPayload(msg.content).body;
+                      final title = snippet.trim().isNotEmpty
+                          ? (snippet.length > 44
+                              ? '${snippet.substring(0, 44)}...'
+                              : snippet)
+                          : 'Message thread';
+                      unawaited(
+                        chat
+                            .createOrOpenThread(
+                              channelId: chat.currentChannel!.id,
+                              title: title,
+                              parentMessageId: msg.id,
+                            )
+                            .then((thr) {
+                          if (!mounted || thr == null) return;
+                          if (MediaQuery.of(context).size.width < 960) {
+                            _openMobileThreadSheet(chat, thr);
+                          }
+                        }),
+                      );
+                    },
+                  ),
                 if (!msg.isDeleted)
                   ListTile(
                     leading: Icon(pinned ? Icons.push_pin_outlined : Icons.push_pin_rounded),
@@ -487,6 +518,34 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
         );
       },
     );
+  }
+
+  void _openMobileThreadSheet(ChatService chat, ChatThreadModel thread) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => ListenableBuilder(
+        listenable: chat,
+        builder: (_, _) => SizedBox(
+          height: MediaQuery.of(ctx).size.height * 0.72,
+          child: ThreadDrawerPanel(
+            chat: chat,
+            thread: thread,
+            onClose: () {
+              chat.closeThread();
+              Navigator.of(ctx).pop();
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openThreadForViewport(ChatService chat, ChatThreadModel thread) {
+    unawaited(chat.openThread(thread));
+    if (MediaQuery.of(context).size.width < 960) {
+      _openMobileThreadSheet(chat, thread);
+    }
   }
 
   @override
@@ -745,6 +804,11 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                             selectedIcon: Icon(Icons.tune_rounded),
                             label: Text('Circle Me'),
                           ),
+                          const NavigationRailDestination(
+                            icon: Icon(Icons.hub_outlined),
+                            selectedIcon: Icon(Icons.hub_rounded),
+                            label: Text('Spaces'),
+                          ),
                         ],
                       ),
                     ),
@@ -881,7 +945,16 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                                 )
                               : _desktopNavIndex == 5
                                   ? CircleProfilePrivacyPanel(chat: chat)
-                                  : Column(
+                                  : _desktopNavIndex == 6
+                                      ? NorthstarCommunitiesWorkbench(
+                                          chat: chat,
+                                          currentUserId: currentUserId,
+                                          onOpenChannel: (ch) {
+                                            chat.selectChannel(ch);
+                                            setState(() => _desktopNavIndex = 0);
+                                          },
+                                        )
+                                      : Column(
                                       children: [
                                         Container(
                                           height: 58,
@@ -916,6 +989,35 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                                                       : AppColors.warning,
                                                 ),
                                               ),
+                                              if (activeChannel?.isLocked ?? false) ...[
+                                                const SizedBox(width: 8),
+                                                const Icon(
+                                                  Icons.lock_rounded,
+                                                  size: 15,
+                                                  color: AppColors.error,
+                                                ),
+                                              ],
+                                              if ((activeChannel?.slowModeSeconds ?? 0) > 0) ...[
+                                                const SizedBox(width: 6),
+                                                Container(
+                                                  padding: const EdgeInsets.symmetric(
+                                                    horizontal: 6,
+                                                    vertical: 2,
+                                                  ),
+                                                  decoration: BoxDecoration(
+                                                    color: AppColors.warning.withValues(alpha: 0.14),
+                                                    borderRadius: BorderRadius.circular(8),
+                                                  ),
+                                                  child: Text(
+                                                    'Slow ${activeChannel!.slowModeSeconds}s',
+                                                    style: const TextStyle(
+                                                      fontSize: 10.5,
+                                                      fontWeight: FontWeight.w700,
+                                                      color: AppColors.warning,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
                                               const Spacer(),
                                               IconButton(
                                                 tooltip: 'Audio call',
@@ -989,7 +1091,17 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                                       ],
                                     ),
             ),
-            if (_desktopNavIndex == 0) ...[
+            if (_desktopNavIndex == 0 && chat.activeThread != null) ...[
+              VerticalDivider(width: 1, color: AppColors.cardBorder(context)),
+              SizedBox(
+                width: 340,
+                child: ThreadDrawerPanel(
+                  chat: chat,
+                  thread: chat.activeThread!,
+                  onClose: chat.closeThread,
+                ),
+              ),
+            ] else if (_desktopNavIndex == 0) ...[
               VerticalDivider(width: 1, color: AppColors.cardBorder(context)),
               Material(
                 color: AppColors.card(context),
@@ -1271,6 +1383,13 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                                     ),
                                     const SizedBox(width: 8),
                                     _SectionChip(
+                                      label: 'Spaces (${chat.communities.length})',
+                                      icon: Icons.hub_outlined,
+                                      selected: _sectionIndex == 5,
+                                      onTap: () => setState(() => _sectionIndex = 5),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    _SectionChip(
                                       label: 'Directs (${chat.directChats.length})',
                                       icon: Icons.alternate_email_rounded,
                                       selected: _sectionIndex == 2,
@@ -1456,6 +1575,17 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
       );
     }
 
+    if (_sectionIndex == 5) {
+      return NorthstarCommunitiesWorkbench(
+        chat: chat,
+        currentUserId: currentUserId,
+        onOpenChannel: (ch) {
+          chat.selectChannel(ch);
+          setState(() => _sectionIndex = 0);
+        },
+      );
+    }
+
     return _buildThreadView(chat, currentUserId, filteredMessages);
   }
 
@@ -1477,7 +1607,16 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
     String? currentUserId,
     List<ChatMessageModel> filteredMessages,
   ) {
-    final typingUsers = chat.typingUsersForChannel(chat.currentChannel?.id);
+    final activeCh = chat.currentChannel;
+    if (activeCh != null && activeCh.type.toUpperCase() == 'FORUM') {
+      return ForumChannelBody(
+        chat: chat,
+        channel: activeCh,
+        onOpenThread: (thr) => _openThreadForViewport(chat, thr),
+      );
+    }
+
+    final typingUsers = chat.typingUsersForChannel(activeCh?.id);
 
     return Column(
       children: [
@@ -1927,6 +2066,8 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
   }
 
   Widget _buildComposer(ChatService chat) {
+    final isReadOnly = chat.isChannelReadOnly;
+    final slowSec = chat.slowRemainingSeconds;
     return SafeArea(
       top: false,
       child: Container(
@@ -1938,6 +2079,41 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (isReadOnly || slowSec > 0)
+              Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                decoration: BoxDecoration(
+                  color: isReadOnly
+                      ? const Color(0xFFFEF2F2)
+                      : AppColors.warning.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      isReadOnly ? Icons.lock_rounded : Icons.schedule_rounded,
+                      size: 15,
+                      color: isReadOnly ? AppColors.error : AppColors.warning,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        isReadOnly
+                            ? ((chat.currentChannel?.isLocked ?? false)
+                                ? 'Channel is locked — moderators only.'
+                                : 'Read-only announcement channel for your role.')
+                            : 'Slow mode active — wait ${slowSec}s before next message.',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: isReadOnly ? AppColors.error : AppColors.warning,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             if (_replyingTo != null || _editingMessage != null)
               Container(
                 margin: const EdgeInsets.only(bottom: 8),
@@ -2028,6 +2204,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                 Expanded(
                   child: TextField(
                     controller: _messageController,
+                    enabled: !isReadOnly,
                     textInputAction: TextInputAction.send,
                     onChanged: (val) => _onComposerChanged(chat, val),
                     onSubmitted: (_) => _handleSubmitMessage(chat),
@@ -2035,9 +2212,11 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                       isDense: true,
                       filled: true,
                       fillColor: AppColors.inputFill,
-                      hintText: chat.currentChannel == null
-                          ? 'Select a channel or peer first...'
-                          : 'Message ${chat.currentChannel!.displayTitle}...',
+                      hintText: isReadOnly
+                          ? 'Read-only channel'
+                          : chat.currentChannel == null
+                              ? 'Select a channel or peer first...'
+                              : 'Message ${chat.currentChannel!.displayTitle}...',
                       contentPadding: const EdgeInsets.symmetric(
                         horizontal: 14,
                         vertical: 11,

@@ -332,4 +332,181 @@ void main() {
     expect(find.text('Profile, Presence & Privacy'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('CampusChatScreen Phase 3 Spaces, Role Matrix, Invites QR, Forum & Thread Drawer on Desktop (1440x900) and Mobile (390x844)', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final service = ChatService(
+      dio: Dio(),
+      storage: SecureStorageService(const FlutterSecureStorage()),
+      autoInit: false,
+    );
+
+    const forumCh = ChatChannelModel(
+      id: 'ch-forum',
+      name: 'papers',
+      type: 'FORUM',
+      communityId: 'comm-1',
+      categoryId: 'cat-1',
+      slowModeSeconds: 15,
+    );
+    const lockedCh = ChatChannelModel(
+      id: 'ch-locked',
+      name: 'announcements',
+      type: 'ANNOUNCEMENT',
+      communityId: 'comm-1',
+      categoryId: 'cat-1',
+      isLocked: true,
+    );
+
+    service.channels = const [forumCh, lockedCh];
+    service.currentChannel = forumCh;
+    service.communities = const [
+      CommunitySummaryModel(
+        id: 'comm-1',
+        name: 'AI Society',
+        description: 'Campus ML builders',
+        visibility: 'CAMPUS_ONLY',
+        ownerId: 'u-1',
+        isMember: true,
+        memberCount: 12,
+        channelCount: 2,
+      ),
+    ];
+    service.selectedCommunity = const CommunityDetailModel(
+      id: 'comm-1',
+      name: 'AI Society',
+      description: 'Campus ML builders',
+      visibility: 'CAMPUS_ONLY',
+      ownerId: 'u-1',
+      isMember: true,
+      myPermissions: EffectiveChannelPermissionsModel(
+        isOwner: true,
+        isAdmin: true,
+        canView: true,
+        canSend: true,
+        canCreateThread: true,
+        canSendInThread: true,
+        canManageMessages: true,
+        canManageChannels: true,
+        canManageRoles: true,
+        canModerateMembers: true,
+        canModerateThreads: true,
+      ),
+      categories: [
+        CommunityCategoryModel(id: 'cat-1', communityId: 'comm-1', name: 'General'),
+      ],
+      roles: [
+        CommunityRoleModel(
+          id: 'role-everyone',
+          communityId: 'comm-1',
+          name: '@everyone',
+          isDefault: true,
+          permissions: ['VIEW_CHANNEL', 'SEND_MESSAGES'],
+        ),
+        CommunityRoleModel(
+          id: 'role-mod',
+          communityId: 'comm-1',
+          name: 'Moderator',
+          permissions: ['VIEW_CHANNEL', 'SEND_MESSAGES', 'MANAGE_MESSAGES'],
+        ),
+      ],
+      channels: [forumCh, lockedCh],
+      members: [
+        CommunityMemberModel(id: 'm1', communityId: 'comm-1', userId: 'u-1', displayName: 'Jason'),
+        CommunityMemberModel(id: 'm2', communityId: 'comm-1', userId: 'u-2', displayName: 'Aarav'),
+      ],
+    );
+    service.communityInvites = const [
+      CommunityInviteModel(id: 'inv-1', communityId: 'comm-1', code: 'NSAI2026', useCount: 1, maxUses: 25),
+    ];
+    service.forumPosts = [
+      ForumPostModel(
+        id: 'fp-1',
+        channelId: 'ch-forum',
+        authorId: 'u-2',
+        authorName: 'Aarav',
+        title: 'SIMD Vector Quantization Benchmark',
+        content: 'Latency dropped 42% on ARM.',
+        tags: const ['ml', 'systems'],
+        isPinned: true,
+        threadId: 'thr-1',
+        createdAt: DateTime.now(),
+      ),
+    ];
+    service.threadMessages = [
+      ChatMessageModel(
+        id: 'tm-1',
+        channelId: 'ch-forum',
+        threadId: 'thr-1',
+        senderId: 'u-2',
+        content: 'Sharing profiling CSV in a moment.',
+        createdAt: DateTime.now(),
+        sender: const ChatSenderModel(id: 'u-2', fullName: 'Aarav', email: 'aarav@campus.edu', role: 'STUDENT'),
+      ),
+    ];
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(_StubAuthRepository()),
+          chatServiceProvider.overrideWith((ref) => service),
+        ],
+        child: const MaterialApp(
+          home: CampusChatScreen(),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    // Forum body renders & Open Discussion mounts Desktop side ThreadDrawerPanel
+    expect(find.text('Forum Topics'), findsOneWidget);
+    expect(find.text('SIMD Vector Quantization Benchmark'), findsOneWidget);
+    expect(find.text('Slow 15s'), findsOneWidget);
+
+    await tester.tap(find.text('Open Discussion'));
+    await tester.pump();
+    expect(find.text('Sharing profiling CSV in a moment.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // Locked announcement channel renders lock notice & disables composer
+    await service.selectChannel(lockedCh);
+    await tester.pump();
+    expect(find.text('Channel is locked — moderators only.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // Navigate to Desktop Spaces workbench (Roles & Overrides + Invites QR + Members)
+    await tester.tap(find.text('Spaces'));
+    await tester.pump();
+    expect(find.text('Campus Spaces & Communities'), findsOneWidget);
+
+    await tester.tap(find.text('Roles & Overrides'));
+    await tester.pump();
+    expect(find.text('Channel Override & Conflict Matrix'), findsOneWidget);
+    expect(find.text('Save Override'), findsOneWidget);
+
+    await tester.tap(find.text('Invites & QR'));
+    await tester.pump();
+    expect(find.text('NSAI2026'), findsOneWidget);
+
+    await tester.tap(find.text('Members (2)'));
+    await tester.pump();
+    expect(find.text('Aarav'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // Narrow mobile viewport (390x844) renders Spaces chip cleanly without overflow
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pumpAndSettle();
+    expect(find.text('Spaces (1)'), findsOneWidget);
+    await tester.ensureVisible(find.text('Spaces (1)'));
+    await tester.tap(find.text('Spaces (1)'));
+    await tester.pump();
+    expect(find.text('Campus Spaces & Communities'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

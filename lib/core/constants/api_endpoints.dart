@@ -129,6 +129,53 @@ class ApiEndpoints {
   static const String circleSearchMessages = '/circle/search/messages';
   static const String circleSearchUsers = '/circle/search/users';
 
+  // Phase 3: Communities, Categories, Roles, Overrides, Invites, Moderation, Threads & Forums
+  static const String circleCommunities = '/circle/communities';
+  static String circleCommunityById(String id) =>
+      '/circle/communities/${Uri.encodeComponent(id)}';
+  static String circleCommunityJoin(String id) =>
+      '/circle/communities/${Uri.encodeComponent(id)}/join';
+  static String circleCommunityInviteJoin(String code) =>
+      '/circle/communities/invites/${Uri.encodeComponent(code.trim().toUpperCase())}/join';
+  static String circleCommunityLeave(String id) =>
+      '/circle/communities/${Uri.encodeComponent(id)}/leave';
+  static String circleCommunityCategories(String id) =>
+      '/circle/communities/${Uri.encodeComponent(id)}/categories';
+  static String circleCommunityChannels(String id) =>
+      '/circle/communities/${Uri.encodeComponent(id)}/channels';
+  static String circleChannelSettings(String channelId) =>
+      '/circle/channels/${Uri.encodeComponent(channelId)}/settings';
+  static String circleCommunityRoles(String id) =>
+      '/circle/communities/${Uri.encodeComponent(id)}/roles';
+  static String circleCommunityRoleById(String id, String roleId) =>
+      '/circle/communities/${Uri.encodeComponent(id)}/roles/${Uri.encodeComponent(roleId)}';
+  static String circleCommunityMemberRoles(String id, String userId) =>
+      '/circle/communities/${Uri.encodeComponent(id)}/members/${Uri.encodeComponent(userId)}/roles';
+  static String circleChannelOverride(String channelId, String roleId) =>
+      '/circle/channels/${Uri.encodeComponent(channelId)}/overrides/${Uri.encodeComponent(roleId)}';
+  static String circleChannelEffectivePermissions(String channelId) =>
+      '/circle/channels/${Uri.encodeComponent(channelId)}/effective-permissions';
+  static String circleCommunityInvites(String id) =>
+      '/circle/communities/${Uri.encodeComponent(id)}/invites';
+  static String circleCommunityInviteById(String id, String inviteId) =>
+      '/circle/communities/${Uri.encodeComponent(id)}/invites/${Uri.encodeComponent(inviteId)}';
+  static String circleCommunityKick(String id) =>
+      '/circle/communities/${Uri.encodeComponent(id)}/moderate/kick';
+  static String circleCommunityBan(String id) =>
+      '/circle/communities/${Uri.encodeComponent(id)}/moderate/ban';
+  static String circleCommunityMute(String id) =>
+      '/circle/communities/${Uri.encodeComponent(id)}/moderate/mute';
+  static String circleChannelThreads(String channelId) =>
+      '/circle/channels/${Uri.encodeComponent(channelId)}/threads';
+  static String circleThreadMessages(String threadId) =>
+      '/circle/threads/${Uri.encodeComponent(threadId)}/messages';
+  static String circleThreadById(String threadId) =>
+      '/circle/threads/${Uri.encodeComponent(threadId)}';
+  static String circleChannelForumPosts(String channelId) =>
+      '/circle/channels/${Uri.encodeComponent(channelId)}/forum-posts';
+  static String circleForumPostById(String postId) =>
+      '/circle/forum-posts/${Uri.encodeComponent(postId)}';
+
   // Freelance & Escrow
   static const String gigs = '/freelance/gigs';
   static String gigProposals(String gigId) =>

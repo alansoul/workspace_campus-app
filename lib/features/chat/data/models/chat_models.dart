@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 class ChatSenderModel {
   final String id;
   final String fullName;
@@ -32,6 +34,13 @@ class ChatChannelModel {
   final String? topic;
   final String type;
   final bool isDirect;
+  final bool isPrivate;
+  final bool isLocked;
+  final int slowModeSeconds;
+  final String? communityId;
+  final String? categoryId;
+  final EffectiveChannelPermissionsModel? effectivePermissions;
+  final List<ChannelRoleOverrideModel> roleOverrides;
   final ChatSenderModel? friend;
 
   const ChatChannelModel({
@@ -41,6 +50,13 @@ class ChatChannelModel {
     this.topic,
     this.type = 'TEXT',
     this.isDirect = false,
+    this.isPrivate = false,
+    this.isLocked = false,
+    this.slowModeSeconds = 0,
+    this.communityId,
+    this.categoryId,
+    this.effectivePermissions,
+    this.roleOverrides = const [],
     this.friend,
   });
 
@@ -60,6 +76,8 @@ class ChatChannelModel {
         ? ChatSenderModel.fromJson(friendJson)
         : null;
     final isDirect = forceDirect ?? (json['isDirect'] as bool? ?? friend != null);
+    final rawPerms = json['effectivePermissions'];
+    final rawOverrides = json['roleOverrides'];
     return ChatChannelModel(
       id: (json['id'] as String?) ?? '',
       name: (json['name'] as String?) ?? friend?.fullName ?? 'general',
@@ -67,6 +85,20 @@ class ChatChannelModel {
       topic: json['topic'] as String?,
       type: (json['type'] as String?) ?? (isDirect ? 'DIRECT' : 'TEXT'),
       isDirect: isDirect,
+      isPrivate: json['isPrivate'] as bool? ?? false,
+      isLocked: json['isLocked'] as bool? ?? false,
+      slowModeSeconds: (json['slowModeSeconds'] as num?)?.toInt() ?? 0,
+      communityId: json['communityId'] as String?,
+      categoryId: json['categoryId'] as String?,
+      effectivePermissions: rawPerms is Map<String, dynamic>
+          ? EffectiveChannelPermissionsModel.fromJson(rawPerms)
+          : null,
+      roleOverrides: rawOverrides is List
+          ? rawOverrides
+              .whereType<Map<String, dynamic>>()
+              .map(ChannelRoleOverrideModel.fromJson)
+              .toList()
+          : const [],
       friend: friend,
     );
   }
@@ -126,6 +158,7 @@ class ChatMessageModel {
   final String? clientMessageId;
   final String? replyToId;
   final HydratedReplyToModel? replyTo;
+  final String? threadId;
   final String? forwardedFromId;
   final String? fileUrl;
   final String? fileType;
@@ -147,6 +180,7 @@ class ChatMessageModel {
     this.clientMessageId,
     this.replyToId,
     this.replyTo,
+    this.threadId,
     this.forwardedFromId,
     this.fileUrl,
     this.fileType,
@@ -178,6 +212,7 @@ class ChatMessageModel {
       clientMessageId: clientMessageId,
       replyToId: replyToId,
       replyTo: replyTo,
+      threadId: threadId,
       forwardedFromId: forwardedFromId,
       fileUrl: fileUrl,
       fileType: fileType,
@@ -217,6 +252,7 @@ class ChatMessageModel {
       replyTo: replyJson is Map<String, dynamic>
           ? HydratedReplyToModel.fromJson(replyJson)
           : null,
+      threadId: json['threadId'] as String?,
       forwardedFromId: json['forwardedFromId'] as String?,
       fileUrl: json['fileUrl'] as String?,
       fileType: json['fileType'] as String?,
@@ -828,6 +864,415 @@ class CircleMessageSearchHitModel {
       channelName: (ch?['name'] as String?) ?? 'channel',
       senderName: (json['senderName'] as String?) ?? 'Peer',
       content: (json['content'] as String?) ?? '',
+    );
+  }
+}
+
+List<String> _parseStringList(dynamic raw, [String? fallbackJson]) {
+  if (raw is List) {
+    return raw.map((e) => e.toString()).where((s) => s.isNotEmpty).toList();
+  }
+  if (fallbackJson != null && fallbackJson.trim().isNotEmpty) {
+    try {
+      final decoded = jsonDecode(fallbackJson);
+      if (decoded is List) {
+        return decoded.map((e) => e.toString()).where((s) => s.isNotEmpty).toList();
+      }
+    } catch (_) {
+      return const [];
+    }
+  }
+  return const [];
+}
+
+class EffectiveChannelPermissionsModel {
+  final bool isOwner;
+  final bool isAdmin;
+  final bool isBanned;
+  final List<String> permissions;
+  final List<String> appliedOverrideRoleIds;
+  final bool canView;
+  final bool canSend;
+  final bool canCreateThread;
+  final bool canSendInThread;
+  final bool canManageMessages;
+  final bool canManageChannels;
+  final bool canManageRoles;
+  final bool canModerateMembers;
+  final bool canModerateThreads;
+
+  const EffectiveChannelPermissionsModel({
+    this.isOwner = false,
+    this.isAdmin = false,
+    this.isBanned = false,
+    this.permissions = const [],
+    this.appliedOverrideRoleIds = const [],
+    this.canView = true,
+    this.canSend = true,
+    this.canCreateThread = true,
+    this.canSendInThread = true,
+    this.canManageMessages = false,
+    this.canManageChannels = false,
+    this.canManageRoles = false,
+    this.canModerateMembers = false,
+    this.canModerateThreads = false,
+  });
+
+  factory EffectiveChannelPermissionsModel.fromJson(Map<String, dynamic> json) {
+    return EffectiveChannelPermissionsModel(
+      isOwner: json['isOwner'] as bool? ?? false,
+      isAdmin: json['isAdmin'] as bool? ?? false,
+      isBanned: json['isBanned'] as bool? ?? false,
+      permissions: _parseStringList(json['permissions']),
+      appliedOverrideRoleIds: _parseStringList(json['appliedOverrideRoleIds']),
+      canView: json['canView'] as bool? ?? true,
+      canSend: json['canSend'] as bool? ?? true,
+      canCreateThread: json['canCreateThread'] as bool? ?? true,
+      canSendInThread: json['canSendInThread'] as bool? ?? true,
+      canManageMessages: json['canManageMessages'] as bool? ?? false,
+      canManageChannels: json['canManageChannels'] as bool? ?? false,
+      canManageRoles: json['canManageRoles'] as bool? ?? false,
+      canModerateMembers: json['canModerateMembers'] as bool? ?? false,
+      canModerateThreads: json['canModerateThreads'] as bool? ?? false,
+    );
+  }
+}
+
+class CommunityRoleModel {
+  final String id;
+  final String communityId;
+  final String name;
+  final String color;
+  final int position;
+  final bool isDefault;
+  final List<String> permissions;
+
+  const CommunityRoleModel({
+    required this.id,
+    required this.communityId,
+    required this.name,
+    this.color = '#4F46E5',
+    this.position = 0,
+    this.isDefault = false,
+    this.permissions = const [],
+  });
+
+  factory CommunityRoleModel.fromJson(Map<String, dynamic> json) {
+    return CommunityRoleModel(
+      id: (json['id'] as String?) ?? '',
+      communityId: (json['communityId'] as String?) ?? '',
+      name: (json['name'] as String?) ?? '@everyone',
+      color: (json['color'] as String?) ?? '#4F46E5',
+      position: (json['position'] as num?)?.toInt() ?? 0,
+      isDefault: json['isDefault'] as bool? ?? false,
+      permissions: _parseStringList(
+        json['permissions'],
+        json['permissionsJson'] as String?,
+      ),
+    );
+  }
+}
+
+class CommunityCategoryModel {
+  final String id;
+  final String communityId;
+  final String name;
+  final int position;
+
+  const CommunityCategoryModel({
+    required this.id,
+    required this.communityId,
+    required this.name,
+    this.position = 0,
+  });
+
+  factory CommunityCategoryModel.fromJson(Map<String, dynamic> json) {
+    return CommunityCategoryModel(
+      id: (json['id'] as String?) ?? '',
+      communityId: (json['communityId'] as String?) ?? '',
+      name: (json['name'] as String?) ?? 'General',
+      position: (json['position'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class ChannelRoleOverrideModel {
+  final String channelId;
+  final String roleId;
+  final List<String> allow;
+  final List<String> deny;
+
+  const ChannelRoleOverrideModel({
+    required this.channelId,
+    required this.roleId,
+    this.allow = const [],
+    this.deny = const [],
+  });
+
+  factory ChannelRoleOverrideModel.fromJson(Map<String, dynamic> json) {
+    return ChannelRoleOverrideModel(
+      channelId: (json['channelId'] as String?) ?? '',
+      roleId: (json['roleId'] as String?) ?? '',
+      allow: _parseStringList(json['allow'], json['allowJson'] as String?),
+      deny: _parseStringList(json['deny'], json['denyJson'] as String?),
+    );
+  }
+}
+
+class CommunityMemberModel {
+  final String id;
+  final String communityId;
+  final String userId;
+  final String displayName;
+  final String? mutedUntil;
+  final List<String> roleIds;
+
+  const CommunityMemberModel({
+    required this.id,
+    required this.communityId,
+    required this.userId,
+    this.displayName = 'Campus Peer',
+    this.mutedUntil,
+    this.roleIds = const [],
+  });
+
+  factory CommunityMemberModel.fromJson(Map<String, dynamic> json) {
+    return CommunityMemberModel(
+      id: (json['id'] as String?) ?? '',
+      communityId: (json['communityId'] as String?) ?? '',
+      userId: (json['userId'] as String?) ?? '',
+      displayName: (json['displayName'] as String?) ??
+          (json['nickname'] as String?) ??
+          (json['userId'] as String?) ??
+          'Campus Peer',
+      mutedUntil: json['mutedUntil']?.toString(),
+      roleIds: _parseStringList(json['roleIds']),
+    );
+  }
+}
+
+class CommunitySummaryModel {
+  final String id;
+  final String name;
+  final String slug;
+  final String? description;
+  final String visibility;
+  final String ownerId;
+  final bool isMember;
+  final int memberCount;
+  final int channelCount;
+
+  const CommunitySummaryModel({
+    required this.id,
+    required this.name,
+    this.slug = '',
+    this.description,
+    this.visibility = 'CAMPUS_ONLY',
+    required this.ownerId,
+    this.isMember = false,
+    this.memberCount = 0,
+    this.channelCount = 0,
+  });
+
+  factory CommunitySummaryModel.fromJson(Map<String, dynamic> json) {
+    return CommunitySummaryModel(
+      id: (json['id'] as String?) ?? '',
+      name: (json['name'] as String?) ?? 'Campus Space',
+      slug: (json['slug'] as String?) ?? '',
+      description: json['description'] as String?,
+      visibility: (json['visibility'] as String?) ?? 'CAMPUS_ONLY',
+      ownerId: (json['ownerId'] as String?) ?? '',
+      isMember: json['isMember'] as bool? ?? false,
+      memberCount: (json['memberCount'] as num?)?.toInt() ?? 0,
+      channelCount: (json['channelCount'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class CommunityDetailModel {
+  final String id;
+  final String name;
+  final String? description;
+  final String visibility;
+  final String ownerId;
+  final bool isMember;
+  final EffectiveChannelPermissionsModel? myPermissions;
+  final List<CommunityCategoryModel> categories;
+  final List<CommunityRoleModel> roles;
+  final List<ChatChannelModel> channels;
+  final List<CommunityMemberModel> members;
+
+  const CommunityDetailModel({
+    required this.id,
+    required this.name,
+    this.description,
+    this.visibility = 'CAMPUS_ONLY',
+    required this.ownerId,
+    this.isMember = false,
+    this.myPermissions,
+    this.categories = const [],
+    this.roles = const [],
+    this.channels = const [],
+    this.members = const [],
+  });
+
+  factory CommunityDetailModel.fromJson(Map<String, dynamic> json) {
+    final myPerms = json['myPermissions'];
+    final rawCats = json['categories'];
+    final rawRoles = json['roles'];
+    final rawChannels = json['channels'];
+    final rawMembers = json['members'];
+    return CommunityDetailModel(
+      id: (json['id'] as String?) ?? '',
+      name: (json['name'] as String?) ?? 'Campus Space',
+      description: json['description'] as String?,
+      visibility: (json['visibility'] as String?) ?? 'CAMPUS_ONLY',
+      ownerId: (json['ownerId'] as String?) ?? '',
+      isMember: json['isMember'] as bool? ?? false,
+      myPermissions: myPerms is Map<String, dynamic>
+          ? EffectiveChannelPermissionsModel.fromJson(myPerms)
+          : null,
+      categories: rawCats is List
+          ? rawCats
+              .whereType<Map<String, dynamic>>()
+              .map(CommunityCategoryModel.fromJson)
+              .toList()
+          : const [],
+      roles: rawRoles is List
+          ? rawRoles
+              .whereType<Map<String, dynamic>>()
+              .map(CommunityRoleModel.fromJson)
+              .toList()
+          : const [],
+      channels: rawChannels is List
+          ? rawChannels
+              .whereType<Map<String, dynamic>>()
+              .map((j) => ChatChannelModel.fromJson(j, forceDirect: false))
+              .toList()
+          : const [],
+      members: rawMembers is List
+          ? rawMembers
+              .whereType<Map<String, dynamic>>()
+              .map(CommunityMemberModel.fromJson)
+              .toList()
+          : const [],
+    );
+  }
+}
+
+class CommunityInviteModel {
+  final String id;
+  final String communityId;
+  final String code;
+  final int useCount;
+  final int? maxUses;
+  final String? expiresAt;
+  final bool isRevoked;
+
+  const CommunityInviteModel({
+    required this.id,
+    required this.communityId,
+    required this.code,
+    this.useCount = 0,
+    this.maxUses,
+    this.expiresAt,
+    this.isRevoked = false,
+  });
+
+  factory CommunityInviteModel.fromJson(Map<String, dynamic> json) {
+    return CommunityInviteModel(
+      id: (json['id'] as String?) ?? '',
+      communityId: (json['communityId'] as String?) ?? '',
+      code: (json['code'] as String?) ?? '',
+      useCount: (json['useCount'] as num?)?.toInt() ?? 0,
+      maxUses: (json['maxUses'] as num?)?.toInt(),
+      expiresAt: json['expiresAt']?.toString(),
+      isRevoked: json['isRevoked'] as bool? ?? false,
+    );
+  }
+}
+
+class ChatThreadModel {
+  final String id;
+  final String channelId;
+  final String? parentMessageId;
+  final String title;
+  final String createdById;
+  final bool isArchived;
+  final bool isLocked;
+  final int messageCount;
+
+  const ChatThreadModel({
+    required this.id,
+    required this.channelId,
+    this.parentMessageId,
+    required this.title,
+    this.createdById = '',
+    this.isArchived = false,
+    this.isLocked = false,
+    this.messageCount = 0,
+  });
+
+  factory ChatThreadModel.fromJson(Map<String, dynamic> json) {
+    return ChatThreadModel(
+      id: (json['id'] as String?) ?? '',
+      channelId: (json['channelId'] as String?) ?? '',
+      parentMessageId: json['parentMessageId'] as String?,
+      title: (json['title'] as String?) ?? 'Discussion thread',
+      createdById: (json['createdById'] as String?) ?? '',
+      isArchived: json['isArchived'] as bool? ?? false,
+      isLocked: json['isLocked'] as bool? ?? false,
+      messageCount: (json['messageCount'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class ForumPostModel {
+  final String id;
+  final String channelId;
+  final String authorId;
+  final String authorName;
+  final String title;
+  final String content;
+  final List<String> tags;
+  final bool isPinned;
+  final bool isLocked;
+  final String? threadId;
+  final int replyCount;
+  final DateTime createdAt;
+
+  const ForumPostModel({
+    required this.id,
+    required this.channelId,
+    required this.authorId,
+    required this.authorName,
+    required this.title,
+    required this.content,
+    this.tags = const [],
+    this.isPinned = false,
+    this.isLocked = false,
+    this.threadId,
+    this.replyCount = 0,
+    required this.createdAt,
+  });
+
+  factory ForumPostModel.fromJson(Map<String, dynamic> json) {
+    final rawCreated = json['createdAt']?.toString();
+    return ForumPostModel(
+      id: (json['id'] as String?) ?? '',
+      channelId: (json['channelId'] as String?) ?? '',
+      authorId: (json['authorId'] as String?) ?? '',
+      authorName: (json['authorName'] as String?) ?? 'Campus Peer',
+      title: (json['title'] as String?) ?? '',
+      content: (json['content'] as String?) ?? '',
+      tags: _parseStringList(json['tags'], json['tagsJson'] as String?),
+      isPinned: json['isPinned'] as bool? ?? false,
+      isLocked: json['isLocked'] as bool? ?? false,
+      threadId: json['threadId'] as String?,
+      replyCount: (json['replyCount'] as num?)?.toInt() ?? 0,
+      createdAt:
+          (rawCreated != null ? DateTime.tryParse(rawCreated)?.toLocal() : null) ??
+              DateTime.now(),
     );
   }
 }
