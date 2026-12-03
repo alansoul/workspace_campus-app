@@ -10,6 +10,7 @@ import '../../data/services/chat_service.dart';
 import '../widgets/adaptive_video_call_sheet.dart';
 import '../widgets/northstar_circle_panels.dart';
 import '../widgets/northstar_communities_workbench.dart';
+import '../widgets/whatsapp_emoji_picker.dart';
 
 class CampusChatScreen extends ConsumerStatefulWidget {
   const CampusChatScreen({super.key, this.initialChannelId});
@@ -22,7 +23,6 @@ class CampusChatScreen extends ConsumerStatefulWidget {
 
 class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
   static const _quickReactions = ['👍', '❤️', '😂', '🔥', '🎉', '👏'];
-  static const _composerEmojis = ['😀', '🙌', '🔥', '🚀', '❤️', '👍', '🎉', '💡'];
 
   final TextEditingController _messageController = TextEditingController();
   final TextEditingController _searchController = TextEditingController();
@@ -343,7 +343,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                           'Forward',
                           style: TextStyle(
                             fontWeight: FontWeight.w700,
-                            color: AppColors.accentIndigo,
+                            color: AppColors.accentEmerald,
                           ),
                         ),
                         onTap: () async {
@@ -694,7 +694,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
               spacing: 8,
               runSpacing: 6,
               children: [
-                const Icon(Icons.devices_rounded, size: 16, color: AppColors.accentIndigo),
+                const Icon(Icons.devices_rounded, size: 16, color: AppColors.accentEmerald),
                 Text(
                   'Ongoing call on another device (${remoteOnly.first.isDirect ? "Direct" : "#${remoteOnly.first.channelName}"})',
                   style: TextStyle(
@@ -750,7 +750,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                             width: 40,
                             height: 40,
                             decoration: BoxDecoration(
-                              color: AppColors.accentIndigo,
+                              color: AppColors.accentEmerald,
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: const Icon(Icons.hub_rounded, color: Colors.white, size: 22),
@@ -1028,7 +1028,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                                               ),
                                               IconButton(
                                                 tooltip: 'Video call',
-                                                icon: const Icon(Icons.videocam_rounded, color: AppColors.accentIndigo),
+                                                icon: const Icon(Icons.videocam_rounded, color: AppColors.accentEmerald),
                                                 onPressed: activeChannel == null
                                                     ? null
                                                     : () => _openStartCall(chat, activeChannel, isVideo: true),
@@ -1051,7 +1051,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                                                   _showPinnedOnly
                                                       ? Icons.push_pin_rounded
                                                       : Icons.push_pin_outlined,
-                                                  color: _showPinnedOnly ? AppColors.accentIndigo : null,
+                                                  color: _showPinnedOnly ? AppColors.accentEmerald : null,
                                                 ),
                                                 onPressed: () =>
                                                     setState(() => _showPinnedOnly = !_showPinnedOnly),
@@ -1268,7 +1268,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
               visualDensity: VisualDensity.compact,
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-              icon: const Icon(Icons.videocam_rounded, color: AppColors.accentIndigo, size: 21),
+              icon: const Icon(Icons.videocam_rounded, color: AppColors.accentEmerald, size: 21),
               onPressed: () => _openStartCall(chat, activeChannel, isVideo: true),
             ),
           IconButton(
@@ -1292,7 +1292,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
             icon: Icon(
               _showPinnedOnly ? Icons.push_pin_rounded : Icons.push_pin_outlined,
               size: 20,
-              color: _showPinnedOnly ? AppColors.accentIndigo : null,
+              color: _showPinnedOnly ? AppColors.accentEmerald : null,
             ),
             onPressed: () => setState(() => _showPinnedOnly = !_showPinnedOnly),
           ),
@@ -1555,7 +1555,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                 ),
                 IconButton(
                   tooltip: 'Message peer',
-                  icon: const Icon(Icons.send_rounded, color: AppColors.accentIndigo),
+                  icon: const Icon(Icons.send_rounded, color: AppColors.accentEmerald),
                   onPressed: () {
                     chat.startDirectChat(member.email);
                     setState(() => _sectionIndex = 0);
@@ -1757,8 +1757,8 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                                         gradient: isMe
                                             ? const LinearGradient(
                                                 colors: [
-                                                  Color(0xFF4F46E5),
-                                                  Color(0xFF6366F1),
+                                                  AppColors.accentEmerald,
+                                                  AppColors.bubbleSentDark,
                                                 ],
                                               )
                                             : null,
@@ -1795,7 +1795,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                                                       style: const TextStyle(
                                                         fontSize: 11.5,
                                                         fontWeight: FontWeight.w800,
-                                                        color: AppColors.accentIndigo,
+                                                        color: AppColors.accentEmerald,
                                                       ),
                                                     ),
                                                   if (isPinned) ...[
@@ -1855,7 +1855,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                                                     width: 3,
                                                     color: isMe
                                                         ? Colors.white70
-                                                        : AppColors.accentIndigo,
+                                                        : AppColors.accentEmerald,
                                                   ),
                                                 ),
                                               ),
@@ -1870,7 +1870,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                                                       fontWeight: FontWeight.w700,
                                                       color: isMe
                                                           ? Colors.white
-                                                          : AppColors.accentIndigo,
+                                                          : AppColors.accentEmerald,
                                                     ),
                                                   ),
                                                   Text(
@@ -1913,7 +1913,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                                                   size: 12,
                                                   color: isMe
                                                       ? Colors.amber.shade200
-                                                      : AppColors.accentIndigo,
+                                                      : AppColors.accentEmerald,
                                                 ),
                                                 const SizedBox(width: 4),
                                               ],
@@ -1944,7 +1944,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                                                   Icons.done_all_rounded,
                                                   size: 14,
                                                   color: msg.readByCount > 0
-                                                      ? Colors.lightBlueAccent
+                                                      ? const Color(0xFF6EE7B7)
                                                       : Colors.white70,
                                                 ),
                                               ],
@@ -1966,13 +1966,13 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                                                     ),
                                                     decoration: BoxDecoration(
                                                       color: r.reactedByMe
-                                                          ? AppColors.accentIndigo.withValues(alpha: 0.25)
+                                                          ? AppColors.accentEmerald.withValues(alpha: 0.25)
                                                           : (isMe
                                                               ? Colors.white.withValues(alpha: 0.18)
                                                               : AppColors.pastelPeriwinkle(context)),
                                                       borderRadius: BorderRadius.circular(12),
                                                       border: r.reactedByMe
-                                                          ? Border.all(color: AppColors.accentIndigo)
+                                                          ? Border.all(color: AppColors.accentEmerald)
                                                           : null,
                                                     ),
                                                     child: Text(
@@ -2041,7 +2041,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                   height: 8,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      color: AppColors.accentIndigo,
+                      color: AppColors.accentEmerald,
                       shape: BoxShape.circle,
                     ),
                   ),
@@ -2054,7 +2054,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                   style: const TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.accentIndigo,
+                    color: AppColors.accentEmerald,
                   ),
                 ),
               ],
@@ -2157,36 +2157,15 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                 ),
               ),
             if (_showEmojiStrip)
-              Container(
-                margin: const EdgeInsets.only(bottom: 8),
-                height: 38,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: _composerEmojis.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 8),
-                  itemBuilder: (_, idx) {
-                    final emoji = _composerEmojis[idx];
-                    return InkWell(
-                      borderRadius: BorderRadius.circular(14),
-                      onTap: () {
-                        _messageController.text = '${_messageController.text}$emoji';
-                        _messageController.selection = TextSelection.fromPosition(
-                          TextPosition(offset: _messageController.text.length),
-                        );
-                        _onComposerChanged(chat, _messageController.text);
-                      },
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: AppColors.inputFill,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Text(emoji, style: const TextStyle(fontSize: 18)),
-                      ),
-                    );
-                  },
-                ),
+              WhatsAppEmojiPicker(
+                onClose: () => setState(() => _showEmojiStrip = false),
+                onSelected: (emoji) {
+                  _messageController.text = '${_messageController.text}$emoji';
+                  _messageController.selection = TextSelection.fromPosition(
+                    TextPosition(offset: _messageController.text.length),
+                  );
+                  _onComposerChanged(chat, _messageController.text);
+                },
               ),
             Row(
               children: [
@@ -2197,7 +2176,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                   icon: Icon(
                     Icons.sentiment_satisfied_alt_rounded,
                     color: _showEmojiStrip
-                        ? AppColors.accentIndigo
+                        ? AppColors.accentEmerald
                         : AppColors.textSecondary,
                   ),
                 ),
@@ -2230,7 +2209,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                 ),
                 const SizedBox(width: 8),
                 CircleAvatar(
-                  backgroundColor: AppColors.accentIndigo,
+                  backgroundColor: AppColors.accentEmerald,
                   child: IconButton(
                     icon: const Icon(Icons.send_rounded, color: Colors.white, size: 18),
                     onPressed: () => _handleSubmitMessage(chat),
