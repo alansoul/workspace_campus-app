@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,6 +7,7 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../data/models/chat_models.dart';
 import '../../data/services/chat_service.dart';
+import '../widgets/adaptive_video_call_sheet.dart';
 import '../widgets/northstar_circle_panels.dart';
 
 class CampusChatScreen extends ConsumerStatefulWidget {
@@ -24,9 +27,13 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
   final TextEditingController _searchController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
 
-  int _sectionIndex = 0; // 0: Thread, 1: Channels, 2: Directs, 3: Online
-  int _mobileNavIndex = 0; // 0: Inbox, 1: Discover, 2: Search, 3: Profile/Privacy
-  int _desktopNavIndex = 0; // 0: Messages, 1: Discover, 2: Search, 3: Profile/Privacy
+  Timer? _typingStopTimer;
+  String? _lastChannelId;
+  String? _lastMarkedReadId;
+
+  int _sectionIndex = 0; // 0: Thread, 1: Channels, 2: Directs, 3: Online, 4: Saved
+  int _mobileNavIndex = 0; // 0: Inbox, 1: Calls, 2: Discover, 3: Search, 4: Profile
+  int _desktopNavIndex = 0; // 0: Messages, 1: Calls, 2: Saved, 3: Discover, 4: Search, 5: Circle Me
   bool _showSearch = false;
   bool _showPinnedOnly = false;
   bool _showEmojiStrip = false;
@@ -77,10 +84,24 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
 
   @override
   void dispose() {
+    _typingStopTimer?.cancel();
     _messageController.dispose();
     _searchController.dispose();
     _scrollController.dispose();
     super.dispose();
+  }
+
+  void _onComposerChanged(ChatService chat, String value) {
+    final channelId = chat.currentChannel?.id;
+    if (channelId == null) return;
+    chat.saveDraft(channelId, value, replyToId: _replyingTo?.id);
+    chat.emitTyping(value.trim().isNotEmpty);
+    _typingStopTimer?.cancel();
+    if (value.trim().isNotEmpty) {
+      _typingStopTimer = Timer(const Duration(seconds: 2), () {
+        chat.emitTyping(false);
+      });
+    }
   }
 
   void _handleSubmitMessage(ChatService chat) {
@@ -96,20 +117,14 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
       return;
     }
 
-    final payload = _replyingTo != null
-        ? formatReplyPayload(
-            _replyingTo!.sender.fullName,
-            _replyingTo!.content,
-            raw,
-          )
-        : raw;
-
-    chat.sendMessage(payload);
+    final replyId = _replyingTo?.id;
+    chat.sendMessage(raw, replyToId: replyId);
     setState(() {
       _replyingTo = null;
       _showEmojiStrip = false;
     });
     _messageController.clear();
+    _typingStopTimer?.cancel();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scrollController.hasClients) {
@@ -120,6 +135,18 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
         );
       }
     });
+  }
+
+  Future<void> _openStartCall(
+    ChatService chat,
+    ChatChannelModel? channel, {
+    required bool isVideo,
+  }) async {
+    if (channel == null) return;
+    final err = await chat.startOrJoinCall(channel: channel, isVideo: isVideo);
+    if (err != null && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
+    }
   }
 
   Future<void> _openCreateChannelDialog(ChatService chat) async {
@@ -278,6 +305,69 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
     emailCtrl.dispose();
   }
 
+  Future<void> _openForwardDialog(ChatService chat, ChatMessageModel msg) async {
+    final targets = [...chat.directChats, ...chat.channels]
+        .where((c) => c.id != chat.currentChannel?.id)
+        .toList();
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        title: const Text(
+          'Forward message to…',
+          style: TextStyle(fontWeight: FontWeight.w800),
+        ),
+        content: SizedBox(
+          width: 340,
+          child: targets.isEmpty
+              ? const Text('No other channels or direct chats available.')
+              : ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 280),
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: targets.length,
+                    itemBuilder: (_, idx) {
+                      final target = targets[idx];
+                      return ListTile(
+                        leading: Icon(
+                          target.isDirect ? Icons.person_rounded : Icons.tag_rounded,
+                          size: 18,
+                        ),
+                        title: Text(
+                          target.isDirect ? target.displayTitle : '#${target.name}',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        trailing: const Text(
+                          'Forward',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.accentIndigo,
+                          ),
+                        ),
+                        onTap: () async {
+                          Navigator.of(ctx).pop();
+                          final err = await chat.forwardMessage(msg.id, target.id);
+                          if (!mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(err ?? 'Message forwarded')),
+                          );
+                        },
+                      );
+                    },
+                  ),
+                ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
   void _openMessageActions(
     ChatService chat,
     ChatMessageModel msg,
@@ -289,9 +379,10 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) {
-        final pinned = chat.isPinned(msg.id);
+        final pinned = msg.isPinned || chat.isPinned(msg.id);
+        final saved = msg.isSaved;
         return SafeArea(
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -336,6 +427,24 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                     onTap: () {
                       chat.togglePin(msg.id);
                       Navigator.of(ctx).pop();
+                    },
+                  ),
+                if (!msg.isDeleted)
+                  ListTile(
+                    leading: Icon(saved ? Icons.bookmark_rounded : Icons.bookmark_outline_rounded),
+                    title: Text(saved ? 'Remove bookmark' : 'Save bookmark'),
+                    onTap: () {
+                      chat.toggleSave(msg.id);
+                      Navigator.of(ctx).pop();
+                    },
+                  ),
+                if (!msg.isDeleted)
+                  ListTile(
+                    leading: const Icon(Icons.forward_rounded),
+                    title: const Text('Forward message'),
+                    onTap: () {
+                      Navigator.of(ctx).pop();
+                      _openForwardDialog(chat, msg);
                     },
                   ),
                 if (!msg.isDeleted)
@@ -385,6 +494,33 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
     final chat = ref.watch(chatServiceProvider);
     final currentUser = ref.watch(authControllerProvider).valueOrNull;
     final activeChannel = chat.currentChannel;
+
+    if (activeChannel != null && activeChannel.id != _lastChannelId) {
+      _lastChannelId = activeChannel.id;
+      final savedDraft = chat.draftForChannel(activeChannel.id);
+      if (savedDraft.isNotEmpty && _messageController.text != savedDraft) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          _messageController.text = savedDraft;
+          _messageController.selection = TextSelection.fromPosition(
+            TextPosition(offset: savedDraft.length),
+          );
+        });
+      }
+    }
+
+    if (chat.messages.isNotEmpty) {
+      final latestIncoming = chat.messages.reversed
+          .where((m) => !m.isDeleted && m.senderId != currentUser?.id)
+          .firstOrNull;
+      if (latestIncoming != null && latestIncoming.id != _lastMarkedReadId) {
+        _lastMarkedReadId = latestIncoming.id;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) chat.markRead(latestIncoming.id);
+        });
+      }
+    }
+
     final targetChannelId = widget.initialChannelId;
     if (targetChannelId != null &&
         targetChannelId.isNotEmpty &&
@@ -396,32 +532,130 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
 
     final query = _searchController.text.trim().toLowerCase();
     final filteredMessages = chat.messages.where((msg) {
-      if (_showPinnedOnly && !chat.isPinned(msg.id)) return false;
+      if (_showPinnedOnly && !(msg.isPinned || chat.isPinned(msg.id))) return false;
       if (query.isEmpty) return true;
       return msg.content.toLowerCase().contains(query) ||
           msg.sender.fullName.toLowerCase().contains(query);
     }).toList();
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final isDesktop = constraints.maxWidth >= 900;
-        if (isDesktop) {
-          return _buildDesktopScaffold(
-            context,
-            chat,
-            activeChannel,
-            currentUser?.id,
-            filteredMessages,
-          );
-        }
-        return _buildMobileScaffold(
-          context,
-          chat,
-          activeChannel,
-          currentUser?.id,
-          filteredMessages,
-        );
-      },
+    return Stack(
+      children: [
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final isDesktop = constraints.maxWidth >= 900;
+            if (isDesktop) {
+              return _buildDesktopScaffold(
+                context,
+                chat,
+                activeChannel,
+                currentUser?.id,
+                filteredMessages,
+              );
+            }
+            return _buildMobileScaffold(
+              context,
+              chat,
+              activeChannel,
+              currentUser?.id,
+              filteredMessages,
+            );
+          },
+        ),
+        if (chat.focusedCall != null && !chat.isCallMinimized)
+          AdaptiveCallOverlay(chat: chat),
+        if (chat.focusedCall != null && chat.isCallMinimized)
+          FloatingCallDock(chat: chat),
+      ],
+    );
+  }
+
+  Widget _buildCrossDeviceAndIncomingBanner(ChatService chat) {
+    final invite = chat.incomingCall;
+    final remoteOnly = chat.availableRemoteCalls.where((remote) {
+      return !chat.activeCalls.any(
+        (local) => local.sessionId == remote.id || local.channelId == remote.channelId,
+      );
+    }).toList();
+
+    if (invite == null && remoteOnly.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (invite != null)
+          Container(
+            width: double.infinity,
+            margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: const Color(0xFF1E1B4B),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.ring_volume_rounded, color: Colors.greenAccent, size: 18),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Incoming ${invite.isVideo ? "video" : "audio"} call from ${invite.callerName}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 12.5,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: chat.rejectIncomingCall,
+                  child: const Text('Decline', style: TextStyle(color: Colors.redAccent)),
+                ),
+                FilledButton(
+                  onPressed: () => unawaited(chat.acceptIncomingCall()),
+                  child: const Text('Answer'),
+                ),
+              ],
+            ),
+          ),
+        if (remoteOnly.isNotEmpty)
+          Container(
+            width: double.infinity,
+            margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: AppColors.pastelPeriwinkle(context),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppColors.cardBorder(context)),
+            ),
+            child: Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                const Icon(Icons.devices_rounded, size: 16, color: AppColors.accentIndigo),
+                Text(
+                  'Ongoing call on another device (${remoteOnly.first.isDirect ? "Direct" : "#${remoteOnly.first.channelName}"})',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textMain(context),
+                  ),
+                ),
+                OutlinedButton(
+                  onPressed: () => unawaited(chat.joinRemoteSession(remoteOnly.first)),
+                  child: const Text('Join'),
+                ),
+                FilledButton(
+                  onPressed: () => unawaited(chat.transferCallHere(remoteOnly.first)),
+                  child: const Text('Transfer Here'),
+                ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 
@@ -440,58 +674,83 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
       body: SafeArea(
         child: Row(
           children: [
-            NavigationRail(
-              selectedIndex: _desktopNavIndex,
-              onDestinationSelected: (idx) => setState(() => _desktopNavIndex = idx),
-              labelType: NavigationRailLabelType.all,
-              backgroundColor: AppColors.card(context),
-              leading: Padding(
-                padding: const EdgeInsets.only(top: 10, bottom: 10),
-                child: Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: AppColors.accentIndigo,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Icon(Icons.hub_rounded, color: Colors.white, size: 22),
-                ),
-              ),
-              trailing: Expanded(
-                child: Align(
-                  alignment: Alignment.bottomCenter,
-                  child: Padding(
-                    padding: const EdgeInsets.only(bottom: 14),
-                    child: CirclePresenceChip(
-                      status: presenceStatus,
-                      customText: presenceText,
-                      onTap: () => setState(() => _desktopNavIndex = 3),
+            LayoutBuilder(
+              builder: (context, railConstraints) {
+                return SingleChildScrollView(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: railConstraints.maxHeight),
+                    child: IntrinsicHeight(
+                      child: NavigationRail(
+                        selectedIndex: _desktopNavIndex,
+                        onDestinationSelected: (idx) => setState(() => _desktopNavIndex = idx),
+                        labelType: NavigationRailLabelType.all,
+                        backgroundColor: AppColors.card(context),
+                        leading: Padding(
+                          padding: const EdgeInsets.only(top: 10, bottom: 10),
+                          child: Container(
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(
+                              color: AppColors.accentIndigo,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: const Icon(Icons.hub_rounded, color: Colors.white, size: 22),
+                          ),
+                        ),
+                        trailing: Expanded(
+                          child: Align(
+                            alignment: Alignment.bottomCenter,
+                            child: Padding(
+                              padding: const EdgeInsets.only(bottom: 14),
+                              child: CirclePresenceChip(
+                                status: presenceStatus,
+                                customText: presenceText,
+                                onTap: () => setState(() => _desktopNavIndex = 5),
+                              ),
+                            ),
+                          ),
+                        ),
+                        destinations: [
+                          const NavigationRailDestination(
+                            icon: Icon(Icons.chat_bubble_outline_rounded),
+                            selectedIcon: Icon(Icons.chat_bubble_rounded),
+                            label: Text('Messages'),
+                          ),
+                          NavigationRailDestination(
+                            icon: Badge(
+                              isLabelVisible: chat.activeCalls.isNotEmpty,
+                              label: Text('${chat.activeCalls.length}'),
+                              child: const Icon(Icons.video_call_outlined),
+                            ),
+                            selectedIcon: const Icon(Icons.video_call_rounded),
+                            label: const Text('Calls'),
+                          ),
+                          const NavigationRailDestination(
+                            icon: Icon(Icons.bookmark_outline_rounded),
+                            selectedIcon: Icon(Icons.bookmark_rounded),
+                            label: Text('Saved'),
+                          ),
+                          const NavigationRailDestination(
+                            icon: Icon(Icons.explore_outlined),
+                            selectedIcon: Icon(Icons.explore_rounded),
+                            label: Text('Discover'),
+                          ),
+                          const NavigationRailDestination(
+                            icon: Icon(Icons.search_rounded),
+                            selectedIcon: Icon(Icons.search_rounded),
+                            label: Text('Search'),
+                          ),
+                          const NavigationRailDestination(
+                            icon: Icon(Icons.tune_rounded),
+                            selectedIcon: Icon(Icons.tune_rounded),
+                            label: Text('Circle Me'),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              ),
-              destinations: const [
-                NavigationRailDestination(
-                  icon: Icon(Icons.chat_bubble_outline_rounded),
-                  selectedIcon: Icon(Icons.chat_bubble_rounded),
-                  label: Text('Messages'),
-                ),
-                NavigationRailDestination(
-                  icon: Icon(Icons.explore_outlined),
-                  selectedIcon: Icon(Icons.explore_rounded),
-                  label: Text('Discover'),
-                ),
-                NavigationRailDestination(
-                  icon: Icon(Icons.search_rounded),
-                  selectedIcon: Icon(Icons.search_rounded),
-                  label: Text('Search'),
-                ),
-                NavigationRailDestination(
-                  icon: Icon(Icons.tune_rounded),
-                  selectedIcon: Icon(Icons.tune_rounded),
-                  label: Text('Circle Me'),
-                ),
-              ],
+                );
+              },
             ),
             VerticalDivider(width: 1, color: AppColors.cardBorder(context)),
             if (_desktopNavIndex == 0) ...[
@@ -500,213 +759,235 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                 child: SizedBox(
                   width: 268,
                   child: Column(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
-                      child: Row(
-                        children: [
-                          const Expanded(
-                            child: Text(
-                              'Northstar Circle',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w800,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
+                        child: Row(
+                          children: [
+                            const Expanded(
+                              child: Text(
+                                'Northstar Circle',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w800,
+                                ),
                               ),
                             ),
-                          ),
-                          IconButton(
-                            tooltip: 'New channel',
-                            icon: const Icon(Icons.add_comment_outlined, size: 20),
-                            onPressed: () => _openCreateChannelDialog(chat),
-                          ),
-                          IconButton(
-                            tooltip: 'New direct chat',
-                            icon: const Icon(Icons.person_add_alt_1_rounded, size: 20),
-                            onPressed: () => _openAddFriendDialog(chat),
-                          ),
-                        ],
+                            IconButton(
+                              tooltip: 'New channel',
+                              icon: const Icon(Icons.add_comment_outlined, size: 20),
+                              onPressed: () => _openCreateChannelDialog(chat),
+                            ),
+                            IconButton(
+                              tooltip: 'New direct chat',
+                              icon: const Icon(Icons.person_add_alt_1_rounded, size: 20),
+                              onPressed: () => _openAddFriendDialog(chat),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                    Divider(height: 1, color: AppColors.cardBorder(context)),
-                    Expanded(
-                      child: ListView(
-                        padding: const EdgeInsets.all(12),
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                            child: Text(
-                              'Channels (${chat.channels.length})',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w800,
-                                color: AppColors.textMuted(context),
+                      Divider(height: 1, color: AppColors.cardBorder(context)),
+                      Expanded(
+                        child: ListView(
+                          padding: const EdgeInsets.all(12),
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                              child: Text(
+                                'Channels (${chat.channels.length})',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.textMuted(context),
+                                ),
                               ),
                             ),
-                          ),
-                          ...chat.channels.map((ch) {
-                            final selected = ch.id == activeChannel?.id;
-                            return ListTile(
-                              key: ValueKey('desk-ch-${ch.id}'),
-                              dense: true,
-                              selected: selected,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              leading: const Icon(Icons.tag_rounded, size: 17),
-                              title: Text(
-                                ch.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontWeight: FontWeight.w600),
-                              ),
-                              onTap: () => chat.selectChannel(ch),
-                            );
-                          }),
-                          const SizedBox(height: 14),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                            child: Text(
-                              'Directs (${chat.directChats.length})',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w800,
-                                color: AppColors.textMuted(context),
+                            ...chat.channels.map((ch) {
+                              final selected = ch.id == activeChannel?.id;
+                              return ListTile(
+                                key: ValueKey('desk-ch-${ch.id}'),
+                                dense: true,
+                                selected: selected,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                leading: const Icon(Icons.tag_rounded, size: 17),
+                                title: Text(
+                                  ch.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontWeight: FontWeight.w600),
+                                ),
+                                onTap: () => chat.selectChannel(ch),
+                              );
+                            }),
+                            const SizedBox(height: 14),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                              child: Text(
+                                'Directs (${chat.directChats.length})',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.textMuted(context),
+                                ),
                               ),
                             ),
-                          ),
-                          ...chat.directChats.map((dm) {
-                            final selected = dm.id == activeChannel?.id;
-                            return ListTile(
-                              key: ValueKey('desk-dm-${dm.id}'),
-                              dense: true,
-                              selected: selected,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              leading: const Icon(Icons.alternate_email_rounded, size: 17),
-                              title: Text(
-                                dm.displayTitle,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontWeight: FontWeight.w600),
-                              ),
-                              onTap: () => chat.selectChannel(dm),
-                            );
-                          }),
-                        ],
+                            ...chat.directChats.map((dm) {
+                              final selected = dm.id == activeChannel?.id;
+                              return ListTile(
+                                key: ValueKey('desk-dm-${dm.id}'),
+                                dense: true,
+                                selected: selected,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                leading: const Icon(Icons.alternate_email_rounded, size: 17),
+                                title: Text(
+                                  dm.displayTitle,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontWeight: FontWeight.w600),
+                                ),
+                                onTap: () => chat.selectChannel(dm),
+                              );
+                            }),
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
-                ),
+                    ],
+                  ),
                 ),
               ),
               VerticalDivider(width: 1, color: AppColors.cardBorder(context)),
             ],
             Expanded(
               child: _desktopNavIndex == 1
-                  ? CircleDiscoverPanel(
-                      chat: chat,
-                      onOpenedConversation: () => setState(() => _desktopNavIndex = 0),
-                    )
+                  ? CircleCallsHubPanel(chat: chat)
                   : _desktopNavIndex == 2
-                      ? CircleSearchPanel(
+                      ? CircleSavedPanel(
                           chat: chat,
                           onOpenChannelId: _selectChannelById,
                         )
                       : _desktopNavIndex == 3
-                          ? CircleProfilePrivacyPanel(chat: chat)
-                          : Column(
-                              children: [
-                                Container(
-                                  height: 58,
-                                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.card(context),
-                                    border: Border(
-                                      bottom: BorderSide(color: AppColors.cardBorder(context)),
+                          ? CircleDiscoverPanel(
+                              chat: chat,
+                              onOpenedConversation: () => setState(() => _desktopNavIndex = 0),
+                            )
+                          : _desktopNavIndex == 4
+                              ? CircleSearchPanel(
+                                  chat: chat,
+                                  onOpenChannelId: _selectChannelById,
+                                )
+                              : _desktopNavIndex == 5
+                                  ? CircleProfilePrivacyPanel(chat: chat)
+                                  : Column(
+                                      children: [
+                                        Container(
+                                          height: 58,
+                                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                                          decoration: BoxDecoration(
+                                            color: AppColors.card(context),
+                                            border: Border(
+                                              bottom: BorderSide(color: AppColors.cardBorder(context)),
+                                            ),
+                                          ),
+                                          child: Row(
+                                            children: [
+                                              Text(
+                                                activeChannel == null
+                                                    ? 'Campus Chat'
+                                                    : (activeChannel.isDirect
+                                                        ? activeChannel.displayTitle
+                                                        : '# ${activeChannel.name}'),
+                                                style: const TextStyle(
+                                                  fontSize: 17,
+                                                  fontWeight: FontWeight.w800,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 8),
+                                              Container(
+                                                width: 8,
+                                                height: 8,
+                                                decoration: BoxDecoration(
+                                                  shape: BoxShape.circle,
+                                                  color: chat.isConnected
+                                                      ? AppColors.success
+                                                      : AppColors.warning,
+                                                ),
+                                              ),
+                                              const Spacer(),
+                                              IconButton(
+                                                tooltip: 'Audio call',
+                                                icon: const Icon(Icons.call_rounded),
+                                                onPressed: activeChannel == null
+                                                    ? null
+                                                    : () => _openStartCall(chat, activeChannel, isVideo: false),
+                                              ),
+                                              IconButton(
+                                                tooltip: 'Video call',
+                                                icon: const Icon(Icons.videocam_rounded, color: AppColors.accentIndigo),
+                                                onPressed: activeChannel == null
+                                                    ? null
+                                                    : () => _openStartCall(chat, activeChannel, isVideo: true),
+                                              ),
+                                              IconButton(
+                                                tooltip: 'Search messages',
+                                                icon: Icon(
+                                                  _showSearch ? Icons.close_rounded : Icons.search_rounded,
+                                                ),
+                                                onPressed: () {
+                                                  setState(() {
+                                                    _showSearch = !_showSearch;
+                                                    if (!_showSearch) _searchController.clear();
+                                                  });
+                                                },
+                                              ),
+                                              IconButton(
+                                                tooltip: 'Pinned messages',
+                                                icon: Icon(
+                                                  _showPinnedOnly
+                                                      ? Icons.push_pin_rounded
+                                                      : Icons.push_pin_outlined,
+                                                  color: _showPinnedOnly ? AppColors.accentIndigo : null,
+                                                ),
+                                                onPressed: () =>
+                                                    setState(() => _showPinnedOnly = !_showPinnedOnly),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        _buildCrossDeviceAndIncomingBanner(chat),
+                                        if (_showSearch)
+                                          Padding(
+                                            padding: const EdgeInsets.fromLTRB(14, 8, 14, 4),
+                                            child: TextField(
+                                              controller: _searchController,
+                                              onChanged: (_) => setState(() {}),
+                                              style: TextStyle(color: AppColors.textMain(context)),
+                                              decoration: InputDecoration(
+                                                isDense: true,
+                                                filled: true,
+                                                fillColor: AppColors.card(context),
+                                                prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                                                hintText: 'Filter messages or sender...',
+                                                border: OutlineInputBorder(
+                                                  borderRadius: BorderRadius.circular(14),
+                                                  borderSide:
+                                                      BorderSide(color: AppColors.cardBorder(context)),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        Expanded(
+                                          child: _buildThreadView(
+                                            chat,
+                                            currentUserId,
+                                            filteredMessages,
+                                          ),
+                                        ),
+                                      ],
                                     ),
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      Text(
-                                        activeChannel == null
-                                            ? 'Campus Chat'
-                                            : (activeChannel.isDirect
-                                                ? activeChannel.displayTitle
-                                                : '# ${activeChannel.name}'),
-                                        style: const TextStyle(
-                                          fontSize: 17,
-                                          fontWeight: FontWeight.w800,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Container(
-                                        width: 8,
-                                        height: 8,
-                                        decoration: BoxDecoration(
-                                          shape: BoxShape.circle,
-                                          color: chat.isConnected
-                                              ? AppColors.success
-                                              : AppColors.warning,
-                                        ),
-                                      ),
-                                      const Spacer(),
-                                      IconButton(
-                                        tooltip: 'Search messages',
-                                        icon: Icon(
-                                          _showSearch ? Icons.close_rounded : Icons.search_rounded,
-                                        ),
-                                        onPressed: () {
-                                          setState(() {
-                                            _showSearch = !_showSearch;
-                                            if (!_showSearch) _searchController.clear();
-                                          });
-                                        },
-                                      ),
-                                      IconButton(
-                                        tooltip: 'Pinned messages',
-                                        icon: Icon(
-                                          _showPinnedOnly
-                                              ? Icons.push_pin_rounded
-                                              : Icons.push_pin_outlined,
-                                          color: _showPinnedOnly ? AppColors.accentIndigo : null,
-                                        ),
-                                        onPressed: () =>
-                                            setState(() => _showPinnedOnly = !_showPinnedOnly),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                if (_showSearch)
-                                  Padding(
-                                    padding: const EdgeInsets.fromLTRB(14, 8, 14, 4),
-                                    child: TextField(
-                                      controller: _searchController,
-                                      onChanged: (_) => setState(() {}),
-                                      style: TextStyle(color: AppColors.textMain(context)),
-                                      decoration: InputDecoration(
-                                        isDense: true,
-                                        filled: true,
-                                        fillColor: AppColors.card(context),
-                                        prefixIcon: const Icon(Icons.search_rounded, size: 18),
-                                        hintText: 'Filter messages or sender...',
-                                        border: OutlineInputBorder(
-                                          borderRadius: BorderRadius.circular(14),
-                                          borderSide:
-                                              BorderSide(color: AppColors.cardBorder(context)),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                Expanded(
-                                  child: _buildThreadView(
-                                    chat,
-                                    currentUserId,
-                                    filteredMessages,
-                                  ),
-                                ),
-                              ],
-                            ),
             ),
             if (_desktopNavIndex == 0) ...[
               VerticalDivider(width: 1, color: AppColors.cardBorder(context)),
@@ -716,79 +997,79 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                   width: 256,
                   padding: const EdgeInsets.all(14),
                   child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Online (${chat.onlineMembers.length})',
-                      style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
-                    ),
-                    const SizedBox(height: 10),
-                    Expanded(
-                      child: chat.onlineMembers.isEmpty
-                          ? Text(
-                              'No peers currently online in this workspace.',
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                color: AppColors.textMuted(context),
-                              ),
-                            )
-                          : ListView.builder(
-                              itemCount: chat.onlineMembers.length,
-                              itemBuilder: (context, idx) {
-                                final member = chat.onlineMembers[idx];
-                                return ListTile(
-                                  contentPadding: EdgeInsets.zero,
-                                  dense: true,
-                                  leading: CircleAvatar(
-                                    radius: 15,
-                                    backgroundColor: AppColors.primaryContainer,
-                                    child: Text(
-                                      member.name.isNotEmpty
-                                          ? member.name[0].toUpperCase()
-                                          : 'P',
-                                      style: const TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w800,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Online (${chat.onlineMembers.length})',
+                        style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
+                      ),
+                      const SizedBox(height: 10),
+                      Expanded(
+                        child: chat.onlineMembers.isEmpty
+                            ? Text(
+                                'No peers currently online in this workspace.',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: AppColors.textMuted(context),
+                                ),
+                              )
+                            : ListView.builder(
+                                itemCount: chat.onlineMembers.length,
+                                itemBuilder: (context, idx) {
+                                  final member = chat.onlineMembers[idx];
+                                  return ListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    dense: true,
+                                    leading: CircleAvatar(
+                                      radius: 15,
+                                      backgroundColor: AppColors.primaryContainer,
+                                      child: Text(
+                                        member.name.isNotEmpty
+                                            ? member.name[0].toUpperCase()
+                                            : 'P',
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w800,
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                  title: Text(
-                                    member.name,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
+                                    title: Text(
+                                      member.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                      ),
                                     ),
-                                  ),
-                                  subtitle: Text(
-                                    circleStatusLabel(member.status),
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      color: circleStatusColor(member.status),
+                                    subtitle: Text(
+                                      circleStatusLabel(member.status),
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: circleStatusColor(member.status),
+                                      ),
                                     ),
-                                  ),
-                                  onTap: () => chat.startDirectChat(member.email),
-                                );
-                              },
-                            ),
-                    ),
-                    const Divider(),
-                    Text(
-                      '${chat.devices.length} active device(s)',
-                      style: TextStyle(fontSize: 12, color: AppColors.textMuted(context)),
-                    ),
-                    const SizedBox(height: 6),
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        onPressed: () => setState(() => _desktopNavIndex = 3),
-                        icon: const Icon(Icons.shield_outlined, size: 16),
-                        label: const Text('Privacy & Devices'),
+                                    onTap: () => chat.startDirectChat(member.email),
+                                  );
+                                },
+                              ),
                       ),
-                    ),
-                  ],
-                ),
+                      const Divider(),
+                      Text(
+                        '${chat.devices.length} active device(s)',
+                        style: TextStyle(fontSize: 12, color: AppColors.textMuted(context)),
+                      ),
+                      const SizedBox(height: 6),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: () => setState(() => _desktopNavIndex = 5),
+                          icon: const Icon(Icons.shield_outlined, size: 16),
+                          label: const Text('Privacy & Devices'),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ],
@@ -862,16 +1143,28 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
         ),
         actions: [
           Padding(
-            padding: const EdgeInsets.only(right: 4),
+            padding: const EdgeInsets.only(right: 2),
             child: CirclePresenceChip(
               status: presenceStatus,
               customText: presenceText,
-              onTap: () => setState(() => _mobileNavIndex = 3),
+              onTap: () => setState(() => _mobileNavIndex = 4),
             ),
           ),
+          if (activeChannel != null)
+            IconButton(
+              tooltip: 'Video call',
+              visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+              icon: const Icon(Icons.videocam_rounded, color: AppColors.accentIndigo, size: 21),
+              onPressed: () => _openStartCall(chat, activeChannel, isVideo: true),
+            ),
           IconButton(
             tooltip: 'Search messages',
-            icon: Icon(_showSearch ? Icons.close_rounded : Icons.search_rounded),
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+            icon: Icon(_showSearch ? Icons.close_rounded : Icons.search_rounded, size: 20),
             onPressed: () {
               setState(() {
                 _showSearch = !_showSearch;
@@ -881,15 +1174,22 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
           ),
           IconButton(
             tooltip: 'Pinned messages',
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
             icon: Icon(
               _showPinnedOnly ? Icons.push_pin_rounded : Icons.push_pin_outlined,
+              size: 20,
               color: _showPinnedOnly ? AppColors.accentIndigo : null,
             ),
             onPressed: () => setState(() => _showPinnedOnly = !_showPinnedOnly),
           ),
           IconButton(
             tooltip: 'New channel',
-            icon: const Icon(Icons.add_comment_outlined),
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+            icon: const Icon(Icons.add_comment_outlined, size: 20),
             onPressed: () => _openCreateChannelDialog(chat),
           ),
         ],
@@ -898,23 +1198,32 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
         height: 64,
         selectedIndex: _mobileNavIndex,
         onDestinationSelected: (idx) => setState(() => _mobileNavIndex = idx),
-        destinations: const [
-          NavigationDestination(
+        destinations: [
+          const NavigationDestination(
             icon: Icon(Icons.chat_bubble_outline_rounded),
             selectedIcon: Icon(Icons.chat_bubble_rounded),
             label: 'Inbox',
           ),
           NavigationDestination(
+            icon: Badge(
+              isLabelVisible: chat.activeCalls.isNotEmpty,
+              label: Text('${chat.activeCalls.length}'),
+              child: const Icon(Icons.video_call_outlined),
+            ),
+            selectedIcon: const Icon(Icons.video_call_rounded),
+            label: 'Calls',
+          ),
+          const NavigationDestination(
             icon: Icon(Icons.explore_outlined),
             selectedIcon: Icon(Icons.explore_rounded),
             label: 'Discover',
           ),
-          NavigationDestination(
+          const NavigationDestination(
             icon: Icon(Icons.search_rounded),
             selectedIcon: Icon(Icons.search_rounded),
             label: 'Search',
           ),
-          NavigationDestination(
+          const NavigationDestination(
             icon: Icon(Icons.tune_rounded),
             selectedIcon: Icon(Icons.tune_rounded),
             label: 'Profile',
@@ -922,109 +1231,119 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
         ],
       ),
       body: _mobileNavIndex == 1
-          ? CircleDiscoverPanel(
-              chat: chat,
-              onOpenedConversation: () => setState(() {
-                _mobileNavIndex = 0;
-                _sectionIndex = 0;
-              }),
-            )
+          ? CircleCallsHubPanel(chat: chat)
           : _mobileNavIndex == 2
-              ? CircleSearchPanel(
+              ? CircleDiscoverPanel(
                   chat: chat,
-                  onOpenChannelId: _selectChannelById,
+                  onOpenedConversation: () => setState(() {
+                    _mobileNavIndex = 0;
+                    _sectionIndex = 0;
+                  }),
                 )
               : _mobileNavIndex == 3
-                  ? CircleProfilePrivacyPanel(chat: chat)
-                  : Column(
-                      children: [
-                        Container(
-                          color: AppColors.card(context),
-                          padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
-                          child: SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            child: Row(
-                              children: [
-                                _SectionChip(
-                                  label: 'Thread',
-                                  icon: Icons.chat_bubble_outline_rounded,
-                                  selected: _sectionIndex == 0,
-                                  onTap: () => setState(() => _sectionIndex = 0),
-                                ),
-                                const SizedBox(width: 8),
-                                _SectionChip(
-                                  label: 'Channels (${chat.channels.length})',
-                                  icon: Icons.tag_rounded,
-                                  selected: _sectionIndex == 1,
-                                  onTap: () => setState(() => _sectionIndex = 1),
-                                ),
-                                const SizedBox(width: 8),
-                                _SectionChip(
-                                  label: 'Directs (${chat.directChats.length})',
-                                  icon: Icons.alternate_email_rounded,
-                                  selected: _sectionIndex == 2,
-                                  onTap: () => setState(() => _sectionIndex = 2),
-                                ),
-                                const SizedBox(width: 8),
-                                _SectionChip(
-                                  label: 'Online (${chat.onlineMembers.length})',
-                                  icon: Icons.circle,
-                                  iconColor: AppColors.success,
-                                  selected: _sectionIndex == 3,
-                                  onTap: () => setState(() => _sectionIndex = 3),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        if (_showSearch && _sectionIndex == 0)
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(14, 8, 14, 4),
-                            child: TextField(
-                              controller: _searchController,
-                              onChanged: (_) => setState(() {}),
-                              style: TextStyle(color: AppColors.textMain(context)),
-                              decoration: InputDecoration(
-                                isDense: true,
-                                filled: true,
-                                fillColor: AppColors.card(context),
-                                prefixIcon: const Icon(Icons.search_rounded, size: 18),
-                                hintText: 'Filter messages or sender...',
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                  borderSide: BorderSide(color: AppColors.cardBorder(context)),
+                  ? CircleSearchPanel(
+                      chat: chat,
+                      onOpenChannelId: _selectChannelById,
+                    )
+                  : _mobileNavIndex == 4
+                      ? CircleProfilePrivacyPanel(chat: chat)
+                      : Column(
+                          children: [
+                            Container(
+                              color: AppColors.card(context),
+                              padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+                              child: SingleChildScrollView(
+                                scrollDirection: Axis.horizontal,
+                                child: Row(
+                                  children: [
+                                    _SectionChip(
+                                      label: 'Thread',
+                                      icon: Icons.chat_bubble_outline_rounded,
+                                      selected: _sectionIndex == 0,
+                                      onTap: () => setState(() => _sectionIndex = 0),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    _SectionChip(
+                                      label: 'Channels (${chat.channels.length})',
+                                      icon: Icons.tag_rounded,
+                                      selected: _sectionIndex == 1,
+                                      onTap: () => setState(() => _sectionIndex = 1),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    _SectionChip(
+                                      label: 'Directs (${chat.directChats.length})',
+                                      icon: Icons.alternate_email_rounded,
+                                      selected: _sectionIndex == 2,
+                                      onTap: () => setState(() => _sectionIndex = 2),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    _SectionChip(
+                                      label: 'Online (${chat.onlineMembers.length})',
+                                      icon: Icons.circle,
+                                      iconColor: AppColors.success,
+                                      selected: _sectionIndex == 3,
+                                      onTap: () => setState(() => _sectionIndex = 3),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    _SectionChip(
+                                      label: 'Saved',
+                                      icon: Icons.bookmark_outline_rounded,
+                                      selected: _sectionIndex == 4,
+                                      onTap: () => setState(() => _sectionIndex = 4),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ),
-                          ),
-                        if (chat.errorMessage != null)
-                          Container(
-                            width: double.infinity,
-                            margin: const EdgeInsets.fromLTRB(14, 8, 14, 0),
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFFEF2F2),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: const Color(0xFFFECACA)),
-                            ),
-                            child: Row(
-                              children: [
-                                const Icon(Icons.info_outline, size: 16, color: AppColors.error),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    chat.errorMessage!,
-                                    style: const TextStyle(fontSize: 12, color: AppColors.error),
+                            _buildCrossDeviceAndIncomingBanner(chat),
+                            if (_showSearch && _sectionIndex == 0)
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(14, 8, 14, 4),
+                                child: TextField(
+                                  controller: _searchController,
+                                  onChanged: (_) => setState(() {}),
+                                  style: TextStyle(color: AppColors.textMain(context)),
+                                  decoration: InputDecoration(
+                                    isDense: true,
+                                    filled: true,
+                                    fillColor: AppColors.card(context),
+                                    prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                                    hintText: 'Filter messages or sender...',
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(14),
+                                      borderSide: BorderSide(color: AppColors.cardBorder(context)),
+                                    ),
                                   ),
                                 ),
-                              ],
+                              ),
+                            if (chat.errorMessage != null)
+                              Container(
+                                width: double.infinity,
+                                margin: const EdgeInsets.fromLTRB(14, 8, 14, 0),
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFFEF2F2),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(color: const Color(0xFFFECACA)),
+                                ),
+                                child: Row(
+                                  children: [
+                                    const Icon(Icons.info_outline, size: 16, color: AppColors.error),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        chat.errorMessage!,
+                                        style: const TextStyle(fontSize: 12, color: AppColors.error),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            Expanded(
+                              child: _buildActiveSection(chat, currentUserId, filteredMessages),
                             ),
-                          ),
-                        Expanded(
-                          child: _buildActiveSection(chat, currentUserId, filteredMessages),
+                          ],
                         ),
-                      ],
-                    ),
     );
   }
 
@@ -1130,14 +1449,36 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
       );
     }
 
+    if (_sectionIndex == 4) {
+      return CircleSavedPanel(
+        chat: chat,
+        onOpenChannelId: _selectChannelById,
+      );
+    }
+
     return _buildThreadView(chat, currentUserId, filteredMessages);
   }
+
+  String _formatDateLabel(DateTime dt) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final msgDay = DateTime(dt.year, dt.month, dt.day);
+    final diff = today.difference(msgDay).inDays;
+    if (diff == 0) return 'Today';
+    if (diff == 1) return 'Yesterday';
+    return '${dt.day}/${dt.month}/${dt.year}';
+  }
+
+  bool _isSameCalendarDay(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
 
   Widget _buildThreadView(
     ChatService chat,
     String? currentUserId,
     List<ChatMessageModel> filteredMessages,
   ) {
+    final typingUsers = chat.typingUsersForChannel(chat.currentChannel?.id);
+
     return Column(
       children: [
         Expanded(
@@ -1175,7 +1516,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                             ),
                             const SizedBox(height: 4),
                             const Text(
-                              'Long-press any message to reply, react, pin, edit, or delete.',
+                              'Long-press any message to reply, react, pin, bookmark, forward, edit, or delete.',
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 fontSize: 13,
@@ -1189,226 +1530,397 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                   : ListView.builder(
                       controller: _scrollController,
                       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-                      itemCount: filteredMessages.length,
-                      itemBuilder: (context, idx) {
-                        final msg = filteredMessages[idx];
-                        final isMe = currentUserId != null && msg.senderId == currentUserId;
-                        final parsed = parseReplyPayload(msg.content);
-                        final reactionsMap = chat.reactions[msg.id] ?? const {};
-                        final isPinned = chat.isPinned(msg.id);
-
-                        return GestureDetector(
-                          onLongPress: () => _openMessageActions(chat, msg, isMe),
-                          child: Align(
-                            alignment:
-                                isMe ? Alignment.centerRight : Alignment.centerLeft,
-                            child: ConstrainedBox(
-                              constraints: BoxConstraints(
-                                maxWidth: MediaQuery.of(context).size.width * 0.78,
-                              ),
-                              child: Container(
-                                margin: const EdgeInsets.symmetric(vertical: 5),
-                                padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-                                decoration: BoxDecoration(
-                                  gradient: isMe
-                                      ? const LinearGradient(
-                                          colors: [
-                                            Color(0xFF4F46E5),
-                                            Color(0xFF6366F1),
-                                          ],
-                                        )
-                                      : null,
-                                  color: isMe ? null : AppColors.card(context),
-                                  borderRadius: BorderRadius.only(
-                                    topLeft: const Radius.circular(18),
-                                    topRight: const Radius.circular(18),
-                                    bottomLeft: Radius.circular(isMe ? 18 : 6),
-                                    bottomRight: Radius.circular(isMe ? 6 : 18),
-                                  ),
-                                  border: isMe
-                                      ? null
-                                      : Border.all(color: AppColors.cardBorder(context)),
-                                  boxShadow: const [
-                                    BoxShadow(
-                                      color: Color(0x0A0F172A),
-                                      blurRadius: 8,
-                                      offset: Offset(0, 2),
-                                    ),
-                                  ],
-                                ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    if (!isMe || isPinned)
-                                      Padding(
-                                        padding: const EdgeInsets.only(bottom: 4),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            if (!isMe)
-                                              Text(
-                                                msg.sender.fullName,
-                                                style: const TextStyle(
-                                                  fontSize: 11.5,
-                                                  fontWeight: FontWeight.w800,
-                                                  color: AppColors.accentIndigo,
-                                                ),
-                                              ),
-                                            if (isPinned) ...[
-                                              const SizedBox(width: 6),
-                                              Icon(
-                                                Icons.push_pin_rounded,
-                                                size: 12,
-                                                color: isMe
-                                                    ? Colors.amber.shade200
-                                                    : AppColors.warning,
-                                              ),
-                                            ],
-                                          ],
-                                        ),
-                                      ),
-                                    if (parsed.reply != null && !msg.isDeleted)
-                                      Container(
-                                        margin: const EdgeInsets.only(bottom: 6),
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 10,
-                                          vertical: 6,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: isMe
-                                              ? Colors.white.withValues(alpha: 0.14)
-                                              : AppColors.inputFill,
-                                          borderRadius: BorderRadius.circular(10),
-                                          border: Border(
-                                            left: BorderSide(
-                                              width: 3,
-                                              color: isMe
-                                                  ? Colors.white70
-                                                  : AppColors.accentIndigo,
-                                            ),
-                                          ),
-                                        ),
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              parsed.reply!.senderName,
-                                              style: TextStyle(
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.w700,
-                                                color: isMe
-                                                    ? Colors.white
-                                                    : AppColors.accentIndigo,
-                                              ),
-                                            ),
-                                            Text(
-                                              parsed.reply!.snippet,
-                                              maxLines: 2,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                fontSize: 11.5,
-                                                color: isMe
-                                                    ? Colors.white70
-                                                    : AppColors.textSecondary,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    Text(
-                                      msg.isDeleted ? 'Message removed' : parsed.body,
-                                      style: TextStyle(
-                                        fontSize: 14,
-                                        height: 1.38,
-                                        fontStyle: msg.isDeleted
-                                            ? FontStyle.italic
-                                            : FontStyle.normal,
-                                        color: isMe
-                                            ? Colors.white
-                                            : AppColors.textMain(context),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 5),
-                                    Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Text(
-                                          '${msg.createdAt.hour.toString().padLeft(2, '0')}:${msg.createdAt.minute.toString().padLeft(2, '0')}',
-                                          style: TextStyle(
-                                            fontSize: 10.5,
-                                            color: isMe
-                                                ? Colors.white70
-                                                : AppColors.textMuted(context),
-                                          ),
-                                        ),
-                                        if (msg.isEdited) ...[
-                                          const SizedBox(width: 4),
-                                          Text(
-                                            'edited',
-                                            style: TextStyle(
-                                              fontSize: 10,
-                                              color: isMe
-                                                  ? Colors.white70
-                                                  : AppColors.textMuted(context),
-                                            ),
-                                          ),
-                                        ],
-                                        if (isMe && !msg.isDeleted) ...[
-                                          const SizedBox(width: 4),
-                                          const Icon(
-                                            Icons.done_all_rounded,
-                                            size: 14,
-                                            color: Colors.white70,
-                                          ),
-                                        ],
-                                      ],
-                                    ),
-                                    if (reactionsMap.isNotEmpty) ...[
-                                      const SizedBox(height: 6),
-                                      Wrap(
-                                        spacing: 6,
-                                        runSpacing: 4,
-                                        children: reactionsMap.entries.map((entry) {
-                                          return InkWell(
-                                            onTap: () =>
-                                                chat.toggleReaction(msg.id, entry.key),
-                                            child: Container(
-                                              padding: const EdgeInsets.symmetric(
-                                                horizontal: 7,
-                                                vertical: 2,
-                                              ),
-                                              decoration: BoxDecoration(
-                                                color: isMe
-                                                    ? Colors.white.withValues(alpha: 0.18)
-                                                    : AppColors.pastelPeriwinkle(context),
-                                                borderRadius:
-                                                    BorderRadius.circular(12),
-                                              ),
-                                              child: Text(
-                                                '${entry.key} ${entry.value}',
-                                                style: TextStyle(
-                                                  fontSize: 11,
-                                                  fontWeight: FontWeight.w600,
-                                                  color: isMe
-                                                      ? Colors.white
-                                                      : AppColors.textMain(context),
-                                                ),
-                                              ),
-                                            ),
-                                          );
-                                        }).toList(),
-                                      ),
-                                    ],
-                                  ],
+                      itemCount: filteredMessages.length + (chat.hasMoreMessages ? 1 : 0),
+                      itemBuilder: (context, rawIdx) {
+                        if (chat.hasMoreMessages && rawIdx == 0) {
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: Center(
+                              child: OutlinedButton.icon(
+                                onPressed: chat.isLoadingOlder
+                                    ? null
+                                    : () => unawaited(chat.loadOlderMessages()),
+                                icon: chat.isLoadingOlder
+                                    ? const SizedBox(
+                                        width: 14,
+                                        height: 14,
+                                        child: CircularProgressIndicator(strokeWidth: 2),
+                                      )
+                                    : const Icon(Icons.keyboard_arrow_up_rounded, size: 16),
+                                label: Text(
+                                  chat.isLoadingOlder ? 'Loading older…' : 'Load older messages',
                                 ),
                               ),
                             ),
-                          ),
+                          );
+                        }
+
+                        final idx = chat.hasMoreMessages ? rawIdx - 1 : rawIdx;
+                        final msg = filteredMessages[idx];
+                        final isMe = currentUserId != null && msg.senderId == currentUserId;
+                        final parsed = parseReplyPayload(msg.content);
+                        final isPinned = msg.isPinned || chat.isPinned(msg.id);
+                        final showDateChip = idx == 0 ||
+                            !_isSameCalendarDay(
+                              filteredMessages[idx - 1].createdAt,
+                              msg.createdAt,
+                            );
+
+                        final Widget messageWidget = msg.isDeleted
+                            ? Align(
+                                alignment:
+                                    isMe ? Alignment.centerRight : Alignment.centerLeft,
+                                child: Container(
+                                  margin: const EdgeInsets.symmetric(vertical: 4),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 6,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.card(context).withValues(alpha: 0.7),
+                                    borderRadius: BorderRadius.circular(20),
+                                    border: Border.all(color: AppColors.cardBorder(context)),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.block_rounded,
+                                        size: 13,
+                                        color: AppColors.textMuted(context),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        'This message was deleted',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontStyle: FontStyle.italic,
+                                          color: AppColors.textMuted(context),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              )
+                            : GestureDetector(
+                                onLongPress: () => _openMessageActions(chat, msg, isMe),
+                                child: Align(
+                                  alignment:
+                                      isMe ? Alignment.centerRight : Alignment.centerLeft,
+                                  child: ConstrainedBox(
+                                    constraints: BoxConstraints(
+                                      maxWidth: MediaQuery.of(context).size.width * 0.76,
+                                    ),
+                                    child: Container(
+                                      margin: const EdgeInsets.symmetric(vertical: 5),
+                                      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+                                      decoration: BoxDecoration(
+                                        gradient: isMe
+                                            ? const LinearGradient(
+                                                colors: [
+                                                  Color(0xFF4F46E5),
+                                                  Color(0xFF6366F1),
+                                                ],
+                                              )
+                                            : null,
+                                        color: isMe ? null : AppColors.card(context),
+                                        borderRadius: BorderRadius.only(
+                                          topLeft: const Radius.circular(18),
+                                          topRight: const Radius.circular(18),
+                                          bottomLeft: Radius.circular(isMe ? 18 : 6),
+                                          bottomRight: Radius.circular(isMe ? 6 : 18),
+                                        ),
+                                        border: isMe
+                                            ? null
+                                            : Border.all(color: AppColors.cardBorder(context)),
+                                        boxShadow: const [
+                                          BoxShadow(
+                                            color: Color(0x0A0F172A),
+                                            blurRadius: 8,
+                                            offset: Offset(0, 2),
+                                          ),
+                                        ],
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          if (!isMe || isPinned)
+                                            Padding(
+                                              padding: const EdgeInsets.only(bottom: 4),
+                                              child: Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  if (!isMe)
+                                                    Text(
+                                                      msg.sender.fullName,
+                                                      style: const TextStyle(
+                                                        fontSize: 11.5,
+                                                        fontWeight: FontWeight.w800,
+                                                        color: AppColors.accentIndigo,
+                                                      ),
+                                                    ),
+                                                  if (isPinned) ...[
+                                                    const SizedBox(width: 6),
+                                                    Icon(
+                                                      Icons.push_pin_rounded,
+                                                      size: 12,
+                                                      color: isMe
+                                                          ? Colors.amber.shade200
+                                                          : AppColors.warning,
+                                                    ),
+                                                  ],
+                                                ],
+                                              ),
+                                            ),
+                                          if (msg.forwardedFromId != null)
+                                            Padding(
+                                              padding: const EdgeInsets.only(bottom: 4),
+                                              child: Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Icon(
+                                                    Icons.forward_rounded,
+                                                    size: 12,
+                                                    color: isMe
+                                                        ? Colors.white70
+                                                        : AppColors.textMuted(context),
+                                                  ),
+                                                  const SizedBox(width: 4),
+                                                  Text(
+                                                    'Forwarded',
+                                                    style: TextStyle(
+                                                      fontSize: 10.5,
+                                                      fontStyle: FontStyle.italic,
+                                                      color: isMe
+                                                          ? Colors.white70
+                                                          : AppColors.textMuted(context),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          if (msg.replyTo != null || parsed.reply != null)
+                                            Container(
+                                              margin: const EdgeInsets.only(bottom: 6),
+                                              padding: const EdgeInsets.symmetric(
+                                                horizontal: 10,
+                                                vertical: 6,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: isMe
+                                                    ? Colors.white.withValues(alpha: 0.14)
+                                                    : AppColors.inputFill,
+                                                borderRadius: BorderRadius.circular(10),
+                                                border: Border(
+                                                  left: BorderSide(
+                                                    width: 3,
+                                                    color: isMe
+                                                        ? Colors.white70
+                                                        : AppColors.accentIndigo,
+                                                  ),
+                                                ),
+                                              ),
+                                              child: Column(
+                                                crossAxisAlignment: CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    msg.replyTo?.senderName ??
+                                                        parsed.reply!.senderName,
+                                                    style: TextStyle(
+                                                      fontSize: 11,
+                                                      fontWeight: FontWeight.w700,
+                                                      color: isMe
+                                                          ? Colors.white
+                                                          : AppColors.accentIndigo,
+                                                    ),
+                                                  ),
+                                                  Text(
+                                                    msg.replyTo != null
+                                                        ? (msg.replyTo!.isDeleted
+                                                            ? 'This message was deleted'
+                                                            : (msg.replyTo!.content.isNotEmpty
+                                                                ? msg.replyTo!.content
+                                                                : (msg.replyTo!.fileName ?? 'Attachment')))
+                                                        : parsed.reply!.snippet,
+                                                    maxLines: 2,
+                                                    overflow: TextOverflow.ellipsis,
+                                                    style: TextStyle(
+                                                      fontSize: 11.5,
+                                                      color: isMe
+                                                          ? Colors.white70
+                                                          : AppColors.textSecondary,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          Text(
+                                            parsed.body,
+                                            style: TextStyle(
+                                              fontSize: 14,
+                                              height: 1.38,
+                                              color: isMe
+                                                  ? Colors.white
+                                                  : AppColors.textMain(context),
+                                            ),
+                                          ),
+                                          const SizedBox(height: 5),
+                                          Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              if (msg.isSaved) ...[
+                                                Icon(
+                                                  Icons.bookmark_rounded,
+                                                  size: 12,
+                                                  color: isMe
+                                                      ? Colors.amber.shade200
+                                                      : AppColors.accentIndigo,
+                                                ),
+                                                const SizedBox(width: 4),
+                                              ],
+                                              Text(
+                                                '${msg.createdAt.hour.toString().padLeft(2, '0')}:${msg.createdAt.minute.toString().padLeft(2, '0')}',
+                                                style: TextStyle(
+                                                  fontSize: 10.5,
+                                                  color: isMe
+                                                      ? Colors.white70
+                                                      : AppColors.textMuted(context),
+                                                ),
+                                              ),
+                                              if (msg.isEdited) ...[
+                                                const SizedBox(width: 4),
+                                                Text(
+                                                  'edited',
+                                                  style: TextStyle(
+                                                    fontSize: 10,
+                                                    color: isMe
+                                                        ? Colors.white70
+                                                        : AppColors.textMuted(context),
+                                                  ),
+                                                ),
+                                              ],
+                                              if (isMe) ...[
+                                                const SizedBox(width: 4),
+                                                Icon(
+                                                  Icons.done_all_rounded,
+                                                  size: 14,
+                                                  color: msg.readByCount > 0
+                                                      ? Colors.lightBlueAccent
+                                                      : Colors.white70,
+                                                ),
+                                              ],
+                                            ],
+                                          ),
+                                          if (msg.reactionsSummary.isNotEmpty) ...[
+                                            const SizedBox(height: 6),
+                                            Wrap(
+                                              spacing: 6,
+                                              runSpacing: 4,
+                                              children: msg.reactionsSummary.map((r) {
+                                                return InkWell(
+                                                  onTap: () =>
+                                                      chat.toggleReaction(msg.id, r.emoji),
+                                                  child: Container(
+                                                    padding: const EdgeInsets.symmetric(
+                                                      horizontal: 8,
+                                                      vertical: 2,
+                                                    ),
+                                                    decoration: BoxDecoration(
+                                                      color: r.reactedByMe
+                                                          ? AppColors.accentIndigo.withValues(alpha: 0.25)
+                                                          : (isMe
+                                                              ? Colors.white.withValues(alpha: 0.18)
+                                                              : AppColors.pastelPeriwinkle(context)),
+                                                      borderRadius: BorderRadius.circular(12),
+                                                      border: r.reactedByMe
+                                                          ? Border.all(color: AppColors.accentIndigo)
+                                                          : null,
+                                                    ),
+                                                    child: Text(
+                                                      '${r.emoji} ${r.count}',
+                                                      style: TextStyle(
+                                                        fontSize: 11,
+                                                        fontWeight: FontWeight.w600,
+                                                        color: isMe
+                                                            ? Colors.white
+                                                            : AppColors.textMain(context),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                );
+                                              }).toList(),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              );
+
+                        if (!showDateChip) {
+                          return messageWidget;
+                        }
+                        return Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.card(context),
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(color: AppColors.cardBorder(context)),
+                                ),
+                                child: Text(
+                                  _formatDateLabel(msg.createdAt),
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.textMuted(context),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            messageWidget,
+                          ],
                         );
                       },
                     ),
         ),
+        if (typingUsers.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+            child: Row(
+              children: [
+                const SizedBox(
+                  width: 8,
+                  height: 8,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: AppColors.accentIndigo,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  typingUsers.length == 1
+                      ? '${typingUsers.first.name} is typing…'
+                      : '${typingUsers.take(2).map((t) => t.name).join(', ')} are typing…',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.accentIndigo,
+                  ),
+                ),
+              ],
+            ),
+          ),
         _buildComposer(chat),
       ],
     );
@@ -1437,9 +1949,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                 child: Row(
                   children: [
                     Icon(
-                      _editingMessage != null
-                          ? Icons.edit_rounded
-                          : Icons.reply_rounded,
+                      _editingMessage != null ? Icons.edit_rounded : Icons.reply_rounded,
                       size: 16,
                       color: AppColors.primary,
                     ),
@@ -1483,11 +1993,11 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                     return InkWell(
                       borderRadius: BorderRadius.circular(14),
                       onTap: () {
-                        _messageController.text =
-                            '${_messageController.text}$emoji';
+                        _messageController.text = '${_messageController.text}$emoji';
                         _messageController.selection = TextSelection.fromPosition(
                           TextPosition(offset: _messageController.text.length),
                         );
+                        _onComposerChanged(chat, _messageController.text);
                       },
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -1519,6 +2029,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                   child: TextField(
                     controller: _messageController,
                     textInputAction: TextInputAction.send,
+                    onChanged: (val) => _onComposerChanged(chat, val),
                     onSubmitted: (_) => _handleSubmitMessage(chat),
                     decoration: InputDecoration(
                       isDense: true,
@@ -1706,7 +2217,9 @@ class _RoomsDirectory extends StatelessWidget {
                   ),
                   subtitle: Text(
                     room.description ??
-                        (room.isDirect ? room.friend?.email ?? 'Direct peer chat' : 'Campus discussion channel'),
+                        (room.isDirect
+                            ? room.friend?.email ?? 'Direct peer chat'
+                            : 'Campus discussion channel'),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),

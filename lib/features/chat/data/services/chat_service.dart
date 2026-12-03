@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -21,12 +24,26 @@ class ChatService extends ChangeNotifier {
 
   io.Socket? _socket;
   bool _disposed = false;
+  Timer? _draftTimer;
+  final Map<String, Timer> _typingExpiryTimers = {};
+  final Set<String> _markedReadIds = {};
+  static final Random _secureRandom = Random.secure();
 
   List<ChatChannelModel> channels = const [];
   List<ChatChannelModel> directChats = const [];
   ChatChannelModel? currentChannel;
   List<ChatMessageModel> messages = const [];
+  bool hasMoreMessages = false;
+  bool isLoadingOlder = false;
+  String? _nextCursor;
+
   List<OnlineMemberModel> onlineMembers = const [];
+  final Map<String, List<TypingUserModel>> typingByChannel = {};
+  final Map<String, String> draftsByChannel = {};
+  List<SavedMessageRecordModel> savedItems = const [];
+  bool isLoadingSaved = false;
+
+  // Retained for backward compatibility with helper callers
   final Map<String, Map<String, int>> reactions = {};
   final Map<String, Set<String>> pinnedMessageIds = {};
 
@@ -41,6 +58,14 @@ class ChatService extends ChangeNotifier {
   List<BlockedUserModel> blockedUsers = const [];
   List<CircleSearchUserModel> directoryUsers = const [];
   List<CircleMessageSearchHitModel> circleSearchHits = const [];
+
+  // Cross-device & Adaptive Multi-Call State
+  List<ActiveLocalCallEntry> activeCalls = const [];
+  String? focusedSessionId;
+  bool isCallMinimized = false;
+  List<ActiveCallSessionModel> availableRemoteCalls = const [];
+  CallNetworkProfile defaultNetworkProfile = CallNetworkProfile.auto;
+  IncomingCallInviteModel? incomingCall;
 
   ChatService({
     required this.dio,
@@ -61,11 +86,40 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  bool get _isDetachedTestClient =>
+      _isWidgetTestEnvironment() && dio.options.baseUrl.isEmpty;
+
+  static String _generateClientMessageId() {
+    final bytes = List<int>.generate(12, (_) => _secureRandom.nextInt(256));
+    final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+    return 'cmsg-$hex';
+  }
+
+  ActiveLocalCallEntry? get focusedCall {
+    if (activeCalls.isEmpty) return null;
+    if (focusedSessionId != null) {
+      final found = activeCalls.where((c) => c.sessionId == focusedSessionId).firstOrNull;
+      if (found != null) return found;
+    }
+    return activeCalls.first;
+  }
+
+  List<TypingUserModel> typingUsersForChannel(String? channelId) {
+    if (channelId == null) return const [];
+    return typingByChannel[channelId] ?? const [];
+  }
+
+  String draftForChannel(String? channelId) {
+    if (channelId == null) return '';
+    return draftsByChannel[channelId] ?? '';
+  }
+
   Future<void> initialize() async {
     await Future.wait([
       fetchRooms(),
       registerCurrentDevice(),
       fetchCircleMe(),
+      fetchActiveCalls(),
       _connectSocket(),
     ]);
   }
@@ -115,18 +169,26 @@ class ChatService extends ChangeNotifier {
       if (currentChannel != null && incoming.channelId != currentChannel!.id) {
         return;
       }
-      if (!messages.any((m) => m.id == incoming.id)) {
+      final existingIdx = messages.indexWhere(
+        (m) =>
+            m.id == incoming.id ||
+            (incoming.clientMessageId != null &&
+                m.clientMessageId == incoming.clientMessageId),
+      );
+      if (existingIdx != -1) {
+        final next = [...messages];
+        next[existingIdx] = incoming;
+        messages = next;
+      } else {
         messages = [...messages, incoming];
-        _safeNotify();
       }
+      _safeNotify();
     });
 
     socket.on('message_edited', (data) {
       if (data is! Map<String, dynamic>) return;
       final updated = ChatMessageModel.fromJson(data);
-      messages = messages
-          .map((m) => m.id == updated.id ? updated : m)
-          .toList();
+      messages = messages.map((m) => m.id == updated.id ? updated : m).toList();
       _safeNotify();
     });
 
@@ -139,15 +201,139 @@ class ChatService extends ChangeNotifier {
         messages = messages.where((m) => m.id != messageId).toList();
       } else {
         messages = messages
-            .map((m) => m.id == messageId
-                ? m.copyWith(
-                    content: 'Message removed',
-                    isDeleted: true,
-                  )
-                : m)
+            .map(
+              (m) => m.id == messageId
+                  ? m.copyWith(content: 'This message was deleted', isDeleted: true)
+                  : m,
+            )
             .toList();
       }
       _safeNotify();
+    });
+
+    socket.on('circle:reaction:updated', (data) {
+      if (data is! Map<String, dynamic>) return;
+      final messageId = data['messageId'] as String?;
+      final rawSummary = data['reactionsSummary'];
+      if (messageId == null || rawSummary is! List) return;
+      final summary = rawSummary
+          .whereType<Map<String, dynamic>>()
+          .map(ReactionSummaryModel.fromJson)
+          .toList();
+      messages = messages
+          .map((m) => m.id == messageId ? m.copyWith(reactionsSummary: summary) : m)
+          .toList();
+      _safeNotify();
+    });
+
+    socket.on('circle:pin:updated', (data) {
+      if (data is! Map<String, dynamic>) return;
+      final messageId = data['messageId'] as String?;
+      final channelId = data['channelId'] as String?;
+      final isPinnedFlag = data['isPinned'] as bool? ?? false;
+      if (messageId == null) return;
+
+      if (channelId != null) {
+        final pinSet = Set<String>.from(pinnedMessageIds[channelId] ?? const {});
+        if (isPinnedFlag) {
+          pinSet.add(messageId);
+        } else {
+          pinSet.remove(messageId);
+        }
+        pinnedMessageIds[channelId] = pinSet;
+      }
+
+      messages = messages
+          .map((m) => m.id == messageId ? m.copyWith(isPinned: isPinnedFlag) : m)
+          .toList();
+      _safeNotify();
+    });
+
+    socket.on('circle:read:updated', (data) {
+      if (data is! Map<String, dynamic>) return;
+      final messageId = data['messageId'] as String?;
+      if (messageId == null) return;
+      messages = messages
+          .map((m) => m.id == messageId ? m.copyWith(readByCount: m.readByCount + 1) : m)
+          .toList();
+      _safeNotify();
+    });
+
+    socket.on('circle:typing:update', (data) {
+      if (data is! Map<String, dynamic>) return;
+      final channelId = data['channelId'] as String?;
+      final userId = data['userId'] as String?;
+      final name = (data['name'] as String?) ?? 'Peer';
+      final isTyping = data['isTyping'] as bool? ?? false;
+      if (channelId == null || userId == null || userId == circleMe?.userId) {
+        return;
+      }
+      final timerKey = '$channelId::$userId';
+      _typingExpiryTimers.remove(timerKey)?.cancel();
+
+      final currentList = List<TypingUserModel>.from(typingByChannel[channelId] ?? const []);
+      currentList.removeWhere((t) => t.userId == userId);
+      if (isTyping) {
+        currentList.add(TypingUserModel(userId: userId, name: name));
+        _typingExpiryTimers[timerKey] = Timer(const Duration(seconds: 4), () {
+          final updated = List<TypingUserModel>.from(typingByChannel[channelId] ?? const []);
+          updated.removeWhere((t) => t.userId == userId);
+          typingByChannel[channelId] = updated;
+          _safeNotify();
+        });
+      }
+      typingByChannel[channelId] = currentList;
+      _safeNotify();
+    });
+
+    socket.on('call:incoming', (data) {
+      if (data is! Map<String, dynamic>) return;
+      final invite = IncomingCallInviteModel.fromJson(data);
+      if (invite.callerId == circleMe?.userId) return;
+      incomingCall = invite;
+      unawaited(fetchActiveCalls());
+      _safeNotify();
+    });
+
+    socket.on('call:ended', (data) {
+      incomingCall = null;
+      if (data is Map<String, dynamic>) {
+        final endedSession = data['sessionId'] as String?;
+        final endedChannel = data['channelId'] as String?;
+        activeCalls = activeCalls
+            .where((c) => c.sessionId != endedSession && c.channelId != endedChannel)
+            .toList();
+        if (focusedSessionId != null &&
+            !activeCalls.any((c) => c.sessionId == focusedSessionId)) {
+          focusedSessionId = activeCalls.firstOrNull?.sessionId;
+        }
+      } else {
+        activeCalls = const [];
+        focusedSessionId = null;
+      }
+      unawaited(fetchActiveCalls());
+      _safeNotify();
+    });
+
+    socket.on('circle:call:transferred', (data) {
+      if (data is Map<String, dynamic>) {
+        final sessionId = data['sessionId'] as String?;
+        final fromKey = data['fromDeviceKey'] as String?;
+        final targetKey = data['targetDeviceKey'] as String?;
+        final myKey = currentDeviceKey();
+        if (sessionId != null && fromKey == myKey && targetKey != myKey) {
+          activeCalls = activeCalls.where((c) => c.sessionId != sessionId).toList();
+          if (focusedSessionId == sessionId) {
+            focusedSessionId = activeCalls.firstOrNull?.sessionId;
+          }
+          _safeNotify();
+        }
+      }
+      unawaited(fetchActiveCalls());
+    });
+
+    socket.on('circle:call:state', (_) {
+      unawaited(fetchActiveCalls());
     });
   }
 
@@ -186,7 +372,7 @@ class ChatService extends ChangeNotifier {
           await selectChannel(directChats.first);
         }
       }
-    } catch (e) {
+    } catch (_) {
       errorMessage = 'Could not sync campus channels. Pull down to retry.';
     } finally {
       isLoadingChannels = false;
@@ -203,38 +389,145 @@ class ChatService extends ChangeNotifier {
     currentChannel = channel;
     isLoadingMessages = true;
     messages = const [];
+    hasMoreMessages = false;
+    _nextCursor = null;
     _safeNotify();
 
     _socket?.emit('joinChannel', channel.id);
 
     try {
       final response = await dio.get<dynamic>(
-        '${ApiEndpoints.channels}/${channel.id}/messages',
-        queryParameters: {'limit': 80},
+        ApiEndpoints.circleConversationMessages(channel.id),
+        queryParameters: {'limit': 40},
       );
-      if (response.data is List) {
-        messages = (response.data as List)
-            .whereType<Map<String, dynamic>>()
-            .map(ChatMessageModel.fromJson)
-            .toList();
+      if (response.data is Map<String, dynamic>) {
+        final payload = response.data as Map<String, dynamic>;
+        final rawList = payload['messages'];
+        if (rawList is List) {
+          messages = rawList
+              .whereType<Map<String, dynamic>>()
+              .map(ChatMessageModel.fromJson)
+              .toList();
+        }
+        hasMoreMessages = payload['hasMore'] as bool? ?? false;
+        _nextCursor = payload['nextCursor'] as String?;
       }
     } catch (_) {
-      errorMessage = 'Unable to load message history.';
+      try {
+        final legacyRes = await dio.get<dynamic>(
+          '${ApiEndpoints.channels}/${channel.id}/messages',
+          queryParameters: {'limit': 60},
+        );
+        if (legacyRes.data is List) {
+          messages = (legacyRes.data as List)
+              .whereType<Map<String, dynamic>>()
+              .map(ChatMessageModel.fromJson)
+              .toList();
+        }
+      } catch (_) {
+        errorMessage = 'Unable to load message history.';
+      }
     } finally {
       isLoadingMessages = false;
       _safeNotify();
     }
+
+    // Load saved server draft if none locally cached yet
+    try {
+      final draftRes = await dio.get<dynamic>(
+        ApiEndpoints.circleConversationDraft(channel.id),
+      );
+      if (draftRes.data is Map<String, dynamic>) {
+        final content = (draftRes.data as Map<String, dynamic>)['content'] as String?;
+        if (content != null && content.isNotEmpty && (draftsByChannel[channel.id] ?? '').isEmpty) {
+          draftsByChannel[channel.id] = content;
+          _safeNotify();
+        }
+      }
+    } catch (_) {
+      // Optional draft fetch
+    }
   }
 
-  Future<void> sendMessage(String content) async {
+  Future<void> loadOlderMessages() async {
+    final channel = currentChannel;
+    final cursor = _nextCursor;
+    if (channel == null || cursor == null || !hasMoreMessages || isLoadingOlder) {
+      return;
+    }
+    isLoadingOlder = true;
+    _safeNotify();
+    try {
+      final response = await dio.get<dynamic>(
+        ApiEndpoints.circleConversationMessages(channel.id),
+        queryParameters: {'cursor': cursor, 'limit': 40},
+      );
+      if (response.data is Map<String, dynamic>) {
+        final payload = response.data as Map<String, dynamic>;
+        final older = (payload['messages'] as List? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(ChatMessageModel.fromJson)
+            .toList();
+        final existingIds = messages.map((m) => m.id).toSet();
+        final merged = [
+          ...older.where((m) => !existingIds.contains(m.id)),
+          ...messages,
+        ];
+        messages = merged;
+        hasMoreMessages = payload['hasMore'] as bool? ?? false;
+        _nextCursor = payload['nextCursor'] as String?;
+      }
+    } catch (_) {
+      // Keep loaded messages intact on failure
+    } finally {
+      isLoadingOlder = false;
+      _safeNotify();
+    }
+  }
+
+  Future<void> sendMessage(
+    String content, {
+    String? replyToId,
+  }) async {
     final trimmed = content.trim();
     final channel = currentChannel;
     if (trimmed.isEmpty || channel == null) return;
 
-    _socket?.emit('sendMessage', {
-      'channelId': channel.id,
-      'content': trimmed,
-    });
+    final clientMessageId = _generateClientMessageId();
+    draftsByChannel[channel.id] = '';
+    unawaited(_persistDraftNow(channel.id, '', null));
+    emitTyping(false);
+
+    if (_socket != null && _socket!.connected) {
+      _socket!.emit('circle:message:send', {
+        'channelId': channel.id,
+        'content': trimmed,
+        'clientMessageId': clientMessageId,
+        'replyToId': ?replyToId,
+      });
+      return;
+    }
+
+    try {
+      final res = await dio.post<dynamic>(
+        ApiEndpoints.circleConversationMessages(channel.id),
+        data: {
+          'content': trimmed,
+          'clientMessageId': clientMessageId,
+          'replyToId': ?replyToId,
+        },
+      );
+      if (res.data is Map<String, dynamic>) {
+        final created = ChatMessageModel.fromJson(res.data as Map<String, dynamic>);
+        if (!messages.any((m) => m.id == created.id)) {
+          messages = [...messages, created];
+          _safeNotify();
+        }
+      }
+    } catch (_) {
+      errorMessage = 'Failed to send message. Check connection.';
+      _safeNotify();
+    }
   }
 
   void editMessage(String messageId, String newContent) {
@@ -258,6 +551,62 @@ class ChatService extends ChangeNotifier {
       'channelId': channel.id,
       'mode': mode,
     });
+  }
+
+  void saveDraft(String channelId, String content, {String? replyToId}) {
+    draftsByChannel[channelId] = content;
+    _draftTimer?.cancel();
+    _draftTimer = Timer(const Duration(milliseconds: 450), () {
+      unawaited(_persistDraftNow(channelId, content, replyToId));
+    });
+  }
+
+  Future<void> _persistDraftNow(
+    String channelId,
+    String content,
+    String? replyToId,
+  ) async {
+    if (_isDetachedTestClient) return;
+    try {
+      await dio.put<dynamic>(
+        ApiEndpoints.circleConversationDraft(channelId),
+        data: {
+          'content': content,
+          'replyToId': ?replyToId,
+        },
+      );
+    } catch (_) {
+      // Draft persistence best-effort when offline
+    }
+  }
+
+  void emitTyping(bool isTyping) {
+    final channel = currentChannel;
+    if (channel == null || _socket == null || !_socket!.connected) return;
+    _socket!.emit(isTyping ? 'circle:typing:start' : 'circle:typing:stop', {
+      'channelId': channel.id,
+    });
+  }
+
+  void markRead(String messageId) {
+    final channel = currentChannel;
+    if (channel == null || _markedReadIds.contains(messageId)) return;
+    _markedReadIds.add(messageId);
+    if (_socket != null && _socket!.connected) {
+      _socket!.emit('circle:read:update', {
+        'channelId': channel.id,
+        'messageId': messageId,
+      });
+    } else if (!_isDetachedTestClient) {
+      unawaited(
+        dio
+            .post<dynamic>(
+              ApiEndpoints.circleConversationRead(channel.id),
+              data: {'messageId': messageId},
+            )
+            .catchError((_) => Response<dynamic>(requestOptions: RequestOptions(path: ''))),
+      );
+    }
   }
 
   Future<String?> createChannel(String name, {String? description}) async {
@@ -318,29 +667,173 @@ class ChatService extends ChangeNotifier {
   }
 
   void toggleReaction(String messageId, String emoji) {
+    // Immediate optimistic summary update
+    messages = messages.map((msg) {
+      if (msg.id != messageId) return msg;
+      final list = List<ReactionSummaryModel>.from(msg.reactionsSummary);
+      final idx = list.indexWhere((r) => r.emoji == emoji);
+      if (idx != -1) {
+        final curr = list[idx];
+        final nextCount = curr.reactedByMe ? curr.count - 1 : curr.count + 1;
+        if (nextCount <= 0) {
+          list.removeAt(idx);
+        } else {
+          list[idx] = ReactionSummaryModel(
+            emoji: emoji,
+            count: nextCount,
+            reactedByMe: !curr.reactedByMe,
+          );
+        }
+      } else {
+        list.add(ReactionSummaryModel(emoji: emoji, count: 1, reactedByMe: true));
+      }
+      return msg.copyWith(reactionsSummary: list);
+    }).toList();
+
     final map = Map<String, int>.from(reactions[messageId] ?? const {});
     map[emoji] = (map[emoji] ?? 0) + 1;
     reactions[messageId] = map;
     _safeNotify();
+
+    unawaited(_persistReaction(messageId, emoji));
+  }
+
+  Future<void> _persistReaction(String messageId, String emoji) async {
+    if (_isDetachedTestClient) return;
+    try {
+      final res = await dio.post<dynamic>(
+        ApiEndpoints.circleMessageReactions(messageId),
+        data: {'emoji': emoji},
+      );
+      if (res.data is Map<String, dynamic>) {
+        final rawSummary = (res.data as Map<String, dynamic>)['reactionsSummary'];
+        if (rawSummary is List) {
+          final summary = rawSummary
+              .whereType<Map<String, dynamic>>()
+              .map(ReactionSummaryModel.fromJson)
+              .toList();
+          messages = messages
+              .map((m) => m.id == messageId ? m.copyWith(reactionsSummary: summary) : m)
+              .toList();
+          _safeNotify();
+        }
+      }
+    } catch (_) {
+      // Keep local state in test/offline runs
+    }
   }
 
   void togglePin(String messageId) {
+    final currentlyPinned = isPinned(messageId);
     final channelId = currentChannel?.id;
-    if (channelId == null) return;
-    final currentSet = Set<String>.from(pinnedMessageIds[channelId] ?? const {});
-    if (currentSet.contains(messageId)) {
-      currentSet.remove(messageId);
-    } else {
-      currentSet.add(messageId);
+    if (channelId != null) {
+      final currentSet = Set<String>.from(pinnedMessageIds[channelId] ?? const {});
+      if (currentlyPinned) {
+        currentSet.remove(messageId);
+      } else {
+        currentSet.add(messageId);
+      }
+      pinnedMessageIds[channelId] = currentSet;
     }
-    pinnedMessageIds[channelId] = currentSet;
+
+    messages = messages
+        .map((m) => m.id == messageId ? m.copyWith(isPinned: !currentlyPinned) : m)
+        .toList();
     _safeNotify();
+
+    if (_isDetachedTestClient) return;
+    unawaited(
+      (currentlyPinned
+              ? dio.delete<dynamic>(ApiEndpoints.circleMessagePin(messageId))
+              : dio.post<dynamic>(ApiEndpoints.circleMessagePin(messageId), data: {}))
+          .catchError((_) => Response<dynamic>(requestOptions: RequestOptions(path: ''))),
+    );
   }
 
   bool isPinned(String messageId) {
+    if (messages.any((m) => m.id == messageId && m.isPinned)) return true;
     final channelId = currentChannel?.id;
     if (channelId == null) return false;
     return pinnedMessageIds[channelId]?.contains(messageId) ?? false;
+  }
+
+  Future<String?> toggleSave(String messageId, {String? note}) async {
+    final target = messages.where((m) => m.id == messageId).firstOrNull;
+    final currentlySaved =
+        target?.isSaved ?? savedItems.any((s) => s.message.id == messageId);
+
+    messages = messages
+        .map((m) => m.id == messageId ? m.copyWith(isSaved: !currentlySaved) : m)
+        .toList();
+    if (currentlySaved) {
+      savedItems = savedItems.where((s) => s.message.id != messageId).toList();
+    } else if (target != null) {
+      savedItems = [
+        SavedMessageRecordModel(
+          id: 'local-$messageId',
+          channelId: target.channelId,
+          note: note,
+          savedAt: DateTime.now(),
+          message: target.copyWith(isSaved: true),
+        ),
+        ...savedItems,
+      ];
+    }
+    _safeNotify();
+
+    if (_isDetachedTestClient) return null;
+    try {
+      if (currentlySaved) {
+        await dio.delete<dynamic>(ApiEndpoints.circleMessageSave(messageId));
+      } else {
+        await dio.post<dynamic>(
+          ApiEndpoints.circleMessageSave(messageId),
+          data: {if (note != null && note.trim().isNotEmpty) 'note': note.trim()},
+        );
+      }
+      return null;
+    } catch (_) {
+      return 'Could not sync bookmark.';
+    }
+  }
+
+  Future<void> fetchSavedMessages() async {
+    if (_isDetachedTestClient) return;
+    isLoadingSaved = true;
+    _safeNotify();
+    try {
+      final res = await dio.get<dynamic>(ApiEndpoints.circleSaved);
+      if (res.data is List) {
+        savedItems = (res.data as List)
+            .whereType<Map<String, dynamic>>()
+            .map(SavedMessageRecordModel.fromJson)
+            .toList();
+      }
+    } catch (_) {
+      // Keep currently cached bookmarks when offline
+    } finally {
+      isLoadingSaved = false;
+      _safeNotify();
+    }
+  }
+
+  Future<String?> forwardMessage(String messageId, String targetChannelId) async {
+    try {
+      final res = await dio.post<dynamic>(
+        ApiEndpoints.circleMessageForward(messageId),
+        data: {'targetChannelId': targetChannelId},
+      );
+      if (res.data is Map<String, dynamic> && currentChannel?.id == targetChannelId) {
+        final forwarded = ChatMessageModel.fromJson(res.data as Map<String, dynamic>);
+        if (!messages.any((m) => m.id == forwarded.id)) {
+          messages = [...messages, forwarded];
+          _safeNotify();
+        }
+      }
+      return null;
+    } catch (_) {
+      return 'Unable to forward message.';
+    }
   }
 
   static String currentPlatformCode() {
@@ -379,6 +872,281 @@ class ChatService extends ChangeNotifier {
       default:
         return 'Northstar Flutter Web';
     }
+  }
+
+  Future<void> fetchActiveCalls() async {
+    if (_isDetachedTestClient) return;
+    try {
+      final res = await dio.get<dynamic>(ApiEndpoints.circleCallsActive);
+      if (res.data is List) {
+        availableRemoteCalls = (res.data as List)
+            .whereType<Map<String, dynamic>>()
+            .map(ActiveCallSessionModel.fromJson)
+            .toList();
+        _safeNotify();
+      }
+    } catch (_) {
+      // Non-blocking if offline
+    }
+  }
+
+  void setDefaultNetworkProfile(CallNetworkProfile profile) {
+    defaultNetworkProfile = profile;
+    _safeNotify();
+  }
+
+  void setCallMinimized(bool minimized) {
+    isCallMinimized = minimized;
+    _safeNotify();
+  }
+
+  void focusOrAddLocalCall(ActiveLocalCallEntry entry) {
+    final held = activeCalls.map((c) => c.copyWith(isOnHold: true)).toList();
+    final idx = held.indexWhere(
+      (c) => c.sessionId == entry.sessionId || c.channelId == entry.channelId,
+    );
+    if (idx != -1) {
+      held[idx] = entry.copyWith(isOnHold: false);
+      activeCalls = held;
+    } else {
+      activeCalls = [...held, entry.copyWith(isOnHold: false)];
+    }
+    focusedSessionId = entry.sessionId;
+    isCallMinimized = false;
+    _safeNotify();
+  }
+
+  Future<String?> startOrJoinCall({
+    required ChatChannelModel channel,
+    bool isVideo = true,
+    CallNetworkProfile? networkProfile,
+  }) async {
+    final profile = networkProfile ?? defaultNetworkProfile;
+    final mode = channel.isDirect ? 'DIRECT_ONE_TO_ONE' : 'GROUP_CALL';
+    final title = channel.isDirect ? channel.displayTitle : '# ${channel.name}';
+
+    try {
+      await dio.post<dynamic>(
+        ApiEndpoints.circleCallsStart,
+        data: {
+          'channelId': channel.id,
+          if (channel.isDirect && channel.friend != null)
+            'targetUserId': channel.friend!.id,
+          'mode': mode,
+          'isVideo': isVideo,
+          'qualityMode': profile.apiValue,
+          'deviceKey': currentDeviceKey(),
+          'platform': currentPlatformCode(),
+        },
+      );
+
+      final tokenRes = await dio.get<dynamic>(
+        ApiEndpoints.circleCallToken(channel.id),
+        queryParameters: {
+          'deviceKey': currentDeviceKey(),
+          'platform': currentPlatformCode(),
+          'networkProfile': profile.apiValue,
+        },
+      );
+
+      final payload = tokenRes.data is Map<String, dynamic>
+          ? tokenRes.data as Map<String, dynamic>
+          : <String, dynamic>{};
+      final sessionMap = payload['session'] is Map<String, dynamic>
+          ? payload['session'] as Map<String, dynamic>
+          : <String, dynamic>{};
+
+      final sessionId = (sessionMap['id'] as String?) ?? 'campus-${channel.id}';
+      final roomName = (payload['roomName'] as String?) ??
+          (sessionMap['roomName'] as String?) ??
+          'campus-${channel.id}';
+      final token = payload['token'] as String?;
+      final serverUrl = payload['serverUrl'] as String?;
+      final identity = payload['identity'] as String?;
+
+      final entry = ActiveLocalCallEntry(
+        sessionId: sessionId,
+        channelId: channel.id,
+        roomName: roomName,
+        title: title,
+        mode: (sessionMap['mode'] as String?) ?? mode,
+        isVideo: isVideo,
+        networkProfile: profile,
+        isOnHold: false,
+        isDirect: channel.isDirect,
+        token: token,
+        serverUrl: serverUrl,
+        identity: identity,
+      );
+
+      focusOrAddLocalCall(entry);
+      unawaited(fetchActiveCalls());
+      return null;
+    } on DioException catch (e) {
+      final msg = e.response?.data is Map
+          ? (e.response?.data as Map)['message']?.toString()
+          : null;
+      return msg ?? 'Could not connect call right now.';
+    } catch (_) {
+      return 'Could not connect call right now.';
+    }
+  }
+
+  Future<String?> joinRemoteSession(ActiveCallSessionModel session) async {
+    final matchingChannel = [...channels, ...directChats]
+        .where((c) => c.id == session.channelId)
+        .firstOrNull;
+    final channel = matchingChannel ??
+        ChatChannelModel(
+          id: session.channelId,
+          name: session.channelName,
+          isDirect: session.isDirect,
+        );
+    return startOrJoinCall(
+      channel: channel,
+      isVideo: session.isVideo,
+      networkProfile: defaultNetworkProfile,
+    );
+  }
+
+  Future<String?> transferCallHere(ActiveCallSessionModel session) async {
+    try {
+      final myKey = currentDeviceKey();
+      final otherDevice = session.joinedDevices
+          .where((d) => d.deviceKey != myKey)
+          .firstOrNull;
+
+      final res = await dio.post<dynamic>(
+        ApiEndpoints.circleCallTransfer(session.id),
+        data: {
+          if (otherDevice != null) 'fromDeviceKey': otherDevice.deviceKey,
+          'targetDeviceKey': myKey,
+          'platform': currentPlatformCode(),
+        },
+      );
+      final payload = res.data is Map<String, dynamic>
+          ? res.data as Map<String, dynamic>
+          : <String, dynamic>{};
+
+      final entry = ActiveLocalCallEntry(
+        sessionId: session.id,
+        channelId: session.channelId,
+        roomName: session.roomName,
+        title: session.isDirect ? 'Direct Call' : '# ${session.channelName}',
+        mode: session.mode,
+        isVideo: session.isVideo,
+        networkProfile: defaultNetworkProfile,
+        isOnHold: false,
+        isDirect: session.isDirect,
+        token: payload['token'] as String?,
+        serverUrl: payload['serverUrl'] as String?,
+        identity: payload['identity'] as String?,
+      );
+      focusOrAddLocalCall(entry);
+      unawaited(fetchActiveCalls());
+      return null;
+    } catch (_) {
+      return 'Unable to transfer call to this device.';
+    }
+  }
+
+  void switchFocusedCall(String sessionId) {
+    activeCalls = activeCalls.map((c) {
+      final nextHold = c.sessionId != sessionId;
+      if (c.isOnHold != nextHold) {
+        unawaited(_patchCallParticipant(c.sessionId, {'isOnHold': nextHold}));
+      }
+      return c.copyWith(isOnHold: nextHold);
+    }).toList();
+    focusedSessionId = sessionId;
+    isCallMinimized = false;
+    _safeNotify();
+  }
+
+  void toggleHoldCall(String sessionId) {
+    activeCalls = activeCalls.map((c) {
+      if (c.sessionId != sessionId) return c;
+      final nextHold = !c.isOnHold;
+      unawaited(_patchCallParticipant(sessionId, {'isOnHold': nextHold}));
+      return c.copyWith(isOnHold: nextHold);
+    }).toList();
+    _safeNotify();
+  }
+
+  void setCallNetworkProfile(String sessionId, CallNetworkProfile profile) {
+    activeCalls = activeCalls
+        .map(
+          (c) => c.sessionId == sessionId ? c.copyWith(networkProfile: profile) : c,
+        )
+        .toList();
+    unawaited(
+      _patchCallParticipant(sessionId, {'networkProfile': profile.apiValue}),
+    );
+    _safeNotify();
+  }
+
+  Future<void> _patchCallParticipant(
+    String sessionId,
+    Map<String, dynamic> patch,
+  ) async {
+    try {
+      await dio.patch<dynamic>(
+        ApiEndpoints.circleCallParticipant(sessionId),
+        data: {
+          'deviceKey': currentDeviceKey(),
+          ...patch,
+        },
+      );
+    } catch (_) {
+      // Non-fatal state sync
+    }
+  }
+
+  Future<void> leaveCall(String sessionId, {bool endForAll = false}) async {
+    activeCalls = activeCalls.where((c) => c.sessionId != sessionId).toList();
+    if (focusedSessionId == sessionId) {
+      focusedSessionId = activeCalls.firstOrNull?.sessionId;
+    }
+    _safeNotify();
+
+    try {
+      await dio.post<dynamic>(
+        ApiEndpoints.circleCallLeave(sessionId),
+        data: {
+          'deviceKey': currentDeviceKey(),
+          'endForAll': endForAll,
+        },
+      );
+      await fetchActiveCalls();
+    } catch (_) {
+      // Best-effort cleanup
+    }
+  }
+
+  Future<void> acceptIncomingCall() async {
+    final invite = incomingCall;
+    incomingCall = null;
+    _safeNotify();
+    if (invite == null) return;
+    final matching = [...channels, ...directChats]
+        .where((c) => c.id == invite.channelId)
+        .firstOrNull;
+    final channel = matching ??
+        ChatChannelModel(
+          id: invite.channelId,
+          name: invite.callerName,
+          isDirect: invite.mode == 'DIRECT_ONE_TO_ONE',
+        );
+    await startOrJoinCall(channel: channel, isVideo: invite.isVideo);
+  }
+
+  void rejectIncomingCall() {
+    final invite = incomingCall;
+    incomingCall = null;
+    if (invite != null) {
+      _socket?.emit('call:reject', {'channelId': invite.channelId});
+    }
+    _safeNotify();
   }
 
   Future<void> fetchCircleMe() async {
@@ -583,6 +1351,11 @@ class ChatService extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _draftTimer?.cancel();
+    for (final timer in _typingExpiryTimers.values) {
+      timer.cancel();
+    }
+    _typingExpiryTimers.clear();
     _socket?.dispose();
     _socket = null;
     super.dispose();

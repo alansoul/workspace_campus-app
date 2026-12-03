@@ -3,12 +3,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:campus_mobile/core/storage/secure_storage_service.dart';
 import 'package:campus_mobile/features/auth/data/auth_repository.dart';
 import 'package:campus_mobile/features/auth/data/models/user_model.dart';
 import 'package:campus_mobile/features/chat/data/models/chat_models.dart';
 import 'package:campus_mobile/features/chat/data/services/chat_service.dart';
 import 'package:campus_mobile/features/chat/presentation/screens/campus_chat_screen.dart';
+import 'package:campus_mobile/features/chat/presentation/widgets/adaptive_video_call_sheet.dart';
 
 class _StubAuthRepository implements AuthRepository {
   @override
@@ -46,7 +48,27 @@ void main() {
     expect(parsed.body, 'Hello campus!');
   });
 
-  testWidgets('CampusChatScreen renders unified Discord/WhatsApp tabs and composer', (
+  test('buildAdaptiveRoomOptions configures Simulcast, Dynacast, and RED/DTX across network tiers', () {
+    final high = buildAdaptiveRoomOptions(CallNetworkProfile.highHd);
+    expect(high.adaptiveStream, isTrue);
+    expect(high.dynacast, isTrue);
+    expect(high.defaultVideoPublishOptions.simulcast, isTrue);
+    expect(high.defaultVideoPublishOptions.videoEncoding?.maxBitrate, 2500000);
+    expect(high.defaultAudioPublishOptions.red, isTrue);
+    expect(high.defaultAudioPublishOptions.dtx, isTrue);
+
+    final low = buildAdaptiveRoomOptions(CallNetworkProfile.lowBandwidth);
+    expect(low.adaptiveStream, isTrue);
+    expect(low.dynacast, isTrue);
+    expect(low.defaultVideoPublishOptions.videoEncoding?.maxBitrate, 220000);
+    expect(low.defaultVideoPublishOptions.videoEncoding?.maxFramerate, 15);
+    expect(low.defaultAudioPublishOptions.encoding, lk.AudioEncoding.presetSpeech);
+
+    final audioOnly = buildAdaptiveRoomOptions(CallNetworkProfile.audioOnly);
+    expect(audioOnly.defaultVideoPublishOptions.simulcast, isFalse);
+  });
+
+  testWidgets('CampusChatScreen renders unified Discord/WhatsApp tabs, composer, typing, and slim deleted pill', (
     tester,
   ) async {
     final service = ChatService(
@@ -58,6 +80,43 @@ void main() {
       ChatChannelModel(id: 'ch-1', name: 'general', description: 'Main campus'),
     ];
     service.currentChannel = service.channels.first;
+    service.hasMoreMessages = true;
+    service.typingByChannel['ch-1'] = const [
+      TypingUserModel(userId: 'u-2', name: 'Aarav'),
+    ];
+    service.messages = [
+      ChatMessageModel(
+        id: 'm-1',
+        channelId: 'ch-1',
+        senderId: 'u-2',
+        content: 'Shared OS notes',
+        forwardedFromId: 'orig-1',
+        createdAt: DateTime.now(),
+        reactionsSummary: const [
+          ReactionSummaryModel(emoji: '🔥', count: 3, reactedByMe: true),
+        ],
+        sender: const ChatSenderModel(
+          id: 'u-2',
+          fullName: 'Aarav',
+          email: 'aarav@campus.edu',
+          role: 'STUDENT',
+        ),
+      ),
+      ChatMessageModel(
+        id: 'm-2',
+        channelId: 'ch-1',
+        senderId: 'u-2',
+        content: '',
+        isDeleted: true,
+        createdAt: DateTime.now(),
+        sender: const ChatSenderModel(
+          id: 'u-2',
+          fullName: 'Aarav',
+          email: 'aarav@campus.edu',
+          role: 'STUDENT',
+        ),
+      ),
+    ];
 
     await tester.pumpWidget(
       ProviderScope(
@@ -76,11 +135,18 @@ void main() {
     expect(find.text('Channels (1)'), findsOneWidget);
     expect(find.text('Directs (0)'), findsOneWidget);
     expect(find.text('Online (0)'), findsOneWidget);
+    expect(find.text('Saved'), findsOneWidget);
+    expect(find.text('Load older messages'), findsOneWidget);
+    expect(find.text('Today'), findsOneWidget);
+    expect(find.text('Forwarded'), findsOneWidget);
+    expect(find.text('🔥 3'), findsOneWidget);
+    expect(find.text('This message was deleted'), findsOneWidget);
+    expect(find.text('Aarav is typing…'), findsOneWidget);
     expect(find.text('Message general...'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('CampusChatScreen renders responsive Desktop 3-pane Circle Workbench at 1440x900', (
+  testWidgets('CampusChatScreen Desktop 3-pane Workbench supports Calls Hub, Saved, Cinema Stage & Multi-Call Dock at 1440x900', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1440, 900);
@@ -113,6 +179,40 @@ void main() {
         deviceName: 'Northstar Windows Desktop',
       ),
     ];
+    service.availableRemoteCalls = const [
+      ActiveCallSessionModel(
+        id: 'sess-remote-1',
+        channelId: 'dm-1',
+        roomName: 'campus-dm-1',
+        mode: 'DIRECT_ONE_TO_ONE',
+        isVideo: true,
+        isDirect: true,
+        channelName: 'Aarav',
+        activeParticipantCount: 1,
+      ),
+    ];
+    service.savedItems = [
+      SavedMessageRecordModel(
+        id: 'sav-1',
+        channelId: 'ch-1',
+        note: 'Lab viva reminder',
+        savedAt: DateTime.now(),
+        message: ChatMessageModel(
+          id: 'm-saved',
+          channelId: 'ch-1',
+          senderId: 'u-2',
+          content: 'Lab viva starts at 2 PM sharp',
+          isSaved: true,
+          createdAt: DateTime.now(),
+          sender: const ChatSenderModel(
+            id: 'u-2',
+            fullName: 'Aarav',
+            email: 'aarav@campus.edu',
+            role: 'STUDENT',
+          ),
+        ),
+      ),
+    ];
 
     await tester.pumpWidget(
       ProviderScope(
@@ -132,19 +232,58 @@ void main() {
     expect(find.text('Channels (1)'), findsOneWidget);
     expect(find.text('Online (0)'), findsOneWidget);
     expect(find.text('Deep Work'), findsOneWidget);
+    expect(find.text('Transfer Here'), findsOneWidget);
     expect(tester.takeException(), isNull);
+
+    // Switch to Calls Hub
+    await tester.tap(find.text('Calls'));
+    await tester.pump();
+    expect(find.text('Cross-Device Voice & Video Hub'), findsOneWidget);
+    expect(find.text('Join Alongside'), findsOneWidget);
+    await tester.tap(find.text('240p Safe'));
+    await tester.pump();
+    expect(service.defaultNetworkProfile, CallNetworkProfile.lowBandwidth);
+
+    // Switch to Saved Hub
+    await tester.tap(find.text('Saved'));
+    await tester.pump();
+    expect(find.text('Saved Bookmarks'), findsOneWidget);
+    expect(find.text('Lab viva starts at 2 PM sharp'), findsOneWidget);
 
     // Switch to Circle Me Profile & Privacy view
     await tester.tap(find.text('Circle Me'));
     await tester.pump();
-
     expect(find.text('Profile, Presence & Privacy'), findsOneWidget);
     expect(find.text('Opt-in AI Assist'), findsOneWidget);
     expect(find.text('Northstar Windows Desktop'), findsOneWidget);
     expect(tester.takeException(), isNull);
+
+    // Open active 1-on-1 Cinema Stage call overlay & test Minimize to Floating Dock
+    service.focusOrAddLocalCall(
+      const ActiveLocalCallEntry(
+        sessionId: 'sess-local-1',
+        channelId: 'dm-1',
+        roomName: 'campus-dm-1',
+        title: 'Aarav Rao',
+        mode: 'DIRECT_ONE_TO_ONE',
+        isDirect: true,
+        networkProfile: CallNetworkProfile.lowBandwidth,
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Aarav Rao'), findsOneWidget);
+    expect(find.text('1-on-1 Cinema · 240p Safe'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byTooltip('Minimize call'));
+    await tester.pump();
+    expect(service.isCallMinimized, isTrue);
+    expect(find.byTooltip('Expand call'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
-  testWidgets('CampusChatScreen Mobile bottom navigation switches smoothly at 390x844', (
+  testWidgets('CampusChatScreen Mobile bottom navigation & Calls/Saved views work cleanly at 390x844', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -177,14 +316,19 @@ void main() {
 
     expect(find.text('# general'), findsOneWidget);
     expect(find.text('Inbox'), findsOneWidget);
+    expect(find.text('Calls'), findsOneWidget);
     expect(find.text('Discover'), findsOneWidget);
     expect(find.text('Search'), findsOneWidget);
     expect(find.text('Profile'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
+    await tester.tap(find.text('Calls'));
+    await tester.pump();
+    expect(find.text('Cross-Device Voice & Video Hub'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
     await tester.tap(find.text('Profile'));
     await tester.pump();
-
     expect(find.text('Profile, Presence & Privacy'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
