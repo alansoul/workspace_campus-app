@@ -29,6 +29,8 @@ class ChatChannelModel {
   final String id;
   final String name;
   final String? description;
+  final String? topic;
+  final String type;
   final bool isDirect;
   final ChatSenderModel? friend;
 
@@ -36,6 +38,8 @@ class ChatChannelModel {
     required this.id,
     required this.name,
     this.description,
+    this.topic,
+    this.type = 'TEXT',
     this.isDirect = false,
     this.friend,
   });
@@ -60,8 +64,56 @@ class ChatChannelModel {
       id: (json['id'] as String?) ?? '',
       name: (json['name'] as String?) ?? friend?.fullName ?? 'general',
       description: json['description'] as String?,
+      topic: json['topic'] as String?,
+      type: (json['type'] as String?) ?? (isDirect ? 'DIRECT' : 'TEXT'),
       isDirect: isDirect,
       friend: friend,
+    );
+  }
+}
+
+class ReactionSummaryModel {
+  final String emoji;
+  final int count;
+  final bool reactedByMe;
+
+  const ReactionSummaryModel({
+    required this.emoji,
+    required this.count,
+    this.reactedByMe = false,
+  });
+
+  factory ReactionSummaryModel.fromJson(Map<String, dynamic> json) {
+    return ReactionSummaryModel(
+      emoji: (json['emoji'] as String?) ?? '👍',
+      count: (json['count'] as num?)?.toInt() ?? 1,
+      reactedByMe: json['reactedByMe'] as bool? ?? false,
+    );
+  }
+}
+
+class HydratedReplyToModel {
+  final String id;
+  final String senderName;
+  final String content;
+  final String? fileName;
+  final bool isDeleted;
+
+  const HydratedReplyToModel({
+    required this.id,
+    required this.senderName,
+    required this.content,
+    this.fileName,
+    this.isDeleted = false,
+  });
+
+  factory HydratedReplyToModel.fromJson(Map<String, dynamic> json) {
+    return HydratedReplyToModel(
+      id: (json['id'] as String?) ?? '',
+      senderName: (json['senderName'] as String?) ?? 'Peer',
+      content: (json['content'] as String?) ?? '',
+      fileName: json['fileName'] as String?,
+      isDeleted: json['isDeleted'] as bool? ?? false,
     );
   }
 }
@@ -71,12 +123,20 @@ class ChatMessageModel {
   final String channelId;
   final String senderId;
   final String content;
+  final String? clientMessageId;
+  final String? replyToId;
+  final HydratedReplyToModel? replyTo;
+  final String? forwardedFromId;
   final String? fileUrl;
   final String? fileType;
   final String? fileName;
   final DateTime createdAt;
   final bool isEdited;
   final bool isDeleted;
+  final bool isPinned;
+  final bool isSaved;
+  final int readByCount;
+  final List<ReactionSummaryModel> reactionsSummary;
   final ChatSenderModel sender;
 
   const ChatMessageModel({
@@ -84,12 +144,20 @@ class ChatMessageModel {
     required this.channelId,
     required this.senderId,
     required this.content,
+    this.clientMessageId,
+    this.replyToId,
+    this.replyTo,
+    this.forwardedFromId,
     this.fileUrl,
     this.fileType,
     this.fileName,
     required this.createdAt,
     this.isEdited = false,
     this.isDeleted = false,
+    this.isPinned = false,
+    this.isSaved = false,
+    this.readByCount = 0,
+    this.reactionsSummary = const [],
     required this.sender,
   });
 
@@ -97,18 +165,30 @@ class ChatMessageModel {
     String? content,
     bool? isEdited,
     bool? isDeleted,
+    bool? isPinned,
+    bool? isSaved,
+    int? readByCount,
+    List<ReactionSummaryModel>? reactionsSummary,
   }) {
     return ChatMessageModel(
       id: id,
       channelId: channelId,
       senderId: senderId,
       content: content ?? this.content,
+      clientMessageId: clientMessageId,
+      replyToId: replyToId,
+      replyTo: replyTo,
+      forwardedFromId: forwardedFromId,
       fileUrl: fileUrl,
       fileType: fileType,
       fileName: fileName,
       createdAt: createdAt,
       isEdited: isEdited ?? this.isEdited,
       isDeleted: isDeleted ?? this.isDeleted,
+      isPinned: isPinned ?? this.isPinned,
+      isSaved: isSaved ?? this.isSaved,
+      readByCount: readByCount ?? this.readByCount,
+      reactionsSummary: reactionsSummary ?? this.reactionsSummary,
       sender: sender,
     );
   }
@@ -116,23 +196,317 @@ class ChatMessageModel {
   factory ChatMessageModel.fromJson(Map<String, dynamic> json) {
     final senderMap = json['sender'] is Map<String, dynamic>
         ? json['sender'] as Map<String, dynamic>
-        : <String, dynamic>{};
+        : <String, dynamic>{
+            'id': json['senderId'] ?? '',
+            'fullName': json['senderName'] ?? 'Peer',
+            'email': '',
+          };
     final rawCreated = json['createdAt']?.toString();
     final parsedDate =
         rawCreated != null ? DateTime.tryParse(rawCreated)?.toLocal() : null;
+    final replyJson = json['replyTo'];
+    final rawReactions = json['reactionsSummary'];
 
     return ChatMessageModel(
       id: (json['id'] as String?) ?? '',
       channelId: (json['channelId'] as String?) ?? '',
       senderId: (json['senderId'] as String?) ?? (senderMap['id'] as String?) ?? '',
       content: (json['content'] as String?) ?? '',
+      clientMessageId: json['clientMessageId'] as String?,
+      replyToId: json['replyToId'] as String?,
+      replyTo: replyJson is Map<String, dynamic>
+          ? HydratedReplyToModel.fromJson(replyJson)
+          : null,
+      forwardedFromId: json['forwardedFromId'] as String?,
       fileUrl: json['fileUrl'] as String?,
       fileType: json['fileType'] as String?,
       fileName: json['fileName'] as String?,
       createdAt: parsedDate ?? DateTime.now(),
       isEdited: json['isEdited'] as bool? ?? false,
       isDeleted: json['isDeleted'] as bool? ?? false,
+      isPinned: json['isPinned'] as bool? ?? false,
+      isSaved: json['isSaved'] as bool? ?? false,
+      readByCount: (json['readByCount'] as num?)?.toInt() ?? 0,
+      reactionsSummary: rawReactions is List
+          ? rawReactions
+              .whereType<Map<String, dynamic>>()
+              .map(ReactionSummaryModel.fromJson)
+              .toList()
+          : const [],
       sender: ChatSenderModel.fromJson(senderMap),
+    );
+  }
+}
+
+class SavedMessageRecordModel {
+  final String id;
+  final String channelId;
+  final String? note;
+  final DateTime savedAt;
+  final ChatMessageModel message;
+
+  const SavedMessageRecordModel({
+    required this.id,
+    required this.channelId,
+    this.note,
+    required this.savedAt,
+    required this.message,
+  });
+
+  factory SavedMessageRecordModel.fromJson(Map<String, dynamic> json) {
+    final msgMap = json['message'] is Map<String, dynamic>
+        ? json['message'] as Map<String, dynamic>
+        : <String, dynamic>{};
+    final rawDate = json['savedAt']?.toString();
+    return SavedMessageRecordModel(
+      id: (json['id'] as String?) ?? '',
+      channelId: (json['channelId'] as String?) ?? (msgMap['channelId'] as String?) ?? '',
+      note: json['note'] as String?,
+      savedAt: rawDate != null ? (DateTime.tryParse(rawDate)?.toLocal() ?? DateTime.now()) : DateTime.now(),
+      message: ChatMessageModel.fromJson(msgMap),
+    );
+  }
+}
+
+class TypingUserModel {
+  final String userId;
+  final String name;
+  final String? email;
+
+  const TypingUserModel({
+    required this.userId,
+    required this.name,
+    this.email,
+  });
+}
+
+enum CallNetworkProfile {
+  auto,
+  highHd,
+  balanced,
+  lowBandwidth,
+  audioOnly,
+}
+
+extension CallNetworkProfileX on CallNetworkProfile {
+  String get apiValue {
+    switch (this) {
+      case CallNetworkProfile.highHd:
+        return 'HIGH_HD';
+      case CallNetworkProfile.balanced:
+        return 'BALANCED';
+      case CallNetworkProfile.lowBandwidth:
+        return 'LOW_BANDWIDTH';
+      case CallNetworkProfile.audioOnly:
+        return 'AUDIO_ONLY';
+      case CallNetworkProfile.auto:
+        return 'AUTO';
+    }
+  }
+
+  String get label {
+    switch (this) {
+      case CallNetworkProfile.highHd:
+        return 'High HD (1080p / 30fps)';
+      case CallNetworkProfile.balanced:
+        return 'Balanced (720p / 24fps)';
+      case CallNetworkProfile.lowBandwidth:
+        return 'Low Bandwidth Safe (240p / 15fps)';
+      case CallNetworkProfile.audioOnly:
+        return 'Audio Priority (Data Saver)';
+      case CallNetworkProfile.auto:
+        return 'Auto Adaptive (Recommended)';
+    }
+  }
+
+  String get shortLabel {
+    switch (this) {
+      case CallNetworkProfile.highHd:
+        return '1080p HD';
+      case CallNetworkProfile.balanced:
+        return '720p';
+      case CallNetworkProfile.lowBandwidth:
+        return '240p Safe';
+      case CallNetworkProfile.audioOnly:
+        return 'Audio Only';
+      case CallNetworkProfile.auto:
+        return 'Auto';
+    }
+  }
+
+  static CallNetworkProfile fromApi(String? raw) {
+    switch ((raw ?? '').toUpperCase()) {
+      case 'HIGH_HD':
+        return CallNetworkProfile.highHd;
+      case 'BALANCED':
+        return CallNetworkProfile.balanced;
+      case 'LOW_BANDWIDTH':
+        return CallNetworkProfile.lowBandwidth;
+      case 'AUDIO_ONLY':
+        return CallNetworkProfile.audioOnly;
+      default:
+        return CallNetworkProfile.auto;
+    }
+  }
+}
+
+class CallParticipantSummaryModel {
+  final String deviceKey;
+  final String platform;
+  final String networkProfile;
+  final bool isOnHold;
+
+  const CallParticipantSummaryModel({
+    required this.deviceKey,
+    required this.platform,
+    this.networkProfile = 'AUTO',
+    this.isOnHold = false,
+  });
+
+  factory CallParticipantSummaryModel.fromJson(Map<String, dynamic> json) {
+    return CallParticipantSummaryModel(
+      deviceKey: (json['deviceKey'] as String?) ?? 'primary',
+      platform: (json['platform'] as String?) ?? 'WEB',
+      networkProfile: (json['networkProfile'] as String?) ?? 'AUTO',
+      isOnHold: json['isOnHold'] as bool? ?? false,
+    );
+  }
+}
+
+class ActiveCallSessionModel {
+  final String id;
+  final String channelId;
+  final String roomName;
+  final String mode;
+  final String status;
+  final bool isVideo;
+  final String qualityMode;
+  final String channelName;
+  final bool isDirect;
+  final int activeParticipantCount;
+  final List<CallParticipantSummaryModel> joinedDevices;
+
+  const ActiveCallSessionModel({
+    required this.id,
+    required this.channelId,
+    required this.roomName,
+    this.mode = 'GROUP_CALL',
+    this.status = 'ACTIVE',
+    this.isVideo = true,
+    this.qualityMode = 'AUTO',
+    this.channelName = 'room',
+    this.isDirect = false,
+    this.activeParticipantCount = 1,
+    this.joinedDevices = const [],
+  });
+
+  factory ActiveCallSessionModel.fromJson(Map<String, dynamic> json) {
+    final rawDevices = json['joinedDevices'];
+    return ActiveCallSessionModel(
+      id: (json['id'] as String?) ?? '',
+      channelId: (json['channelId'] as String?) ?? '',
+      roomName: (json['roomName'] as String?) ?? 'campus-room',
+      mode: (json['mode'] as String?) ?? 'GROUP_CALL',
+      status: (json['status'] as String?) ?? 'ACTIVE',
+      isVideo: json['isVideo'] as bool? ?? true,
+      qualityMode: (json['qualityMode'] as String?) ?? 'AUTO',
+      channelName: (json['channelName'] as String?) ?? 'room',
+      isDirect: json['isDirect'] as bool? ?? false,
+      activeParticipantCount: (json['activeParticipantCount'] as num?)?.toInt() ?? 1,
+      joinedDevices: rawDevices is List
+          ? rawDevices
+              .whereType<Map<String, dynamic>>()
+              .map(CallParticipantSummaryModel.fromJson)
+              .toList()
+          : const [],
+    );
+  }
+}
+
+class ActiveLocalCallEntry {
+  final String sessionId;
+  final String channelId;
+  final String roomName;
+  final String title;
+  final String mode;
+  final bool isVideo;
+  final CallNetworkProfile networkProfile;
+  final bool isOnHold;
+  final bool isDirect;
+  final String? token;
+  final String? serverUrl;
+  final String? identity;
+
+  const ActiveLocalCallEntry({
+    required this.sessionId,
+    required this.channelId,
+    required this.roomName,
+    required this.title,
+    this.mode = 'GROUP_CALL',
+    this.isVideo = true,
+    this.networkProfile = CallNetworkProfile.auto,
+    this.isOnHold = false,
+    this.isDirect = false,
+    this.token,
+    this.serverUrl,
+    this.identity,
+  });
+
+  ActiveLocalCallEntry copyWith({
+    String? sessionId,
+    String? roomName,
+    bool? isVideo,
+    CallNetworkProfile? networkProfile,
+    bool? isOnHold,
+    String? token,
+    String? serverUrl,
+    String? identity,
+  }) {
+    return ActiveLocalCallEntry(
+      sessionId: sessionId ?? this.sessionId,
+      channelId: channelId,
+      roomName: roomName ?? this.roomName,
+      title: title,
+      mode: mode,
+      isVideo: isVideo ?? this.isVideo,
+      networkProfile: networkProfile ?? this.networkProfile,
+      isOnHold: isOnHold ?? this.isOnHold,
+      isDirect: isDirect,
+      token: token ?? this.token,
+      serverUrl: serverUrl ?? this.serverUrl,
+      identity: identity ?? this.identity,
+    );
+  }
+}
+
+class IncomingCallInviteModel {
+  final String channelId;
+  final String? sessionId;
+  final String roomName;
+  final String callerId;
+  final String callerName;
+  final bool isVideo;
+  final String mode;
+
+  const IncomingCallInviteModel({
+    required this.channelId,
+    this.sessionId,
+    required this.roomName,
+    required this.callerId,
+    required this.callerName,
+    this.isVideo = true,
+    this.mode = 'GROUP_CALL',
+  });
+
+  factory IncomingCallInviteModel.fromJson(Map<String, dynamic> json) {
+    return IncomingCallInviteModel(
+      channelId: (json['channelId'] as String?) ?? '',
+      sessionId: json['sessionId'] as String?,
+      roomName: (json['roomName'] as String?) ?? 'campus-room',
+      callerId: (json['callerId'] as String?) ?? '',
+      callerName: (json['callerName'] as String?) ?? 'Campus Peer',
+      isVideo: json['isVideo'] as bool? ?? true,
+      mode: (json['mode'] as String?) ?? 'GROUP_CALL',
     );
   }
 }

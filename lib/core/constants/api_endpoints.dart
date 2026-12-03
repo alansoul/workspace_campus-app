@@ -99,6 +99,33 @@ class ApiEndpoints {
   static String circleBlockUser(String userId) =>
       '/circle/blocks/${Uri.encodeComponent(userId)}';
   static const String circleConversations = '/circle/conversations';
+  static String circleConversationMessages(String channelId) =>
+      '/circle/conversations/${Uri.encodeComponent(channelId)}/messages';
+  static String circleConversationPins(String channelId) =>
+      '/circle/conversations/${Uri.encodeComponent(channelId)}/pins';
+  static String circleConversationRead(String channelId) =>
+      '/circle/conversations/${Uri.encodeComponent(channelId)}/read';
+  static String circleConversationDraft(String channelId) =>
+      '/circle/conversations/${Uri.encodeComponent(channelId)}/draft';
+  static String circleMessageReactions(String messageId) =>
+      '/circle/messages/${Uri.encodeComponent(messageId)}/reactions';
+  static String circleMessagePin(String messageId) =>
+      '/circle/messages/${Uri.encodeComponent(messageId)}/pin';
+  static String circleMessageSave(String messageId) =>
+      '/circle/messages/${Uri.encodeComponent(messageId)}/save';
+  static String circleMessageForward(String messageId) =>
+      '/circle/messages/${Uri.encodeComponent(messageId)}/forward';
+  static const String circleSaved = '/circle/saved';
+  static const String circleCallsActive = '/circle/calls/active';
+  static const String circleCallsStart = '/circle/calls/start';
+  static String circleCallToken(String channelId) =>
+      '/circle/calls/${Uri.encodeComponent(channelId)}/token';
+  static String circleCallParticipant(String sessionId) =>
+      '/circle/calls/${Uri.encodeComponent(sessionId)}/participant';
+  static String circleCallTransfer(String sessionId) =>
+      '/circle/calls/${Uri.encodeComponent(sessionId)}/transfer';
+  static String circleCallLeave(String sessionId) =>
+      '/circle/calls/${Uri.encodeComponent(sessionId)}/leave';
   static const String circleSearchMessages = '/circle/search/messages';
   static const String circleSearchUsers = '/circle/search/users';
 
