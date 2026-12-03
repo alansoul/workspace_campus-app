@@ -680,3 +680,428 @@ class _CircleProfilePrivacyPanelState extends State<CircleProfilePrivacyPanel> {
     );
   }
 }
+
+class CircleSavedPanel extends StatefulWidget {
+  final ChatService chat;
+  final ValueChanged<String> onOpenChannelId;
+
+  const CircleSavedPanel({
+    super.key,
+    required this.chat,
+    required this.onOpenChannelId,
+  });
+
+  @override
+  State<CircleSavedPanel> createState() => _CircleSavedPanelState();
+}
+
+class _CircleSavedPanelState extends State<CircleSavedPanel> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.chat.fetchSavedMessages();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final items = widget.chat.savedItems;
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Row(
+          children: [
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Saved Bookmarks',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                  ),
+                  SizedBox(height: 2),
+                  Text(
+                    'Important messages saved across your channels and direct chats.',
+                    style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                  ),
+                ],
+              ),
+            ),
+            IconButton(
+              tooltip: 'Refresh bookmarks',
+              icon: const Icon(Icons.refresh_rounded),
+              onPressed: () => widget.chat.fetchSavedMessages(),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        if (widget.chat.isLoadingSaved)
+          const Padding(
+            padding: EdgeInsets.all(24),
+            child: Center(child: CircularProgressIndicator()),
+          )
+        else if (items.isEmpty)
+          Container(
+            padding: const EdgeInsets.all(22),
+            decoration: BoxDecoration(
+              color: AppColors.card(context),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: AppColors.cardBorder(context)),
+            ),
+            child: Text(
+              'No saved bookmarks yet. Long-press any message in a conversation and tap Save bookmark.',
+              style: TextStyle(color: AppColors.textMuted(context)),
+            ),
+          )
+        else
+          ...items.map((item) {
+            return Padding(
+              key: ValueKey('saved-${item.id}'),
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Material(
+                color: AppColors.card(context),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  side: BorderSide(color: AppColors.cardBorder(context)),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Text(
+                            item.message.sender.fullName,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 12.5,
+                              color: AppColors.accentIndigo,
+                            ),
+                          ),
+                          const Spacer(),
+                          TextButton(
+                            onPressed: () => widget.onOpenChannelId(item.channelId),
+                            child: const Text('Jump'),
+                          ),
+                          TextButton(
+                            onPressed: () => widget.chat.toggleSave(item.message.id),
+                            child: const Text(
+                              'Remove',
+                              style: TextStyle(color: AppColors.error),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        item.message.content.isNotEmpty
+                            ? item.message.content
+                            : (item.message.fileName ?? 'Attachment'),
+                        style: const TextStyle(fontSize: 13.5),
+                      ),
+                      if (item.note != null && item.note!.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          'Note: ${item.note}',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontStyle: FontStyle.italic,
+                            color: AppColors.textMuted(context),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }),
+      ],
+    );
+  }
+}
+
+class CircleCallsHubPanel extends StatelessWidget {
+  final ChatService chat;
+
+  const CircleCallsHubPanel({super.key, required this.chat});
+
+  @override
+  Widget build(BuildContext context) {
+    final rooms = [...chat.directChats, ...chat.channels];
+    final remoteOnly = chat.availableRemoteCalls.where((remote) {
+      return !chat.activeCalls.any(
+        (local) => local.sessionId == remote.id || local.channelId == remote.channelId,
+      );
+    }).toList();
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        const Text(
+          'Cross-Device Voice & Video Hub',
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          '1-on-1 cinema stage, simultaneous multi-calls, low-bandwidth safety, and instant device handoff.',
+          style: TextStyle(fontSize: 12.5, color: AppColors.textMuted(context)),
+        ),
+        const SizedBox(height: 14),
+
+        // Adaptive Network Quality Profile Selector
+        Material(
+          color: AppColors.card(context),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+            side: BorderSide(color: AppColors.cardBorder(context)),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Default Call Quality & Bandwidth Mode',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: CallNetworkProfile.values.map((profile) {
+                    final selected = chat.defaultNetworkProfile == profile;
+                    return ChoiceChip(
+                      label: Text(profile.shortLabel),
+                      selected: selected,
+                      onSelected: (_) => chat.setDefaultNetworkProfile(profile),
+                    );
+                  }).toList(),
+                ),
+              ],
+            ),
+          ),
+        ),
+
+        if (chat.activeCalls.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          Text(
+            'Active & Held Calls on This Device (${chat.activeCalls.length})',
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 8),
+          ...chat.activeCalls.map((entry) {
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Material(
+                color: AppColors.card(context),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  side: BorderSide(color: AppColors.cardBorder(context)),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        entry.title,
+                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${entry.isOnHold ? "ON HOLD" : "LIVE"} · ${entry.networkProfile.shortLabel}',
+                        style: TextStyle(fontSize: 12, color: AppColors.textMuted(context)),
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          FilledButton.tonal(
+                            onPressed: () => chat.switchFocusedCall(entry.sessionId),
+                            child: const Text('Focus'),
+                          ),
+                          OutlinedButton(
+                            onPressed: () => chat.toggleHoldCall(entry.sessionId),
+                            child: Text(entry.isOnHold ? 'Resume' : 'Hold'),
+                          ),
+                          OutlinedButton.icon(
+                            icon: const Icon(Icons.call_end_rounded, color: AppColors.error, size: 16),
+                            label: const Text('Leave', style: TextStyle(color: AppColors.error)),
+                            onPressed: () => chat.leaveCall(entry.sessionId, endForAll: false),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }),
+        ],
+
+        if (remoteOnly.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          Text(
+            'Ongoing Calls Across Your Devices (${remoteOnly.length})',
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 8),
+          ...remoteOnly.map((session) {
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Material(
+                color: AppColors.card(context),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  side: BorderSide(color: AppColors.cardBorder(context)),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        session.isDirect ? 'Direct 1-on-1 Call' : '# ${session.channelName}',
+                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${session.activeParticipantCount} active · ${session.mode}',
+                        style: TextStyle(fontSize: 12, color: AppColors.textMuted(context)),
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          OutlinedButton.icon(
+                            icon: const Icon(Icons.add_call, size: 16),
+                            label: const Text('Join Alongside'),
+                            onPressed: () async {
+                              final err = await chat.joinRemoteSession(session);
+                              if (err != null && context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(content: Text(err)),
+                                );
+                              }
+                            },
+                          ),
+                          FilledButton.icon(
+                            icon: const Icon(Icons.swap_horiz_rounded, size: 16),
+                            label: const Text('Transfer Here'),
+                            onPressed: () async {
+                              final err = await chat.transferCallHere(session);
+                              if (err != null && context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(content: Text(err)),
+                                );
+                              }
+                            },
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }),
+        ],
+
+        const SizedBox(height: 14),
+        const Text(
+          'Start a Voice or Video Call',
+          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 8),
+        if (rooms.isEmpty)
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: AppColors.card(context),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: AppColors.cardBorder(context)),
+            ),
+            child: Text(
+              'No channels or direct chats yet. Add a classmate to start a call.',
+              style: TextStyle(color: AppColors.textMuted(context)),
+            ),
+          )
+        else
+          ...rooms.map((room) {
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Material(
+                color: AppColors.card(context),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  side: BorderSide(color: AppColors.cardBorder(context)),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: ListTile(
+                  leading: CircleAvatar(
+                    backgroundColor: AppColors.primaryContainer,
+                    child: Icon(
+                      room.isDirect ? Icons.person_rounded : Icons.tag_rounded,
+                      color: AppColors.primary,
+                      size: 18,
+                    ),
+                  ),
+                  title: Text(
+                    room.isDirect ? room.displayTitle : '# ${room.name}',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  subtitle: Text(
+                    room.isDirect ? '1-on-1 Cinema Stage' : 'Group Room · Simulcast',
+                    style: const TextStyle(fontSize: 11.5),
+                  ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: 'Start audio call in ${room.name}',
+                        icon: const Icon(Icons.call_rounded, color: AppColors.primary),
+                        onPressed: () async {
+                          final err = await chat.startOrJoinCall(
+                            channel: room,
+                            isVideo: false,
+                          );
+                          if (err != null && context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(err)),
+                            );
+                          }
+                        },
+                      ),
+                      IconButton(
+                        tooltip: 'Start video call in ${room.name}',
+                        icon: const Icon(Icons.videocam_rounded, color: AppColors.accentIndigo),
+                        onPressed: () async {
+                          final err = await chat.startOrJoinCall(
+                            channel: room,
+                            isVideo: true,
+                          );
+                          if (err != null && context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(err)),
+                            );
+                          }
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }),
+      ],
+    );
+  }
+}

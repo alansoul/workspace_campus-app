@@ -7,13 +7,13 @@
 
 | Status | File | What It Is For |
 | :--- | :--- | :--- |
+| `✏️ Edited` | [`lib/features/chat/presentation/screens/campus_chat_screen.dart`](./lib/features/chat/presentation/screens/campus_chat_screen.dart) | 🎨 Screen UI (CampusChatScreen) |
+| `🆕 New` | [`lib/features/chat/presentation/widgets/adaptive_video_call_sheet.dart`](./lib/features/chat/presentation/widgets/adaptive_video_call_sheet.dart) | 🎨 UI widget |
+| `✏️ Edited` | [`lib/features/chat/presentation/widgets/northstar_circle_panels.dart`](./lib/features/chat/presentation/widgets/northstar_circle_panels.dart) | 🎨 UI widget (CirclePresenceChip) |
+| `✏️ Edited` | [`test/chat_screen_test.dart`](./test/chat_screen_test.dart) | 🧪 Tests (_StubAuthRepository) |
 | `✏️ Edited` | [`lib/core/constants/api_endpoints.dart`](./lib/core/constants/api_endpoints.dart) | ✅ Backend base URL & auth/university API routes |
 | `✏️ Edited` | [`lib/features/chat/data/models/chat_models.dart`](./lib/features/chat/data/models/chat_models.dart) | ✅ Model (ChatSenderModel) |
 | `✏️ Edited` | [`lib/features/chat/data/services/chat_service.dart`](./lib/features/chat/data/services/chat_service.dart) | ✅ Service (ChatService) |
-| `✏️ Edited` | [`lib/features/chat/presentation/screens/campus_chat_screen.dart`](./lib/features/chat/presentation/screens/campus_chat_screen.dart) | 🎨 Screen UI (CampusChatScreen) |
-| `✏️ Edited` | [`lib/features/chat/presentation/widgets/northstar_circle_panels.dart`](./lib/features/chat/presentation/widgets/northstar_circle_panels.dart) | 🎨 UI widget (CirclePresenceChip) |
-| `✏️ Edited` | [`test/chat_screen_test.dart`](./test/chat_screen_test.dart) | 🧪 Tests (_StubAuthRepository) |
-| `🆕 New` | [`lib/features/chat/presentation/widgets/adaptive_video_call_sheet.dart`](./lib/features/chat/presentation/widgets/adaptive_video_call_sheet.dart) | 🎨 UI widget |
 | `✏️ Edited` | [`lib/features/admin/data/services/admin_service.dart`](./lib/features/admin/data/services/admin_service.dart) | ✅ Service (AdminUserRow) |
 | `✏️ Edited` | [`lib/features/admin/presentation/views/admin_console_view.dart`](./lib/features/admin/presentation/views/admin_console_view.dart) | 🎨 Widget (AdminConsoleView) |
 | `✏️ Edited` | [`lib/features/auth/data/auth_repository.dart`](./lib/features/auth/data/auth_repository.dart) | ✅ Connects Auth API endpoints to secure storage |
@@ -180,10 +180,10 @@ campus_mobile/                                         # Flutter multi-platform 
 │   ├── install_hooks.mjs                              # ⚙️ Installs pre-commit / post-checkout / post-merge git hooks
 │   └── update_project_structure.mjs                   # ⚙️ Auto-updates & watches this filtered project map
 ├── .github/workflows/                                 # ⚙️ Cloud CI, security & APK/EXE build pipelines
-│   ├── build-flutter.yml                              # ⚙️ Cloud build Android .apk & Windows .exe [Edited]
+│   ├── build-flutter.yml                              # ⚙️ Cloud build Android .apk & Windows .exe
 │   ├── ci.yml                                         # ⚙️ PR validation (analyze, test, web build)
 │   ├── label-pr.yml                                   # ⚙️ Auto-labels PRs
-│   ├── release.yml                                    # ⚙️ GitHub Release binaries on tags [Edited]
+│   ├── release.yml                                    # ⚙️ GitHub Release binaries on tags
 │   ├── security.yml                                   # ⚙️ Secret scan & client security hardening checks
 │   ├── stale.yml                                      # ⚙️ Closes stale issues/PRs
 │   └── sync-docs.yml                                  # ⚙️ Auto-updates this doc on PRs if files change
