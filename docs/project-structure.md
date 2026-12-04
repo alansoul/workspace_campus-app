@@ -11,9 +11,9 @@
 | `✏️ Edited` | [`lib/features/chat/data/models/chat_models.dart`](../lib/features/chat/data/models/chat_models.dart) | ✅ Model (ChatSenderModel) |
 | `✏️ Edited` | [`lib/features/chat/data/services/chat_service.dart`](../lib/features/chat/data/services/chat_service.dart) | ✅ Service (ChatService) |
 | `✏️ Edited` | [`lib/features/chat/presentation/screens/campus_chat_screen.dart`](../lib/features/chat/presentation/screens/campus_chat_screen.dart) | 🎨 Screen UI (CampusChatScreen) |
+| `✏️ Edited` | [`test/chat_screen_test.dart`](../test/chat_screen_test.dart) | 🧪 Tests (_StubAuthRepository) |
 | `🆕 New` | [`lib/features/chat/presentation/widgets/rich_media_sheets.dart`](../lib/features/chat/presentation/widgets/rich_media_sheets.dart) | 🎨 UI widget |
 | `✏️ Edited` | [`lib/features/chat/presentation/widgets/whatsapp_emoji_picker.dart`](../lib/features/chat/presentation/widgets/whatsapp_emoji_picker.dart) | 🎨 UI widget (_EmojiItem) |
-| `✏️ Edited` | [`test/chat_screen_test.dart`](../test/chat_screen_test.dart) | 🧪 Tests (_StubAuthRepository) |
 | `✏️ Edited` | [`lib/features/chat/presentation/widgets/northstar_circle_panels.dart`](../lib/features/chat/presentation/widgets/northstar_circle_panels.dart) | 🎨 UI widget (CirclePresenceChip) |
 | `✏️ Edited` | [`lib/core/network/auth_interceptor.dart`](../lib/core/network/auth_interceptor.dart) | ✅ Auto Bearer token attach, cookies & 401 refresh |
 | `✏️ Edited` | [`android/app/src/main/AndroidManifest.xml`](../android/app/src/main/AndroidManifest.xml) | 📱 Android permissions, deep links & app name |
@@ -33,7 +33,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   ├── core/                                          # Shared app-wide foundations
 │   │   ├── constants/                                 # API URLs & global UI color palette
 │   │   │   ├── api_endpoints.dart                     # ✅ Backend base URL & auth/university API routes [Edited]
-│   │   │   └── app_colors.dart                        # 🎨 Global UI colors (primary, aurora pastels, text, borders) [Edited]
+│   │   │   └── app_colors.dart                        # 🎨 Global UI colors (primary, aurora pastels, text, borders)
 │   │   ├── network/                                   # HTTP client & auth token interceptor
 │   │   │   ├── api_client.dart                        # ✅ Configured Dio client provider
 │   │   │   └── auth_interceptor.dart                  # ✅ Auto Bearer token attach, cookies & 401 refresh [Edited]
@@ -102,7 +102,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │       └── widgets/                           # 🎨 Reusable UI widgets
 │   │   │           ├── adaptive_video_call_sheet.dart   # 🎨 UI widget [Edited]
 │   │   │           ├── northstar_circle_panels.dart   # 🎨 UI widget (CirclePresenceChip) [Edited]
-│   │   │           ├── northstar_communities_workbench.dart   # 🎨 UI widget [Edited]
+│   │   │           ├── northstar_communities_workbench.dart   # 🎨 UI widget
 │   │   │           ├── rich_media_sheets.dart         # 🎨 UI widget [New]
 │   │   │           └── whatsapp_emoji_picker.dart     # 🎨 UI widget (_EmojiItem) [Edited]
 │   │   ├── copilot/                                   # Feature module folder

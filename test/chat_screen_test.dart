@@ -1039,4 +1039,104 @@ void main() {
       expect(pickedEmoji, '😀');
     },
   );
+
+  testWidgets(
+    'Phase 3 Community Spaces show unread badges, Voice/Stage lounge card, and sender role badges',
+    (tester) async {
+      tester.view.physicalSize = const Size(1440, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final service = ChatService(
+        dio: Dio(),
+        storage: SecureStorageService(const FlutterSecureStorage()),
+        autoInit: false,
+      );
+      const stageChannel = ChatChannelModel(
+        id: 'ch-stage',
+        name: 'townhall',
+        type: 'STAGE',
+        topic: 'Weekly Campus Demo Day',
+        communityId: 'comm-1',
+        unreadCount: 3,
+        activeVoiceCount: 4,
+      );
+      service.communities = const [
+        CommunitySummaryModel(
+          id: 'comm-1',
+          name: 'AI Builders',
+          ownerId: 'u-owner',
+          isMember: true,
+          memberCount: 14,
+          channelCount: 1,
+          unreadCount: 3,
+        ),
+      ];
+      service.selectedCommunity = const CommunityDetailModel(
+        id: 'comm-1',
+        name: 'AI Builders',
+        ownerId: 'u-owner',
+        isMember: true,
+        unreadCount: 3,
+        channels: [stageChannel],
+        members: [
+          CommunityMemberModel(
+            id: 'mem-1',
+            communityId: 'comm-1',
+            userId: 'u-owner',
+            displayName: 'Vikash Lead',
+            primaryRole: RoleBadgeModel(
+              id: 'owner',
+              name: 'Owner',
+              color: '#D97706',
+              position: 999,
+            ),
+          ),
+        ],
+      );
+      service.messages = [
+        ChatMessageModel(
+          id: 'm-1',
+          channelId: 'ch-stage',
+          senderId: 'u-owner',
+          content: 'Stage is live!',
+          createdAt: DateTime(2026, 12, 4, 10, 0),
+          sender: const ChatSenderModel(
+            id: 'u-owner',
+            fullName: 'Vikash Lead',
+            username: 'vikash',
+            role: 'STUDENT',
+          ),
+        ),
+      ];
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authRepositoryProvider.overrideWithValue(_StubAuthRepository()),
+            chatServiceProvider.overrideWith((ref) => service),
+          ],
+          child: const MaterialApp(home: CampusChatScreen()),
+        ),
+      );
+      await tester.pump();
+
+      await tester.tap(find.text('Spaces'));
+      await tester.pump();
+
+      expect(find.text('AI Builders (3)'), findsOneWidget);
+      expect(find.text('4 live'), findsOneWidget);
+      expect(find.byTooltip('Mark space read'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('desk-space-ch-ch-stage')));
+      await tester.pump();
+
+      expect(find.byKey(const ValueKey('voice-stage-lounge-card')), findsOneWidget);
+      expect(find.text('Live Stage Room'), findsOneWidget);
+      expect(find.text('Join Stage'), findsOneWidget);
+      expect(find.text('Owner'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

@@ -2744,6 +2744,65 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  RoleBadgeModel? roleBadgeForUser(String userId) {
+    final detail = selectedCommunity;
+    if (detail == null || currentChannel?.communityId != detail.id) {
+      return null;
+    }
+    for (final m in detail.members) {
+      if (m.userId == userId) {
+        return m.primaryRole;
+      }
+    }
+    return null;
+  }
+
+  Future<void> markCommunityRead(String communityId) async {
+    communities = communities
+        .map(
+          (c) => c.id == communityId
+              ? CommunitySummaryModel(
+                  id: c.id,
+                  name: c.name,
+                  slug: c.slug,
+                  description: c.description,
+                  visibility: c.visibility,
+                  ownerId: c.ownerId,
+                  isMember: c.isMember,
+                  memberCount: c.memberCount,
+                  channelCount: c.channelCount,
+                  unreadCount: 0,
+                )
+              : c,
+        )
+        .toList();
+    if (selectedCommunity?.id == communityId) {
+      final curr = selectedCommunity!;
+      selectedCommunity = CommunityDetailModel(
+        id: curr.id,
+        name: curr.name,
+        description: curr.description,
+        visibility: curr.visibility,
+        ownerId: curr.ownerId,
+        isMember: curr.isMember,
+        unreadCount: 0,
+        myPermissions: curr.myPermissions,
+        categories: curr.categories,
+        roles: curr.roles,
+        channels: curr.channels.map((ch) => ch.copyWith(unreadCount: 0)).toList(),
+        members: curr.members,
+      );
+    }
+    _safeNotify();
+
+    if (_isDetachedTestClient) return;
+    try {
+      await dio.post<dynamic>(ApiEndpoints.circleCommunityRead(communityId), data: {});
+    } catch (_) {
+      // Best-effort offline tolerance
+    }
+  }
+
   void _safeNotify() {
     if (!_disposed) {
       notifyListeners();

@@ -47,6 +47,8 @@ class ChatChannelModel {
   final String? categoryId;
   final EffectiveChannelPermissionsModel? effectivePermissions;
   final List<ChannelRoleOverrideModel> roleOverrides;
+  final int unreadCount;
+  final int activeVoiceCount;
   final ChatSenderModel? friend;
 
   const ChatChannelModel({
@@ -63,8 +65,31 @@ class ChatChannelModel {
     this.categoryId,
     this.effectivePermissions,
     this.roleOverrides = const [],
+    this.unreadCount = 0,
+    this.activeVoiceCount = 0,
     this.friend,
   });
+
+  ChatChannelModel copyWith({int? unreadCount, int? activeVoiceCount}) {
+    return ChatChannelModel(
+      id: id,
+      name: name,
+      description: description,
+      topic: topic,
+      type: type,
+      isDirect: isDirect,
+      isPrivate: isPrivate,
+      isLocked: isLocked,
+      slowModeSeconds: slowModeSeconds,
+      communityId: communityId,
+      categoryId: categoryId,
+      effectivePermissions: effectivePermissions,
+      roleOverrides: roleOverrides,
+      unreadCount: unreadCount ?? this.unreadCount,
+      activeVoiceCount: activeVoiceCount ?? this.activeVoiceCount,
+      friend: friend,
+    );
+  }
 
   String get displayTitle {
     if (isDirect && friend != null) {
@@ -106,6 +131,8 @@ class ChatChannelModel {
                 .map(ChannelRoleOverrideModel.fromJson)
                 .toList()
           : const [],
+      unreadCount: (json['unreadCount'] as num?)?.toInt() ?? 0,
+      activeVoiceCount: (json['activeVoiceCount'] as num?)?.toInt() ?? 0,
       friend: friend,
     );
   }
@@ -1269,6 +1296,29 @@ class ChannelRoleOverrideModel {
   }
 }
 
+class RoleBadgeModel {
+  final String id;
+  final String name;
+  final String color;
+  final int position;
+
+  const RoleBadgeModel({
+    required this.id,
+    required this.name,
+    this.color = '#059669',
+    this.position = 0,
+  });
+
+  factory RoleBadgeModel.fromJson(Map<String, dynamic> json) {
+    return RoleBadgeModel(
+      id: (json['id'] as String?) ?? '',
+      name: (json['name'] as String?) ?? '',
+      color: (json['color'] as String?) ?? '#059669',
+      position: (json['position'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
 class CommunityMemberModel {
   final String id;
   final String communityId;
@@ -1276,6 +1326,7 @@ class CommunityMemberModel {
   final String displayName;
   final String? mutedUntil;
   final List<String> roleIds;
+  final RoleBadgeModel? primaryRole;
 
   const CommunityMemberModel({
     required this.id,
@@ -1284,9 +1335,11 @@ class CommunityMemberModel {
     this.displayName = 'Campus Peer',
     this.mutedUntil,
     this.roleIds = const [],
+    this.primaryRole,
   });
 
   factory CommunityMemberModel.fromJson(Map<String, dynamic> json) {
+    final rawPrimary = json['primaryRole'];
     return CommunityMemberModel(
       id: (json['id'] as String?) ?? '',
       communityId: (json['communityId'] as String?) ?? '',
@@ -1298,6 +1351,9 @@ class CommunityMemberModel {
           'Campus Peer',
       mutedUntil: json['mutedUntil']?.toString(),
       roleIds: _parseStringList(json['roleIds']),
+      primaryRole: rawPrimary is Map<String, dynamic>
+          ? RoleBadgeModel.fromJson(rawPrimary)
+          : null,
     );
   }
 }
@@ -1312,6 +1368,7 @@ class CommunitySummaryModel {
   final bool isMember;
   final int memberCount;
   final int channelCount;
+  final int unreadCount;
 
   const CommunitySummaryModel({
     required this.id,
@@ -1323,6 +1380,7 @@ class CommunitySummaryModel {
     this.isMember = false,
     this.memberCount = 0,
     this.channelCount = 0,
+    this.unreadCount = 0,
   });
 
   factory CommunitySummaryModel.fromJson(Map<String, dynamic> json) {
@@ -1336,6 +1394,7 @@ class CommunitySummaryModel {
       isMember: json['isMember'] as bool? ?? false,
       memberCount: (json['memberCount'] as num?)?.toInt() ?? 0,
       channelCount: (json['channelCount'] as num?)?.toInt() ?? 0,
+      unreadCount: (json['unreadCount'] as num?)?.toInt() ?? 0,
     );
   }
 }
@@ -1347,6 +1406,7 @@ class CommunityDetailModel {
   final String visibility;
   final String ownerId;
   final bool isMember;
+  final int unreadCount;
   final EffectiveChannelPermissionsModel? myPermissions;
   final List<CommunityCategoryModel> categories;
   final List<CommunityRoleModel> roles;
@@ -1360,6 +1420,7 @@ class CommunityDetailModel {
     this.visibility = 'CAMPUS_ONLY',
     required this.ownerId,
     this.isMember = false,
+    this.unreadCount = 0,
     this.myPermissions,
     this.categories = const [],
     this.roles = const [],
@@ -1380,6 +1441,7 @@ class CommunityDetailModel {
       visibility: (json['visibility'] as String?) ?? 'CAMPUS_ONLY',
       ownerId: (json['ownerId'] as String?) ?? '',
       isMember: json['isMember'] as bool? ?? false,
+      unreadCount: (json['unreadCount'] as num?)?.toInt() ?? 0,
       myPermissions: myPerms is Map<String, dynamic>
           ? EffectiveChannelPermissionsModel.fromJson(myPerms)
           : null,
