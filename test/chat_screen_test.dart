@@ -11,6 +11,7 @@ import 'package:campus_mobile/features/chat/data/models/chat_models.dart';
 import 'package:campus_mobile/features/chat/data/services/chat_service.dart';
 import 'package:campus_mobile/features/chat/presentation/screens/campus_chat_screen.dart';
 import 'package:campus_mobile/features/chat/presentation/widgets/adaptive_video_call_sheet.dart';
+import 'package:campus_mobile/features/chat/presentation/widgets/calls_and_status_widgets.dart';
 import 'package:campus_mobile/features/chat/presentation/widgets/rich_media_sheets.dart';
 import 'package:campus_mobile/features/chat/presentation/widgets/whatsapp_emoji_picker.dart';
 
@@ -1136,6 +1137,69 @@ void main() {
       expect(find.text('Live Stage Room'), findsOneWidget);
       expect(find.text('Join Stage'), findsOneWidget);
       expect(find.text('Owner'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Phase 4 & 5 Flutter Calls History/Links, Avatar DP Card, and 24h Status Updates render cleanly',
+    (tester) async {
+      final parsedLink = CallLinkModel.fromJson({
+        'id': 'lk-1',
+        'code': 'NS-DEMO42',
+        'title': 'Sprint Sync',
+        'isVideo': true,
+        'joinPath': '/chat?callCode=NS-DEMO42',
+      });
+      expect(parsedLink.code, 'NS-DEMO42');
+
+      final parsedFeed = CircleStatusFeedModel.fromJson({
+        'myStatuses': [
+          {
+            'id': 'st-1',
+            'userId': 'u-1',
+            'authorName': 'Ananya',
+            'mediaType': 'TEXT',
+            'textContent': 'Phase 5 live!',
+            'viewCount': 3,
+          },
+        ],
+        'recent': [],
+        'viewed': [],
+        'muted': [],
+      });
+      expect(parsedFeed.myStatuses.first.viewCount, 3);
+
+      final service = ChatService(
+        dio: Dio(),
+        storage: SecureStorageService(const FlutterSecureStorage()),
+        autoInit: false,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: Column(
+                children: [
+                  FlutterCallsHistoryAndLinksSection(chat: service),
+                  FlutterAvatarDpCard(chat: service),
+                  FlutterStatusUpdatesSection(chat: service),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('Call Links & Scheduled Calls'), findsOneWidget);
+      expect(find.text('Missed'), findsOneWidget);
+      expect(find.text('Incoming'), findsOneWidget);
+      expect(find.text('Outgoing'), findsOneWidget);
+      expect(find.text('Display Picture (DP)'), findsOneWidget);
+      expect(find.text('24h Status Updates'), findsOneWidget);
+      expect(find.text('Add Status'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

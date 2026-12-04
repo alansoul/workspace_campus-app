@@ -1880,6 +1880,7 @@ class ChatService extends ChangeNotifier {
   Future<String?> updateCircleProfile({
     String? fullName,
     String? bio,
+    String? avatarUrl,
     String? status,
     String? customText,
   }) async {
@@ -1890,6 +1891,7 @@ class ChatService extends ChangeNotifier {
           if (fullName != null && fullName.trim().isNotEmpty)
             'fullName': fullName.trim(),
           if (bio != null) 'bio': bio.trim(),
+          if (avatarUrl != null) 'avatarUrl': avatarUrl.trim(),
           'status': ?status,
           if (customText != null) 'customText': customText.trim(),
         },
@@ -2801,6 +2803,146 @@ class ChatService extends ChangeNotifier {
     } catch (_) {
       // Best-effort offline tolerance
     }
+  }
+
+  // Phase 4 & 5: Call History, Call Links & 24h Status Updates
+  Future<List<CallHistoryItemModel>> listCallHistory({
+    String filter = 'all',
+  }) async {
+    if (_isDetachedTestClient) return const [];
+    try {
+      final res = await dio.get<dynamic>(
+        ApiEndpoints.circleCallsHistory,
+        queryParameters: {'filter': filter},
+      );
+      if (res.data is List) {
+        return (res.data as List)
+            .whereType<Map<String, dynamic>>()
+            .map(CallHistoryItemModel.fromJson)
+            .toList();
+      }
+      return const [];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<List<CallLinkModel>> listCallLinks() async {
+    if (_isDetachedTestClient) return const [];
+    try {
+      final res = await dio.get<dynamic>(ApiEndpoints.circleCallsLinks);
+      if (res.data is List) {
+        return (res.data as List)
+            .whereType<Map<String, dynamic>>()
+            .map(CallLinkModel.fromJson)
+            .toList();
+      }
+      return const [];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<CallLinkModel?> createCallLink({
+    required String title,
+    bool isVideo = true,
+    String? channelId,
+    DateTime? scheduledFor,
+  }) async {
+    if (_isDetachedTestClient) return null;
+    try {
+      final res = await dio.post<dynamic>(
+        ApiEndpoints.circleCallsLinks,
+        data: {
+          'title': title.trim(),
+          'isVideo': isVideo,
+          if (channelId != null && channelId.isNotEmpty) 'channelId': channelId,
+          if (scheduledFor != null)
+            'scheduledFor': scheduledFor.toUtc().toIso8601String(),
+        },
+      );
+      if (res.data is Map<String, dynamic>) {
+        return CallLinkModel.fromJson(res.data as Map<String, dynamic>);
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<bool> revokeCallLink(String linkId) async {
+    if (_isDetachedTestClient) return false;
+    try {
+      await dio.delete<dynamic>(ApiEndpoints.circleCallsLinkById(linkId));
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<CircleStatusFeedModel> getStatusFeed() async {
+    if (_isDetachedTestClient) return const CircleStatusFeedModel();
+    try {
+      final res = await dio.get<dynamic>(ApiEndpoints.circleStatusFeed);
+      if (res.data is Map<String, dynamic>) {
+        return CircleStatusFeedModel.fromJson(res.data as Map<String, dynamic>);
+      }
+      return const CircleStatusFeedModel();
+    } catch (_) {
+      return const CircleStatusFeedModel();
+    }
+  }
+
+  Future<bool> createStatus({
+    String mediaType = 'TEXT',
+    String? textContent,
+    String? mediaUrl,
+    String bgColor = '#008069',
+    String privacy = 'EVERYONE',
+  }) async {
+    if (_isDetachedTestClient) return false;
+    try {
+      await dio.post<dynamic>(
+        ApiEndpoints.circleStatus,
+        data: {
+          'mediaType': mediaType,
+          if (textContent != null && textContent.trim().isNotEmpty)
+            'textContent': textContent.trim(),
+          if (mediaUrl != null && mediaUrl.trim().isNotEmpty)
+            'mediaUrl': mediaUrl.trim(),
+          'bgColor': bgColor,
+          'privacy': privacy,
+        },
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> markStatusViewed(String statusId) async {
+    if (_isDetachedTestClient) return;
+    try {
+      await dio.post<dynamic>(ApiEndpoints.circleStatusView(statusId), data: {});
+    } catch (_) {}
+  }
+
+  Future<void> deleteStatus(String statusId) async {
+    if (_isDetachedTestClient) return;
+    try {
+      await dio.delete<dynamic>(ApiEndpoints.circleStatusById(statusId));
+    } catch (_) {}
+  }
+
+  Future<void> toggleMuteStatusAuthor(String userId, {required bool mute}) async {
+    if (_isDetachedTestClient) return;
+    try {
+      if (mute) {
+        await dio.post<dynamic>(ApiEndpoints.circleStatusMute(userId), data: {});
+      } else {
+        await dio.delete<dynamic>(ApiEndpoints.circleStatusMute(userId));
+      }
+    } catch (_) {}
   }
 
   void _safeNotify() {
