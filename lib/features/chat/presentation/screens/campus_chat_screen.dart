@@ -2042,9 +2042,115 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
     }
 
     final typingUsers = chat.typingUsersForChannel(activeCh?.id);
+    final isVoiceOrStage = activeCh != null &&
+        (activeCh.type.toUpperCase() == 'VOICE' ||
+            activeCh.type.toUpperCase() == 'STAGE');
 
     return Column(
       children: [
+        if (isVoiceOrStage)
+          Container(
+            key: const ValueKey('voice-stage-lounge-card'),
+            margin: const EdgeInsets.fromLTRB(14, 10, 14, 4),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: AppColors.card(context),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: AppColors.accentEmerald.withValues(alpha: 0.35),
+              ),
+            ),
+            child: Row(
+              children: [
+                CircleAvatar(
+                  backgroundColor: AppColors.accentEmerald,
+                  child: Icon(
+                    activeCh.type.toUpperCase() == 'STAGE'
+                        ? Icons.campaign_rounded
+                        : Icons.volume_up_rounded,
+                    color: Colors.white,
+                    size: 20,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Text(
+                            activeCh.type.toUpperCase() == 'STAGE'
+                                ? 'Live Stage Room'
+                                : 'Community Voice Lounge',
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.accentEmerald,
+                            ),
+                          ),
+                          if (activeCh.activeVoiceCount > 0) ...[
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.accentEmerald.withValues(
+                                  alpha: 0.14,
+                                ),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(
+                                '${activeCh.activeVoiceCount} live',
+                                style: const TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.accentEmerald,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        activeCh.topic ??
+                            activeCh.description ??
+                            'Join LiveKit audio/video or chat below.',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: AppColors.textMuted(context),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilledButton.icon(
+                  onPressed: () => _openStartCall(
+                    chat,
+                    activeCh,
+                    isVideo: activeCh.type.toUpperCase() == 'STAGE',
+                  ),
+                  icon: Icon(
+                    activeCh.type.toUpperCase() == 'STAGE'
+                        ? Icons.videocam_rounded
+                        : Icons.headset_mic_rounded,
+                    size: 15,
+                  ),
+                  label: Text(
+                    activeCh.type.toUpperCase() == 'STAGE'
+                        ? 'Join Stage'
+                        : 'Join Voice',
+                  ),
+                ),
+              ],
+            ),
+          ),
         Expanded(
           child: chat.isLoadingMessages
               ? const Center(child: CircularProgressIndicator())
@@ -2248,8 +2354,11 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                                           padding: const EdgeInsets.only(
                                             bottom: 4,
                                           ),
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
+                                          child: Wrap(
+                                            spacing: 6,
+                                            runSpacing: 4,
+                                            crossAxisAlignment:
+                                                WrapCrossAlignment.center,
                                             children: [
                                               if (!isMe)
                                                 Text(
@@ -2261,8 +2370,56 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                                                         AppColors.accentEmerald,
                                                   ),
                                                 ),
-                                              if (isPinned) ...[
-                                                const SizedBox(width: 6),
+                                              if (!isMe &&
+                                                  chat.roleBadgeForUser(
+                                                        msg.senderId,
+                                                      ) !=
+                                                      null)
+                                                Builder(
+                                                  builder: (_) {
+                                                    final badge =
+                                                        chat.roleBadgeForUser(
+                                                          msg.senderId,
+                                                        )!;
+                                                    final badgeColor =
+                                                        _parseRoleHex(
+                                                          badge.color,
+                                                        );
+                                                    return Container(
+                                                      padding:
+                                                          const EdgeInsets.symmetric(
+                                                            horizontal: 6,
+                                                            vertical: 1.5,
+                                                          ),
+                                                      decoration: BoxDecoration(
+                                                        color: badgeColor
+                                                            .withValues(
+                                                              alpha: 0.14,
+                                                            ),
+                                                        borderRadius:
+                                                            BorderRadius.circular(
+                                                              10,
+                                                            ),
+                                                        border: Border.all(
+                                                          color: badgeColor
+                                                              .withValues(
+                                                                alpha: 0.45,
+                                                              ),
+                                                        ),
+                                                      ),
+                                                      child: Text(
+                                                        badge.name,
+                                                        style: TextStyle(
+                                                          fontSize: 9.5,
+                                                          fontWeight:
+                                                              FontWeight.w800,
+                                                          color: badgeColor,
+                                                        ),
+                                                      ),
+                                                    );
+                                                  },
+                                                ),
+                                              if (isPinned)
                                                 Icon(
                                                   Icons.push_pin_rounded,
                                                   size: 12,
@@ -2270,7 +2427,6 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                                                       ? Colors.amber.shade200
                                                       : AppColors.warning,
                                                 ),
-                                              ],
                                             ],
                                           ),
                                         ),
@@ -2922,6 +3078,30 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
     );
   }
 
+  Color _parseRoleHex(String hex) {
+    final clean = hex.replaceFirst('#', '').trim();
+    if (clean.length == 6) {
+      final value = int.tryParse('FF$clean', radix: 16);
+      if (value != null) return Color(value);
+    }
+    return AppColors.accentEmerald;
+  }
+
+  IconData _channelTypeIcon(String type) {
+    switch (type.toUpperCase()) {
+      case 'VOICE':
+        return Icons.volume_up_rounded;
+      case 'STAGE':
+        return Icons.campaign_rounded;
+      case 'FORUM':
+        return Icons.forum_outlined;
+      case 'ANNOUNCEMENT':
+        return Icons.notifications_active_outlined;
+      default:
+        return Icons.tag_rounded;
+    }
+  }
+
   Widget _buildDesktopSpacesSidebar(BuildContext context, ChatService chat) {
     final detail = chat.selectedCommunity;
     final activeChannelId = chat.currentChannel?.id;
@@ -2946,6 +3126,17 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                       ),
                     ),
                   ),
+                  if (detail != null && detail.unreadCount > 0)
+                    IconButton(
+                      tooltip: 'Mark space read',
+                      onPressed: () =>
+                          unawaited(chat.markCommunityRead(detail.id)),
+                      icon: const Icon(
+                        Icons.done_all_rounded,
+                        size: 18,
+                        color: AppColors.accentEmerald,
+                      ),
+                    ),
                   TextButton.icon(
                     onPressed: () =>
                         setState(() => _desktopSpaceChatOpen = false),
@@ -2967,7 +3158,12 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                     final comm = chat.communities[idx];
                     final selected = detail?.id == comm.id;
                     return ChoiceChip(
-                      label: Text(comm.name, overflow: TextOverflow.ellipsis),
+                      label: Text(
+                        comm.unreadCount > 0
+                            ? '${comm.name} (${comm.unreadCount})'
+                            : comm.name,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                       selected: selected,
                       onSelected: (_) =>
                           unawaited(chat.selectCommunity(comm.id)),
@@ -3017,7 +3213,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
                             ),
-                            leading: const Icon(Icons.tag_rounded, size: 17),
+                            leading: Icon(_channelTypeIcon(ch.type), size: 17),
                             title: Text(
                               ch.name,
                               maxLines: 1,
@@ -3030,6 +3226,58 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                                 ? Text(
                                     ch.type,
                                     style: const TextStyle(fontSize: 10.5),
+                                  )
+                                : null,
+                            trailing: (ch.activeVoiceCount > 0 ||
+                                    (ch.unreadCount > 0 && !selected))
+                                ? Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (ch.activeVoiceCount > 0)
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 6,
+                                            vertical: 2,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: AppColors.accentEmerald
+                                                .withValues(alpha: 0.16),
+                                            borderRadius:
+                                                BorderRadius.circular(10),
+                                          ),
+                                          child: Text(
+                                            '${ch.activeVoiceCount} live',
+                                            style: const TextStyle(
+                                              fontSize: 9.5,
+                                              fontWeight: FontWeight.w800,
+                                              color: AppColors.accentEmerald,
+                                            ),
+                                          ),
+                                        ),
+                                      if (ch.unreadCount > 0 && !selected) ...[
+                                        if (ch.activeVoiceCount > 0)
+                                          const SizedBox(width: 4),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 6,
+                                            vertical: 2,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: AppColors.accentEmerald,
+                                            borderRadius:
+                                                BorderRadius.circular(10),
+                                          ),
+                                          child: Text(
+                                            '${ch.unreadCount}',
+                                            style: const TextStyle(
+                                              fontSize: 9.5,
+                                              fontWeight: FontWeight.w800,
+                                              color: Colors.white,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ],
                                   )
                                 : null,
                             onTap: () {

@@ -141,6 +141,8 @@ class ApiEndpoints {
       '/circle/communities/invites/${Uri.encodeComponent(code.trim().toUpperCase())}/join';
   static String circleCommunityLeave(String id) =>
       '/circle/communities/${Uri.encodeComponent(id)}/leave';
+  static String circleCommunityRead(String id) =>
+      '/circle/communities/${Uri.encodeComponent(id)}/read';
   static String circleCommunityCategories(String id) =>
       '/circle/communities/${Uri.encodeComponent(id)}/categories';
   static String circleCommunityChannels(String id) =>
