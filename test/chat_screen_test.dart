@@ -667,4 +667,51 @@ void main() {
 
     expect(find.text('Dashboard Screen Marker'), findsOneWidget);
   });
+
+  testWidgets('ChatService promotes stale OFFLINE to ONLINE when connected and updates Desktop Circle Me chip', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1440, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final service = ChatService(
+      dio: Dio(),
+      storage: SecureStorageService(const FlutterSecureStorage()),
+      autoInit: false,
+    );
+    service.isConnected = true;
+    service.circleMe = const CircleMeModel(
+      userId: 'u-1',
+      email: 'rohan@iiitnr.edu.in',
+      username: 'rohan',
+      fullName: 'Rohan Singh Bhandari',
+      presence: CirclePresenceModel(userId: 'u-1', status: 'OFFLINE'),
+      preferences: CirclePreferencesModel(),
+    );
+
+    expect(service.effectivePresenceStatus, 'ONLINE');
+
+    service.applySelfPresenceUpdate(
+      status: 'DND',
+      customText: 'Deep Coding',
+      updateCustomText: true,
+      activeSocketCount: 1,
+    );
+    expect(service.effectivePresenceStatus, 'DND');
+    expect(service.circleMe?.presence.customText, 'Deep Coding');
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(_StubAuthRepository()),
+          chatServiceProvider.overrideWith((ref) => service),
+        ],
+        child: const MaterialApp(home: CampusChatScreen()),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Deep Coding'), findsOneWidget);
+    expect(find.text('Offline'), findsNothing);
+  });
 }
