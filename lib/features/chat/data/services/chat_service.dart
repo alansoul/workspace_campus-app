@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
+
 import '../../../../core/constants/api_endpoints.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/storage/secure_storage_service.dart';
@@ -116,7 +117,9 @@ class ChatService extends ChangeNotifier {
   ActiveLocalCallEntry? get focusedCall {
     if (activeCalls.isEmpty) return null;
     if (focusedSessionId != null) {
-      final found = activeCalls.where((c) => c.sessionId == focusedSessionId).firstOrNull;
+      final found = activeCalls
+          .where((c) => c.sessionId == focusedSessionId)
+          .firstOrNull;
       if (found != null) return found;
     }
     return activeCalls.first;
@@ -210,9 +213,12 @@ class ChatService extends ChangeNotifier {
             ? existing.presence.userId
             : existing.userId,
         status: normalized.isNotEmpty ? normalized : existing.presence.status,
-        customText: updateCustomText ? customText : existing.presence.customText,
+        customText: updateCustomText
+            ? customText
+            : existing.presence.customText,
         customEmoji: customEmoji ?? existing.presence.customEmoji,
-        activeSocketCount: activeSocketCount ?? existing.presence.activeSocketCount,
+        activeSocketCount:
+            activeSocketCount ?? existing.presence.activeSocketCount,
         lastSeenAt: DateTime.now(),
       ),
       preferences: existing.preferences,
@@ -230,8 +236,13 @@ class ChatService extends ChangeNotifier {
       if (payload is! Map<String, dynamic>) return false;
       final exp = payload['exp'];
       if (exp is! num) return false;
-      final expiry = DateTime.fromMillisecondsSinceEpoch(exp.toInt() * 1000, isUtc: true);
-      return DateTime.now().toUtc().isAfter(expiry.subtract(const Duration(minutes: 2)));
+      final expiry = DateTime.fromMillisecondsSinceEpoch(
+        exp.toInt() * 1000,
+        isUtc: true,
+      );
+      return DateTime.now().toUtc().isAfter(
+        expiry.subtract(const Duration(minutes: 2)),
+      );
     } catch (_) {
       return false;
     }
@@ -247,7 +258,10 @@ class ChatService extends ChangeNotifier {
     }
 
     final needsRefresh =
-        forceRefresh || stored == null || stored.isEmpty || _isJwtExpiringSoon(stored);
+        forceRefresh ||
+        stored == null ||
+        stored.isEmpty ||
+        _isJwtExpiringSoon(stored);
     if (needsRefresh) {
       try {
         final res = await dio.get<dynamic>(ApiEndpoints.wsToken);
@@ -304,7 +318,9 @@ class ChatService extends ChangeNotifier {
   }
 
   Future<void> _connectSocketInternal({bool forceRefreshToken = false}) async {
-    final token = await _resolveFreshSocketToken(forceRefresh: forceRefreshToken);
+    final token = await _resolveFreshSocketToken(
+      forceRefresh: forceRefreshToken,
+    );
     if (_disposed || token == null || token.isEmpty) return;
 
     if (forceRefreshToken && _socket != null) {
@@ -330,21 +346,25 @@ class ChatService extends ChangeNotifier {
 
     socket.onConnect((_) {
       isConnected = true;
-      socket.emitWithAck('user:register', null, ack: (ackData) {
-        if (ackData is Map && ackData['presence'] is Map<String, dynamic>) {
-          final p = ackData['presence'] as Map<String, dynamic>;
-          final st = p['status'] as String?;
-          if (st != null) {
-            applySelfPresenceUpdate(
-              status: st,
-              customText: p['customText'] as String?,
-              updateCustomText: p.containsKey('customText'),
-              customEmoji: p['customEmoji'] as String?,
-              activeSocketCount: (p['activeSocketCount'] as num?)?.toInt(),
-            );
+      socket.emitWithAck(
+        'user:register',
+        null,
+        ack: (ackData) {
+          if (ackData is Map && ackData['presence'] is Map<String, dynamic>) {
+            final p = ackData['presence'] as Map<String, dynamic>;
+            final st = p['status'] as String?;
+            if (st != null) {
+              applySelfPresenceUpdate(
+                status: st,
+                customText: p['customText'] as String?,
+                updateCustomText: p.containsKey('customText'),
+                customEmoji: p['customEmoji'] as String?,
+                activeSocketCount: (p['activeSocketCount'] as num?)?.toInt(),
+              );
+            }
           }
-        }
-      });
+        },
+      );
       if (currentChannel != null) {
         socket.emit('joinChannel', currentChannel!.id);
       }
@@ -411,10 +431,9 @@ class ChatService extends ChangeNotifier {
               status: selfMatch.status,
               customText: selfMatch.customText,
               updateCustomText: selfMatch.customText != null,
-              activeSocketCount:
-                  circleMe!.presence.activeSocketCount > 0
-                      ? circleMe!.presence.activeSocketCount
-                      : 1,
+              activeSocketCount: circleMe!.presence.activeSocketCount > 0
+                  ? circleMe!.presence.activeSocketCount
+                  : 1,
             );
             return;
           }
@@ -472,7 +491,10 @@ class ChatService extends ChangeNotifier {
         messages = messages
             .map(
               (m) => m.id == messageId
-                  ? m.copyWith(content: 'This message was deleted', isDeleted: true)
+                  ? m.copyWith(
+                      content: 'This message was deleted',
+                      isDeleted: true,
+                    )
                   : m,
             )
             .toList();
@@ -490,7 +512,10 @@ class ChatService extends ChangeNotifier {
           .map(ReactionSummaryModel.fromJson)
           .toList();
       messages = messages
-          .map((m) => m.id == messageId ? m.copyWith(reactionsSummary: summary) : m)
+          .map(
+            (m) =>
+                m.id == messageId ? m.copyWith(reactionsSummary: summary) : m,
+          )
           .toList();
       _safeNotify();
     });
@@ -503,7 +528,9 @@ class ChatService extends ChangeNotifier {
       if (messageId == null) return;
 
       if (channelId != null) {
-        final pinSet = Set<String>.from(pinnedMessageIds[channelId] ?? const {});
+        final pinSet = Set<String>.from(
+          pinnedMessageIds[channelId] ?? const {},
+        );
         if (isPinnedFlag) {
           pinSet.add(messageId);
         } else {
@@ -513,8 +540,24 @@ class ChatService extends ChangeNotifier {
       }
 
       messages = messages
-          .map((m) => m.id == messageId ? m.copyWith(isPinned: isPinnedFlag) : m)
+          .map(
+            (m) => m.id == messageId ? m.copyWith(isPinned: isPinnedFlag) : m,
+          )
           .toList();
+      _safeNotify();
+    });
+
+    socket.on('circle:poll:updated', (data) {
+      if (data is! Map<String, dynamic>) return;
+      final messageId = data['messageId'] as String?;
+      final pollId = data['id'] as String?;
+      final updatedPoll = ChatPollModel.fromJson(data);
+      messages = messages.map((m) {
+        final matches =
+            (messageId != null && m.id == messageId) ||
+            (pollId != null && m.poll?.id == pollId);
+        return matches ? m.copyWith(poll: updatedPoll) : m;
+      }).toList();
       _safeNotify();
     });
 
@@ -523,7 +566,11 @@ class ChatService extends ChangeNotifier {
       final messageId = data['messageId'] as String?;
       if (messageId == null) return;
       messages = messages
-          .map((m) => m.id == messageId ? m.copyWith(readByCount: m.readByCount + 1) : m)
+          .map(
+            (m) => m.id == messageId
+                ? m.copyWith(readByCount: m.readByCount + 1)
+                : m,
+          )
           .toList();
       _safeNotify();
     });
@@ -540,12 +587,16 @@ class ChatService extends ChangeNotifier {
       final timerKey = '$channelId::$userId';
       _typingExpiryTimers.remove(timerKey)?.cancel();
 
-      final currentList = List<TypingUserModel>.from(typingByChannel[channelId] ?? const []);
+      final currentList = List<TypingUserModel>.from(
+        typingByChannel[channelId] ?? const [],
+      );
       currentList.removeWhere((t) => t.userId == userId);
       if (isTyping) {
         currentList.add(TypingUserModel(userId: userId, name: name));
         _typingExpiryTimers[timerKey] = Timer(const Duration(seconds: 4), () {
-          final updated = List<TypingUserModel>.from(typingByChannel[channelId] ?? const []);
+          final updated = List<TypingUserModel>.from(
+            typingByChannel[channelId] ?? const [],
+          );
           updated.removeWhere((t) => t.userId == userId);
           typingByChannel[channelId] = updated;
           _safeNotify();
@@ -570,7 +621,9 @@ class ChatService extends ChangeNotifier {
         final endedSession = data['sessionId'] as String?;
         final endedChannel = data['channelId'] as String?;
         activeCalls = activeCalls
-            .where((c) => c.sessionId != endedSession && c.channelId != endedChannel)
+            .where(
+              (c) => c.sessionId != endedSession && c.channelId != endedChannel,
+            )
             .toList();
         if (focusedSessionId != null &&
             !activeCalls.any((c) => c.sessionId == focusedSessionId)) {
@@ -591,7 +644,9 @@ class ChatService extends ChangeNotifier {
         final targetKey = data['targetDeviceKey'] as String?;
         final myKey = currentDeviceKey();
         if (sessionId != null && fromKey == myKey && targetKey != myKey) {
-          activeCalls = activeCalls.where((c) => c.sessionId != sessionId).toList();
+          activeCalls = activeCalls
+              .where((c) => c.sessionId != sessionId)
+              .toList();
           if (focusedSessionId == sessionId) {
             focusedSessionId = activeCalls.firstOrNull?.sessionId;
           }
@@ -748,8 +803,11 @@ class ChatService extends ChangeNotifier {
         ApiEndpoints.circleConversationDraft(channel.id),
       );
       if (draftRes.data is Map<String, dynamic>) {
-        final content = (draftRes.data as Map<String, dynamic>)['content'] as String?;
-        if (content != null && content.isNotEmpty && (draftsByChannel[channel.id] ?? '').isEmpty) {
+        final content =
+            (draftRes.data as Map<String, dynamic>)['content'] as String?;
+        if (content != null &&
+            content.isNotEmpty &&
+            (draftsByChannel[channel.id] ?? '').isEmpty) {
           draftsByChannel[channel.id] = content;
           _safeNotify();
         }
@@ -762,7 +820,10 @@ class ChatService extends ChangeNotifier {
   Future<void> loadOlderMessages() async {
     final channel = currentChannel;
     final cursor = _nextCursor;
-    if (channel == null || cursor == null || !hasMoreMessages || isLoadingOlder) {
+    if (channel == null ||
+        cursor == null ||
+        !hasMoreMessages ||
+        isLoadingOlder) {
       return;
     }
     isLoadingOlder = true;
@@ -802,11 +863,16 @@ class ChatService extends ChangeNotifier {
     String? fileType,
     String? fileName,
     int? fileSize,
+    String? messageType,
+    Map<String, dynamic>? metadata,
   }) async {
     final trimmed = content.trim();
     final channel = currentChannel;
     final hasAttachment = fileUrl != null && fileUrl.trim().isNotEmpty;
-    if ((trimmed.isEmpty && !hasAttachment) || channel == null || isChannelReadOnly) {
+    final hasRichMetadata = metadata != null && metadata.isNotEmpty;
+    if ((trimmed.isEmpty && !hasAttachment && !hasRichMetadata) ||
+        channel == null ||
+        isChannelReadOnly) {
       return;
     }
 
@@ -819,12 +885,13 @@ class ChatService extends ChangeNotifier {
         !(currentChannelPermissions?.isOwner ?? false) &&
         !(currentChannelPermissions?.isAdmin ?? false) &&
         !(currentChannelPermissions?.canManageMessages ?? false)) {
-      slowCooldownUntil =
-          DateTime.now().add(Duration(seconds: channel.slowModeSeconds));
+      slowCooldownUntil = DateTime.now().add(
+        Duration(seconds: channel.slowModeSeconds),
+      );
       _safeNotify();
     }
 
-    final payload = {
+    final payload = <String, dynamic>{
       'channelId': channel.id,
       'content': trimmed,
       'clientMessageId': clientMessageId,
@@ -833,6 +900,8 @@ class ChatService extends ChangeNotifier {
       'fileType': ?fileType,
       'fileName': ?fileName,
       'fileSize': ?fileSize,
+      'messageType': ?messageType,
+      'metadata': ?metadata,
     };
 
     if (_socket != null && _socket!.connected) {
@@ -865,7 +934,24 @@ class ChatService extends ChangeNotifier {
       fileType: fileType,
       fileName: fileName,
       fileSize: fileSize,
+      messageType: messageType,
+      metadata: metadata,
     );
+  }
+
+  Future<Map<String, dynamic>?> uploadAttachmentBytes({
+    required Uint8List bytes,
+    required String fileName,
+  }) async {
+    final formData = FormData.fromMap({
+      'file': MultipartFile.fromBytes(bytes, filename: fileName),
+    });
+    final res = await dio.post<dynamic>(ApiEndpoints.upload, data: formData);
+    final data = res.data;
+    if (data is Map<String, dynamic> && data['fileUrl'] != null) {
+      return data;
+    }
+    return null;
   }
 
   Future<String?> uploadAndSendAttachment({
@@ -873,36 +959,40 @@ class ChatService extends ChangeNotifier {
     required String fileName,
     String caption = '',
     String? replyToId,
+    String? messageTypeOverride,
+    Map<String, dynamic>? metadata,
   }) async {
     final channel = currentChannel;
     if (channel == null || isChannelReadOnly) {
       return 'Select a channel before sharing attachments.';
     }
     try {
-      final formData = FormData.fromMap({
-        'file': MultipartFile.fromBytes(bytes, filename: fileName),
-      });
-      final res = await dio.post<dynamic>(
-        ApiEndpoints.upload,
-        data: formData,
+      final data = await uploadAttachmentBytes(
+        bytes: bytes,
+        fileName: fileName,
       );
-      final data = res.data;
-      if (data is! Map<String, dynamic> || data['fileUrl'] == null) {
+      if (data == null) {
         return 'Upload did not return a valid attachment URL.';
       }
+      final serverFileType = data['fileType']?.toString();
       await sendMessage(
         caption,
         replyToId: replyToId,
         fileUrl: data['fileUrl'].toString(),
-        fileType: data['fileType']?.toString(),
+        fileType: messageTypeOverride ?? serverFileType,
         fileName: data['fileName']?.toString() ?? fileName,
-        fileSize: data['fileSize'] is num ? (data['fileSize'] as num).toInt() : bytes.length,
+        fileSize: data['fileSize'] is num
+            ? (data['fileSize'] as num).toInt()
+            : bytes.length,
+        messageType: messageTypeOverride ?? serverFileType,
+        metadata: metadata,
       );
       return null;
     } on DioException catch (e) {
       final data = e.response?.data;
-      final serverMsg =
-          data is Map<String, dynamic> ? data['message']?.toString() : null;
+      final serverMsg = data is Map<String, dynamic>
+          ? data['message']?.toString()
+          : null;
       return serverMsg ?? 'Could not upload attachment.';
     } catch (e) {
       return 'Could not upload attachment ($e).';
@@ -918,8 +1008,10 @@ class ChatService extends ChangeNotifier {
     String? fileType,
     String? fileName,
     int? fileSize,
+    String? messageType,
+    Map<String, dynamic>? metadata,
   }) async {
-    final body = {
+    final body = <String, dynamic>{
       'content': content,
       'clientMessageId': clientMessageId,
       'replyToId': ?replyToId,
@@ -927,6 +1019,8 @@ class ChatService extends ChangeNotifier {
       'fileType': ?fileType,
       'fileName': ?fileName,
       'fileSize': ?fileSize,
+      'messageType': ?messageType,
+      'metadata': ?metadata,
     };
     try {
       final res = await dio.post<dynamic>(
@@ -946,16 +1040,19 @@ class ChatService extends ChangeNotifier {
           return;
         } on DioException catch (legacyErr) {
           final data = legacyErr.response?.data;
-          final serverMsg =
-              data is Map<String, dynamic> ? data['message']?.toString() : null;
-          errorMessage = serverMsg ?? 'Failed to send message. Check connection.';
+          final serverMsg = data is Map<String, dynamic>
+              ? data['message']?.toString()
+              : null;
+          errorMessage =
+              serverMsg ?? 'Failed to send message. Check connection.';
           _safeNotify();
           return;
         }
       }
       final data = e.response?.data;
-      final serverMsg =
-          data is Map<String, dynamic> ? data['message']?.toString() : null;
+      final serverMsg = data is Map<String, dynamic>
+          ? data['message']?.toString()
+          : null;
       errorMessage = serverMsg ?? 'Failed to send message. Check connection.';
       _safeNotify();
     } catch (_) {
@@ -1016,10 +1113,7 @@ class ChatService extends ChangeNotifier {
     try {
       await dio.put<dynamic>(
         ApiEndpoints.circleConversationDraft(channelId),
-        data: {
-          'content': content,
-          'replyToId': ?replyToId,
-        },
+        data: {'content': content, 'replyToId': ?replyToId},
       );
     } catch (_) {
       // Draft persistence best-effort when offline
@@ -1050,7 +1144,10 @@ class ChatService extends ChangeNotifier {
               ApiEndpoints.circleConversationRead(channel.id),
               data: {'messageId': messageId},
             )
-            .catchError((_) => Response<dynamic>(requestOptions: RequestOptions(path: ''))),
+            .catchError(
+              (_) =>
+                  Response<dynamic>(requestOptions: RequestOptions(path: '')),
+            ),
       );
     }
   }
@@ -1120,7 +1217,8 @@ class ChatService extends ChangeNotifier {
       );
       await fetchRooms();
       if (response.data is Map<String, dynamic>) {
-        final channelId = (response.data as Map<String, dynamic>)['id'] as String?;
+        final channelId =
+            (response.data as Map<String, dynamic>)['id'] as String?;
         if (channelId != null) {
           final match = directChats.where((c) => c.id == channelId).firstOrNull;
           if (match != null) {
@@ -1158,7 +1256,9 @@ class ChatService extends ChangeNotifier {
           );
         }
       } else {
-        list.add(ReactionSummaryModel(emoji: emoji, count: 1, reactedByMe: true));
+        list.add(
+          ReactionSummaryModel(emoji: emoji, count: 1, reactedByMe: true),
+        );
       }
       return msg.copyWith(reactionsSummary: list);
     }).toList();
@@ -1179,14 +1279,19 @@ class ChatService extends ChangeNotifier {
         data: {'emoji': emoji},
       );
       if (res.data is Map<String, dynamic>) {
-        final rawSummary = (res.data as Map<String, dynamic>)['reactionsSummary'];
+        final rawSummary =
+            (res.data as Map<String, dynamic>)['reactionsSummary'];
         if (rawSummary is List) {
           final summary = rawSummary
               .whereType<Map<String, dynamic>>()
               .map(ReactionSummaryModel.fromJson)
               .toList();
           messages = messages
-              .map((m) => m.id == messageId ? m.copyWith(reactionsSummary: summary) : m)
+              .map(
+                (m) => m.id == messageId
+                    ? m.copyWith(reactionsSummary: summary)
+                    : m,
+              )
               .toList();
           _safeNotify();
         }
@@ -1200,7 +1305,9 @@ class ChatService extends ChangeNotifier {
     final currentlyPinned = isPinned(messageId);
     final channelId = currentChannel?.id;
     if (channelId != null) {
-      final currentSet = Set<String>.from(pinnedMessageIds[channelId] ?? const {});
+      final currentSet = Set<String>.from(
+        pinnedMessageIds[channelId] ?? const {},
+      );
       if (currentlyPinned) {
         currentSet.remove(messageId);
       } else {
@@ -1210,7 +1317,9 @@ class ChatService extends ChangeNotifier {
     }
 
     messages = messages
-        .map((m) => m.id == messageId ? m.copyWith(isPinned: !currentlyPinned) : m)
+        .map(
+          (m) => m.id == messageId ? m.copyWith(isPinned: !currentlyPinned) : m,
+        )
         .toList();
     _safeNotify();
 
@@ -1218,8 +1327,13 @@ class ChatService extends ChangeNotifier {
     unawaited(
       (currentlyPinned
               ? dio.delete<dynamic>(ApiEndpoints.circleMessagePin(messageId))
-              : dio.post<dynamic>(ApiEndpoints.circleMessagePin(messageId), data: {}))
-          .catchError((_) => Response<dynamic>(requestOptions: RequestOptions(path: ''))),
+              : dio.post<dynamic>(
+                  ApiEndpoints.circleMessagePin(messageId),
+                  data: {},
+                ))
+          .catchError(
+            (_) => Response<dynamic>(requestOptions: RequestOptions(path: '')),
+          ),
     );
   }
 
@@ -1236,7 +1350,9 @@ class ChatService extends ChangeNotifier {
         target?.isSaved ?? savedItems.any((s) => s.message.id == messageId);
 
     messages = messages
-        .map((m) => m.id == messageId ? m.copyWith(isSaved: !currentlySaved) : m)
+        .map(
+          (m) => m.id == messageId ? m.copyWith(isSaved: !currentlySaved) : m,
+        )
         .toList();
     if (currentlySaved) {
       savedItems = savedItems.where((s) => s.message.id != messageId).toList();
@@ -1261,7 +1377,9 @@ class ChatService extends ChangeNotifier {
       } else {
         await dio.post<dynamic>(
           ApiEndpoints.circleMessageSave(messageId),
-          data: {if (note != null && note.trim().isNotEmpty) 'note': note.trim()},
+          data: {
+            if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+          },
         );
       }
       return null;
@@ -1290,14 +1408,20 @@ class ChatService extends ChangeNotifier {
     }
   }
 
-  Future<String?> forwardMessage(String messageId, String targetChannelId) async {
+  Future<String?> forwardMessage(
+    String messageId,
+    String targetChannelId,
+  ) async {
     try {
       final res = await dio.post<dynamic>(
         ApiEndpoints.circleMessageForward(messageId),
         data: {'targetChannelId': targetChannelId},
       );
-      if (res.data is Map<String, dynamic> && currentChannel?.id == targetChannelId) {
-        final forwarded = ChatMessageModel.fromJson(res.data as Map<String, dynamic>);
+      if (res.data is Map<String, dynamic> &&
+          currentChannel?.id == targetChannelId) {
+        final forwarded = ChatMessageModel.fromJson(
+          res.data as Map<String, dynamic>,
+        );
         if (!messages.any((m) => m.id == forwarded.id)) {
           messages = [...messages, forwarded];
           _safeNotify();
@@ -1438,7 +1562,8 @@ class ChatService extends ChangeNotifier {
           : <String, dynamic>{};
 
       final sessionId = (sessionMap['id'] as String?) ?? 'campus-${channel.id}';
-      final roomName = (payload['roomName'] as String?) ??
+      final roomName =
+          (payload['roomName'] as String?) ??
           (sessionMap['roomName'] as String?) ??
           'campus-${channel.id}';
       final token = payload['token'] as String?;
@@ -1546,10 +1671,12 @@ class ChatService extends ChangeNotifier {
   }
 
   Future<String?> joinRemoteSession(ActiveCallSessionModel session) async {
-    final matchingChannel = [...channels, ...directChats]
-        .where((c) => c.id == session.channelId)
-        .firstOrNull;
-    final channel = matchingChannel ??
+    final matchingChannel = [
+      ...channels,
+      ...directChats,
+    ].where((c) => c.id == session.channelId).firstOrNull;
+    final channel =
+        matchingChannel ??
         ChatChannelModel(
           id: session.channelId,
           name: session.channelName,
@@ -1629,7 +1756,9 @@ class ChatService extends ChangeNotifier {
   void setCallNetworkProfile(String sessionId, CallNetworkProfile profile) {
     activeCalls = activeCalls
         .map(
-          (c) => c.sessionId == sessionId ? c.copyWith(networkProfile: profile) : c,
+          (c) => c.sessionId == sessionId
+              ? c.copyWith(networkProfile: profile)
+              : c,
         )
         .toList();
     unawaited(
@@ -1645,10 +1774,7 @@ class ChatService extends ChangeNotifier {
     try {
       await dio.patch<dynamic>(
         ApiEndpoints.circleCallParticipant(sessionId),
-        data: {
-          'deviceKey': currentDeviceKey(),
-          ...patch,
-        },
+        data: {'deviceKey': currentDeviceKey(), ...patch},
       );
     } catch (_) {
       // Non-fatal state sync
@@ -1665,10 +1791,7 @@ class ChatService extends ChangeNotifier {
     try {
       await dio.post<dynamic>(
         ApiEndpoints.circleCallLeave(sessionId),
-        data: {
-          'deviceKey': currentDeviceKey(),
-          'endForAll': endForAll,
-        },
+        data: {'deviceKey': currentDeviceKey(), 'endForAll': endForAll},
       );
       await fetchActiveCalls();
     } catch (_) {
@@ -1681,10 +1804,12 @@ class ChatService extends ChangeNotifier {
     incomingCall = null;
     _safeNotify();
     if (invite == null) return;
-    final matching = [...channels, ...directChats]
-        .where((c) => c.id == invite.channelId)
-        .firstOrNull;
-    final channel = matching ??
+    final matching = [
+      ...channels,
+      ...directChats,
+    ].where((c) => c.id == invite.channelId).firstOrNull;
+    final channel =
+        matching ??
         ChatChannelModel(
           id: invite.channelId,
           name: invite.callerName,
@@ -1827,7 +1952,10 @@ class ChatService extends ChangeNotifier {
 
   Future<String?> blockUser(String targetUserId) async {
     try {
-      await dio.post<dynamic>(ApiEndpoints.circleBlockUser(targetUserId), data: {});
+      await dio.post<dynamic>(
+        ApiEndpoints.circleBlockUser(targetUserId),
+        data: {},
+      );
       await fetchCircleMe();
       return null;
     } catch (_) {
@@ -1928,13 +2056,16 @@ class ChatService extends ChangeNotifier {
   Future<void> selectCommunity(String communityId) async {
     if (_isDetachedTestClient) return;
     try {
-      final res = await dio.get<dynamic>(ApiEndpoints.circleCommunityById(communityId));
+      final res = await dio.get<dynamic>(
+        ApiEndpoints.circleCommunityById(communityId),
+      );
       if (res.data is Map<String, dynamic>) {
         selectedCommunity = CommunityDetailModel.fromJson(
           res.data as Map<String, dynamic>,
         );
         final perms = selectedCommunity?.myPermissions;
-        final canInvites = selectedCommunity?.ownerId == circleMe?.userId ||
+        final canInvites =
+            selectedCommunity?.ownerId == circleMe?.userId ||
             (perms?.isAdmin ?? false) ||
             (perms?.permissions.contains('MANAGE_INVITES') ?? false);
         if (canInvites) {
@@ -2056,7 +2187,8 @@ class ChatService extends ChangeNotifier {
           'name': name.trim(),
           if (topic != null && topic.trim().isNotEmpty) 'topic': topic.trim(),
           'type': type,
-          if (categoryId != null && categoryId.isNotEmpty) 'categoryId': categoryId,
+          if (categoryId != null && categoryId.isNotEmpty)
+            'categoryId': categoryId,
           'isPrivate': isPrivate,
           'slowModeSeconds': slowModeSeconds,
         },
@@ -2102,11 +2234,7 @@ class ChatService extends ChangeNotifier {
     try {
       await dio.post<dynamic>(
         ApiEndpoints.circleCommunityRoles(communityId),
-        data: {
-          'name': name.trim(),
-          'color': color,
-          'permissions': permissions,
-        },
+        data: {'name': name.trim(), 'color': color, 'permissions': permissions},
       );
       await selectCommunity(communityId);
       return null;
@@ -2199,8 +2327,9 @@ class ChatService extends ChangeNotifier {
       await dio.delete<dynamic>(
         ApiEndpoints.circleCommunityInviteById(communityId, inviteId),
       );
-      communityInvites =
-          communityInvites.where((i) => i.id != inviteId).toList();
+      communityInvites = communityInvites
+          .where((i) => i.id != inviteId)
+          .toList();
       _safeNotify();
       return null;
     } catch (_) {
@@ -2280,13 +2409,12 @@ class ChatService extends ChangeNotifier {
     try {
       final res = await dio.post<dynamic>(
         ApiEndpoints.circleChannelThreads(channelId),
-        data: {
-          'title': title.trim(),
-          'parentMessageId': ?parentMessageId,
-        },
+        data: {'title': title.trim(), 'parentMessageId': ?parentMessageId},
       );
       if (res.data is Map<String, dynamic>) {
-        final thread = ChatThreadModel.fromJson(res.data as Map<String, dynamic>);
+        final thread = ChatThreadModel.fromJson(
+          res.data as Map<String, dynamic>,
+        );
         await openThread(thread);
         return thread;
       }
@@ -2316,7 +2444,9 @@ class ChatService extends ChangeNotifier {
       if (res.data is Map<String, dynamic>) {
         final map = res.data as Map<String, dynamic>;
         if (map['thread'] is Map<String, dynamic>) {
-          activeThread = ChatThreadModel.fromJson(map['thread'] as Map<String, dynamic>);
+          activeThread = ChatThreadModel.fromJson(
+            map['thread'] as Map<String, dynamic>,
+          );
         }
         if (map['messages'] is List) {
           threadMessages = (map['messages'] as List)
@@ -2353,7 +2483,9 @@ class ChatService extends ChangeNotifier {
         },
       );
       if (res.data is Map<String, dynamic>) {
-        final created = ChatMessageModel.fromJson(res.data as Map<String, dynamic>);
+        final created = ChatMessageModel.fromJson(
+          res.data as Map<String, dynamic>,
+        );
         if (!threadMessages.any((m) => m.id == created.id)) {
           threadMessages = [...threadMessages, created];
           _safeNotify();
@@ -2373,7 +2505,9 @@ class ChatService extends ChangeNotifier {
         data: {'isLocked': !thread.isLocked},
       );
       if (res.data is Map<String, dynamic>) {
-        activeThread = ChatThreadModel.fromJson(res.data as Map<String, dynamic>);
+        activeThread = ChatThreadModel.fromJson(
+          res.data as Map<String, dynamic>,
+        );
         _safeNotify();
       }
     } catch (_) {
@@ -2412,14 +2546,12 @@ class ChatService extends ChangeNotifier {
     try {
       final res = await dio.post<dynamic>(
         ApiEndpoints.circleChannelForumPosts(channelId),
-        data: {
-          'title': title.trim(),
-          'content': content.trim(),
-          'tags': tags,
-        },
+        data: {'title': title.trim(), 'content': content.trim(), 'tags': tags},
       );
       if (res.data is Map<String, dynamic>) {
-        final created = ForumPostModel.fromJson(res.data as Map<String, dynamic>);
+        final created = ForumPostModel.fromJson(
+          res.data as Map<String, dynamic>,
+        );
         forumPosts = [created, ...forumPosts.where((p) => p.id != created.id)];
         _safeNotify();
       }
@@ -2437,14 +2569,178 @@ class ChatService extends ChangeNotifier {
     try {
       await dio.patch<dynamic>(
         ApiEndpoints.circleForumPostById(post.id),
-        data: {
-          'isPinned': ?isPinned,
-          'isLocked': ?isLocked,
-        },
+        data: {'isPinned': ?isPinned, 'isLocked': ?isLocked},
       );
       await fetchForumPosts(post.channelId);
     } catch (_) {
       // Ignore on permission mismatch
+    }
+  }
+
+  // Phase 2: Rich Media (GIFs, Stickers, Interactive Polls)
+  Future<List<CircleGifModel>> searchGifs({String query = ''}) async {
+    if (_isDetachedTestClient) return const [];
+    try {
+      final res = await dio.get<dynamic>(
+        ApiEndpoints.circleMediaGifs,
+        queryParameters: query.trim().isNotEmpty ? {'q': query.trim()} : null,
+      );
+      if (res.data is List) {
+        return (res.data as List)
+            .whereType<Map<String, dynamic>>()
+            .map(CircleGifModel.fromJson)
+            .toList();
+      }
+      return const [];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<CircleStickersResponseModel> listStickers() async {
+    if (_isDetachedTestClient) return const CircleStickersResponseModel();
+    try {
+      final res = await dio.get<dynamic>(ApiEndpoints.circleMediaStickers);
+      if (res.data is Map<String, dynamic>) {
+        return CircleStickersResponseModel.fromJson(
+          res.data as Map<String, dynamic>,
+        );
+      }
+      return const CircleStickersResponseModel();
+    } catch (_) {
+      return const CircleStickersResponseModel();
+    }
+  }
+
+  Future<CustomStickerModel?> createSticker({
+    required String label,
+    String? emoji,
+    required String imageUrl,
+  }) async {
+    if (_isDetachedTestClient) return null;
+    try {
+      final res = await dio.post<dynamic>(
+        ApiEndpoints.circleMediaStickers,
+        data: {
+          'label': label.trim(),
+          if (emoji != null && emoji.trim().isNotEmpty) 'emoji': emoji.trim(),
+          'imageUrl': imageUrl,
+        },
+      );
+      if (res.data is Map<String, dynamic>) {
+        return CustomStickerModel.fromJson(res.data as Map<String, dynamic>);
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<bool> deleteSticker(String stickerId) async {
+    if (_isDetachedTestClient) return false;
+    try {
+      await dio.delete<dynamic>(ApiEndpoints.circleMediaStickerById(stickerId));
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<String?> createPoll({
+    required String channelId,
+    required String question,
+    required List<String> options,
+    bool allowMultiple = false,
+  }) async {
+    if (_isDetachedTestClient) return null;
+    try {
+      final res = await dio.post<dynamic>(
+        ApiEndpoints.circleChannelPolls(channelId),
+        data: {
+          'question': question.trim(),
+          'options': options
+              .map((o) => o.trim())
+              .where((o) => o.isNotEmpty)
+              .toList(),
+          'allowMultiple': allowMultiple,
+        },
+      );
+      if (res.data is Map<String, dynamic>) {
+        final created = ChatMessageModel.fromJson(
+          res.data as Map<String, dynamic>,
+        );
+        if (currentChannel?.id == channelId &&
+            !messages.any((m) => m.id == created.id)) {
+          messages = [...messages, created];
+          _safeNotify();
+        }
+      }
+      return null;
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      final serverMsg = data is Map<String, dynamic>
+          ? data['message']?.toString()
+          : null;
+      return serverMsg ?? 'Failed to create poll.';
+    } catch (_) {
+      return 'Failed to create poll.';
+    }
+  }
+
+  Future<ChatPollModel?> votePoll({
+    required String messageId,
+    required String pollId,
+    required String optionId,
+  }) async {
+    if (_isDetachedTestClient) return null;
+    try {
+      final res = await dio.post<dynamic>(
+        ApiEndpoints.circlePollVote(pollId),
+        data: {'optionId': optionId},
+      );
+      if (res.data is Map<String, dynamic>) {
+        final updated = ChatPollModel.fromJson(
+          res.data as Map<String, dynamic>,
+        );
+        messages = messages.map((m) {
+          return (m.id == messageId || m.poll?.id == pollId)
+              ? m.copyWith(poll: updated)
+              : m;
+        }).toList();
+        _safeNotify();
+        return updated;
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<ChatPollModel?> closePoll({
+    required String messageId,
+    required String pollId,
+  }) async {
+    if (_isDetachedTestClient) return null;
+    try {
+      final res = await dio.post<dynamic>(
+        ApiEndpoints.circlePollClose(pollId),
+        data: {},
+      );
+      if (res.data is Map<String, dynamic>) {
+        final updated = ChatPollModel.fromJson(
+          res.data as Map<String, dynamic>,
+        );
+        messages = messages.map((m) {
+          return (m.id == messageId || m.poll?.id == pollId)
+              ? m.copyWith(poll: updated)
+              : m;
+        }).toList();
+        _safeNotify();
+        return updated;
+      }
+      return null;
+    } catch (_) {
+      return null;
     }
   }
 

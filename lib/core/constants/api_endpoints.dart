@@ -72,7 +72,8 @@ class ApiEndpoints {
       '/university/complaints/${Uri.encodeComponent(id)}/status';
   static const String academicSummary = '/university/summary';
   static const String gmailStatus = '/university/auth/google-gmail/status';
-  static const String gmailConnectUrl = '/university/auth/google-gmail/connect-url';
+  static const String gmailConnectUrl =
+      '/university/auth/google-gmail/connect-url';
   static const String emailSyncRun = '/university/email-sync/run';
 
   // Administration
@@ -177,6 +178,18 @@ class ApiEndpoints {
   static String circleForumPostById(String postId) =>
       '/circle/forum-posts/${Uri.encodeComponent(postId)}';
 
+  // Phase 2: Rich Media (GIFs, Stickers, Interactive Polls)
+  static const String circleMediaGifs = '/circle/media/gifs';
+  static const String circleMediaStickers = '/circle/media/stickers';
+  static String circleMediaStickerById(String stickerId) =>
+      '/circle/media/stickers/${Uri.encodeComponent(stickerId)}';
+  static String circleChannelPolls(String channelId) =>
+      '/circle/channels/${Uri.encodeComponent(channelId)}/polls';
+  static String circlePollVote(String pollId) =>
+      '/circle/polls/${Uri.encodeComponent(pollId)}/vote';
+  static String circlePollClose(String pollId) =>
+      '/circle/polls/${Uri.encodeComponent(pollId)}/close';
+
   // Freelance & Escrow
   static const String gigs = '/freelance/gigs';
   static String gigProposals(String gigId) =>
@@ -194,7 +207,8 @@ class ApiEndpoints {
       '/auth/sessions/${Uri.encodeComponent(id)}';
   static const String freelanceCategories = '/freelance/categories';
   static const String jobs = '/freelance/jobs';
-  static String jobDetail(String id) => '/freelance/jobs/${Uri.encodeComponent(id)}';
+  static String jobDetail(String id) =>
+      '/freelance/jobs/${Uri.encodeComponent(id)}';
   static String jobProposals(String id) =>
       '/freelance/jobs/${Uri.encodeComponent(id)}/proposals';
   static String acceptJobProposal(String id) =>
@@ -253,9 +267,12 @@ class ApiEndpoints {
   static const String adminMarketplaceDisputes = '/admin/marketplace/disputes';
   static String adminResolveDispute(String id) =>
       '/admin/marketplace/disputes/${Uri.encodeComponent(id)}/resolve';
-  static const String adminMarketplaceKycReview = '/admin/marketplace/kyc/review';
-  static const String adminMarketplaceAuditLogs = '/admin/marketplace/audit-logs';
-  static const String adminMarketplaceReconcile = '/admin/marketplace/reconcile';
+  static const String adminMarketplaceKycReview =
+      '/admin/marketplace/kyc/review';
+  static const String adminMarketplaceAuditLogs =
+      '/admin/marketplace/audit-logs';
+  static const String adminMarketplaceReconcile =
+      '/admin/marketplace/reconcile';
   static const String adminMarketplaceModerate = '/admin/marketplace/moderate';
 
   // AI Copilot

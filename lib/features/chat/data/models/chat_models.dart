@@ -17,10 +17,13 @@ class ChatSenderModel {
 
   factory ChatSenderModel.fromJson(Map<String, dynamic> json) {
     final username = json['username'] as String?;
-    final fallback = (username != null && username.isNotEmpty) ? '@$username' : 'Peer';
+    final fallback = (username != null && username.isNotEmpty)
+        ? '@$username'
+        : 'Peer';
     return ChatSenderModel(
       id: (json['id'] as String?) ?? '',
-      fullName: (json['fullName'] as String?) ??
+      fullName:
+          (json['fullName'] as String?) ??
           (json['name'] as String?) ??
           fallback,
       username: username,
@@ -78,7 +81,8 @@ class ChatChannelModel {
     final friend = friendJson is Map<String, dynamic>
         ? ChatSenderModel.fromJson(friendJson)
         : null;
-    final isDirect = forceDirect ?? (json['isDirect'] as bool? ?? friend != null);
+    final isDirect =
+        forceDirect ?? (json['isDirect'] as bool? ?? friend != null);
     final rawPerms = json['effectivePermissions'];
     final rawOverrides = json['roleOverrides'];
     return ChatChannelModel(
@@ -98,9 +102,9 @@ class ChatChannelModel {
           : null,
       roleOverrides: rawOverrides is List
           ? rawOverrides
-              .whereType<Map<String, dynamic>>()
-              .map(ChannelRoleOverrideModel.fromJson)
-              .toList()
+                .whereType<Map<String, dynamic>>()
+                .map(ChannelRoleOverrideModel.fromJson)
+                .toList()
           : const [],
       friend: friend,
     );
@@ -153,11 +157,242 @@ class HydratedReplyToModel {
   }
 }
 
+class ChatPollOptionModel {
+  final String id;
+  final String text;
+  final int position;
+  final int voteCount;
+  final bool votedByMe;
+
+  const ChatPollOptionModel({
+    required this.id,
+    required this.text,
+    required this.position,
+    required this.voteCount,
+    required this.votedByMe,
+  });
+
+  factory ChatPollOptionModel.fromJson(Map<String, dynamic> json) {
+    return ChatPollOptionModel(
+      id: (json['id'] as String?) ?? '',
+      text: (json['text'] as String?) ?? '',
+      position: (json['position'] as num?)?.toInt() ?? 0,
+      voteCount: (json['voteCount'] as num?)?.toInt() ?? 0,
+      votedByMe: json['votedByMe'] as bool? ?? false,
+    );
+  }
+}
+
+class ChatPollModel {
+  final String id;
+  final String channelId;
+  final String messageId;
+  final String createdById;
+  final String question;
+  final bool allowMultiple;
+  final bool isClosed;
+  final int totalVotes;
+  final List<ChatPollOptionModel> options;
+
+  const ChatPollModel({
+    required this.id,
+    required this.channelId,
+    required this.messageId,
+    required this.createdById,
+    required this.question,
+    this.allowMultiple = false,
+    this.isClosed = false,
+    this.totalVotes = 0,
+    this.options = const [],
+  });
+
+  factory ChatPollModel.fromJson(Map<String, dynamic> json) {
+    final rawOptions = json['options'];
+    return ChatPollModel(
+      id: (json['id'] as String?) ?? '',
+      channelId: (json['channelId'] as String?) ?? '',
+      messageId: (json['messageId'] as String?) ?? '',
+      createdById: (json['createdById'] as String?) ?? '',
+      question: (json['question'] as String?) ?? '',
+      allowMultiple: json['allowMultiple'] as bool? ?? false,
+      isClosed: json['isClosed'] as bool? ?? false,
+      totalVotes: (json['totalVotes'] as num?)?.toInt() ?? 0,
+      options: rawOptions is List
+          ? rawOptions
+                .whereType<Map<String, dynamic>>()
+                .map(ChatPollOptionModel.fromJson)
+                .toList()
+          : const [],
+    );
+  }
+}
+
+class CircleGifModel {
+  final String id;
+  final String title;
+  final String url;
+  final String previewUrl;
+  final int width;
+  final int height;
+  final List<String> tags;
+
+  const CircleGifModel({
+    required this.id,
+    required this.title,
+    required this.url,
+    required this.previewUrl,
+    this.width = 240,
+    this.height = 180,
+    this.tags = const [],
+  });
+
+  factory CircleGifModel.fromJson(Map<String, dynamic> json) {
+    final rawTags = json['tags'];
+    return CircleGifModel(
+      id: (json['id'] as String?) ?? '',
+      title: (json['title'] as String?) ?? 'GIF',
+      url: (json['url'] as String?) ?? '',
+      previewUrl:
+          (json['previewUrl'] as String?) ?? (json['url'] as String?) ?? '',
+      width: (json['width'] as num?)?.toInt() ?? 240,
+      height: (json['height'] as num?)?.toInt() ?? 180,
+      tags: rawTags is List
+          ? rawTags.map((e) => e.toString()).toList()
+          : const [],
+    );
+  }
+}
+
+class BuiltinStickerModel {
+  final String id;
+  final String packId;
+  final String packName;
+  final String label;
+  final String emoji;
+  final String bgColor;
+  final String accentColor;
+
+  const BuiltinStickerModel({
+    required this.id,
+    required this.packId,
+    required this.packName,
+    required this.label,
+    required this.emoji,
+    this.bgColor = '#ECF9F1',
+    this.accentColor = '#008069',
+  });
+
+  factory BuiltinStickerModel.fromJson(Map<String, dynamic> json) {
+    return BuiltinStickerModel(
+      id: (json['id'] as String?) ?? '',
+      packId: (json['packId'] as String?) ?? 'campus',
+      packName: (json['packName'] as String?) ?? 'Campus Vibes',
+      label: (json['label'] as String?) ?? '',
+      emoji: (json['emoji'] as String?) ?? '✨',
+      bgColor: (json['bgColor'] as String?) ?? '#ECF9F1',
+      accentColor: (json['accentColor'] as String?) ?? '#008069',
+    );
+  }
+}
+
+class CustomStickerModel {
+  final String id;
+  final String ownerId;
+  final String packName;
+  final String label;
+  final String? emoji;
+  final String imageUrl;
+  final DateTime createdAt;
+
+  const CustomStickerModel({
+    required this.id,
+    required this.ownerId,
+    required this.packName,
+    required this.label,
+    this.emoji,
+    required this.imageUrl,
+    required this.createdAt,
+  });
+
+  factory CustomStickerModel.fromJson(Map<String, dynamic> json) {
+    final rawCreated = json['createdAt']?.toString();
+    return CustomStickerModel(
+      id: (json['id'] as String?) ?? '',
+      ownerId: (json['ownerId'] as String?) ?? '',
+      packName: (json['packName'] as String?) ?? 'My Stickers',
+      label: (json['label'] as String?) ?? 'Sticker',
+      emoji: json['emoji'] as String?,
+      imageUrl: (json['imageUrl'] as String?) ?? '',
+      createdAt: rawCreated != null
+          ? (DateTime.tryParse(rawCreated)?.toLocal() ?? DateTime.now())
+          : DateTime.now(),
+    );
+  }
+}
+
+class BuiltinStickerPackModel {
+  final String id;
+  final String name;
+  final List<BuiltinStickerModel> stickers;
+
+  const BuiltinStickerPackModel({
+    required this.id,
+    required this.name,
+    required this.stickers,
+  });
+
+  factory BuiltinStickerPackModel.fromJson(Map<String, dynamic> json) {
+    final raw = json['stickers'];
+    return BuiltinStickerPackModel(
+      id: (json['id'] as String?) ?? '',
+      name: (json['name'] as String?) ?? 'Campus Vibes',
+      stickers: raw is List
+          ? raw
+                .whereType<Map<String, dynamic>>()
+                .map(BuiltinStickerModel.fromJson)
+                .toList()
+          : const [],
+    );
+  }
+}
+
+class CircleStickersResponseModel {
+  final List<BuiltinStickerPackModel> builtinPacks;
+  final List<CustomStickerModel> customStickers;
+
+  const CircleStickersResponseModel({
+    this.builtinPacks = const [],
+    this.customStickers = const [],
+  });
+
+  factory CircleStickersResponseModel.fromJson(Map<String, dynamic> json) {
+    final rawPacks = json['builtinPacks'];
+    final rawCustom = json['customStickers'];
+    return CircleStickersResponseModel(
+      builtinPacks: rawPacks is List
+          ? rawPacks
+                .whereType<Map<String, dynamic>>()
+                .map(BuiltinStickerPackModel.fromJson)
+                .toList()
+          : const [],
+      customStickers: rawCustom is List
+          ? rawCustom
+                .whereType<Map<String, dynamic>>()
+                .map(CustomStickerModel.fromJson)
+                .toList()
+          : const [],
+    );
+  }
+}
+
 class ChatMessageModel {
   final String id;
   final String channelId;
   final String senderId;
   final String content;
+  final String messageType;
+  final Map<String, dynamic>? metadata;
+  final ChatPollModel? poll;
   final String? clientMessageId;
   final String? replyToId;
   final HydratedReplyToModel? replyTo;
@@ -180,6 +415,9 @@ class ChatMessageModel {
     required this.channelId,
     required this.senderId,
     required this.content,
+    this.messageType = 'TEXT',
+    this.metadata,
+    this.poll,
     this.clientMessageId,
     this.replyToId,
     this.replyTo,
@@ -200,6 +438,9 @@ class ChatMessageModel {
 
   ChatMessageModel copyWith({
     String? content,
+    String? messageType,
+    Map<String, dynamic>? metadata,
+    ChatPollModel? poll,
     bool? isEdited,
     bool? isDeleted,
     bool? isPinned,
@@ -212,6 +453,9 @@ class ChatMessageModel {
       channelId: channelId,
       senderId: senderId,
       content: content ?? this.content,
+      messageType: messageType ?? this.messageType,
+      metadata: metadata ?? this.metadata,
+      poll: poll ?? this.poll,
       clientMessageId: clientMessageId,
       replyToId: replyToId,
       replyTo: replyTo,
@@ -239,16 +483,25 @@ class ChatMessageModel {
             'fullName': json['senderName'] ?? 'Peer',
           };
     final rawCreated = json['createdAt']?.toString();
-    final parsedDate =
-        rawCreated != null ? DateTime.tryParse(rawCreated)?.toLocal() : null;
+    final parsedDate = rawCreated != null
+        ? DateTime.tryParse(rawCreated)?.toLocal()
+        : null;
     final replyJson = json['replyTo'];
     final rawReactions = json['reactionsSummary'];
+    final rawMeta = json['metadata'];
+    final rawPoll = json['poll'];
 
     return ChatMessageModel(
       id: (json['id'] as String?) ?? '',
       channelId: (json['channelId'] as String?) ?? '',
-      senderId: (json['senderId'] as String?) ?? (senderMap['id'] as String?) ?? '',
+      senderId:
+          (json['senderId'] as String?) ?? (senderMap['id'] as String?) ?? '',
       content: (json['content'] as String?) ?? '',
+      messageType: (json['messageType'] as String?) ?? 'TEXT',
+      metadata: rawMeta is Map<String, dynamic> ? rawMeta : null,
+      poll: rawPoll is Map<String, dynamic>
+          ? ChatPollModel.fromJson(rawPoll)
+          : null,
       clientMessageId: json['clientMessageId'] as String?,
       replyToId: json['replyToId'] as String?,
       replyTo: replyJson is Map<String, dynamic>
@@ -267,9 +520,9 @@ class ChatMessageModel {
       readByCount: (json['readByCount'] as num?)?.toInt() ?? 0,
       reactionsSummary: rawReactions is List
           ? rawReactions
-              .whereType<Map<String, dynamic>>()
-              .map(ReactionSummaryModel.fromJson)
-              .toList()
+                .whereType<Map<String, dynamic>>()
+                .map(ReactionSummaryModel.fromJson)
+                .toList()
           : const [],
       sender: ChatSenderModel.fromJson(senderMap),
     );
@@ -298,9 +551,14 @@ class SavedMessageRecordModel {
     final rawDate = json['savedAt']?.toString();
     return SavedMessageRecordModel(
       id: (json['id'] as String?) ?? '',
-      channelId: (json['channelId'] as String?) ?? (msgMap['channelId'] as String?) ?? '',
+      channelId:
+          (json['channelId'] as String?) ??
+          (msgMap['channelId'] as String?) ??
+          '',
       note: json['note'] as String?,
-      savedAt: rawDate != null ? (DateTime.tryParse(rawDate)?.toLocal() ?? DateTime.now()) : DateTime.now(),
+      savedAt: rawDate != null
+          ? (DateTime.tryParse(rawDate)?.toLocal() ?? DateTime.now())
+          : DateTime.now(),
       message: ChatMessageModel.fromJson(msgMap),
     );
   }
@@ -310,19 +568,10 @@ class TypingUserModel {
   final String userId;
   final String name;
 
-  const TypingUserModel({
-    required this.userId,
-    required this.name,
-  });
+  const TypingUserModel({required this.userId, required this.name});
 }
 
-enum CallNetworkProfile {
-  auto,
-  highHd,
-  balanced,
-  lowBandwidth,
-  audioOnly,
-}
+enum CallNetworkProfile { auto, highHd, balanced, lowBandwidth, audioOnly }
 
 extension CallNetworkProfileX on CallNetworkProfile {
   String get apiValue {
@@ -448,12 +697,13 @@ class ActiveCallSessionModel {
       qualityMode: (json['qualityMode'] as String?) ?? 'AUTO',
       channelName: (json['channelName'] as String?) ?? 'room',
       isDirect: json['isDirect'] as bool? ?? false,
-      activeParticipantCount: (json['activeParticipantCount'] as num?)?.toInt() ?? 1,
+      activeParticipantCount:
+          (json['activeParticipantCount'] as num?)?.toInt() ?? 1,
       joinedDevices: rawDevices is List
           ? rawDevices
-              .whereType<Map<String, dynamic>>()
-              .map(CallParticipantSummaryModel.fromJson)
-              .toList()
+                .whereType<Map<String, dynamic>>()
+                .map(CallParticipantSummaryModel.fromJson)
+                .toList()
           : const [],
     );
   }
@@ -566,7 +816,8 @@ class OnlineMemberModel {
     final username = json['username'] as String?;
     return OnlineMemberModel(
       userId: (json['userId'] as String?) ?? '',
-      name: (json['name'] as String?) ??
+      name:
+          (json['name'] as String?) ??
           ((username != null && username.isNotEmpty) ? '@$username' : 'Member'),
       username: username,
       status: (json['status'] as String?) ?? 'ONLINE',
@@ -579,20 +830,14 @@ class ChatReplyQuote {
   final String senderName;
   final String snippet;
 
-  const ChatReplyQuote({
-    required this.senderName,
-    required this.snippet,
-  });
+  const ChatReplyQuote({required this.senderName, required this.snippet});
 }
 
 class ParsedChatMessageContent {
   final ChatReplyQuote? reply;
   final String body;
 
-  const ParsedChatMessageContent({
-    this.reply,
-    required this.body,
-  });
+  const ParsedChatMessageContent({this.reply, required this.body});
 }
 
 const _replyPrefix = '↩ Reply to ';
@@ -606,11 +851,9 @@ String formatReplyPayload(
   final parsedQuoted = parseReplyPayload(quotedContent);
   final cleanSender =
       senderName.replaceAll(RegExp(r'[\r\n:]+'), ' ').trim().isEmpty
-          ? 'Peer'
-          : senderName.replaceAll(RegExp(r'[\r\n:]+'), ' ').trim();
-  final cleanSnippet = parsedQuoted.body
-      .replaceAll(RegExp(r'\s+'), ' ')
-      .trim();
+      ? 'Peer'
+      : senderName.replaceAll(RegExp(r'[\r\n:]+'), ' ').trim();
+  final cleanSnippet = parsedQuoted.body.replaceAll(RegExp(r'\s+'), ' ').trim();
   final truncated = cleanSnippet.length > 90
       ? '${cleanSnippet.substring(0, 87)}...'
       : (cleanSnippet.isEmpty ? 'Attachment' : cleanSnippet);
@@ -670,7 +913,9 @@ class CirclePresenceModel {
       customText: json['customText'] as String?,
       customEmoji: json['customEmoji'] as String?,
       activeSocketCount: (json['activeSocketCount'] as num?)?.toInt() ?? 0,
-      lastSeenAt: rawSeen != null ? DateTime.tryParse(rawSeen)?.toLocal() : null,
+      lastSeenAt: rawSeen != null
+          ? DateTime.tryParse(rawSeen)?.toLocal()
+          : null,
     );
   }
 }
@@ -699,13 +944,16 @@ class CirclePreferencesModel {
   factory CirclePreferencesModel.fromJson(Map<String, dynamic> json) {
     return CirclePreferencesModel(
       lastSeenVisibility: (json['lastSeenVisibility'] as String?) ?? 'EVERYONE',
-      onlineStatusVisibility: (json['onlineStatusVisibility'] as String?) ?? 'EVERYONE',
+      onlineStatusVisibility:
+          (json['onlineStatusVisibility'] as String?) ?? 'EVERYONE',
       readReceiptsEnabled: json['readReceiptsEnabled'] as bool? ?? true,
       typingIndicatorsEnabled: json['typingIndicatorsEnabled'] as bool? ?? true,
       allowDmFromNonCampus: json['allowDmFromNonCampus'] as bool? ?? true,
       aiAssistEnabled: json['aiAssistEnabled'] as bool? ?? false,
-      voiceTranscriptionEnabled: json['voiceTranscriptionEnabled'] as bool? ?? false,
-      privateNotificationPreview: json['privateNotificationPreview'] as bool? ?? false,
+      voiceTranscriptionEnabled:
+          json['voiceTranscriptionEnabled'] as bool? ?? false,
+      privateNotificationPreview:
+          json['privateNotificationPreview'] as bool? ?? false,
     );
   }
 }
@@ -735,7 +983,9 @@ class CircleDeviceModel {
       platform: (json['platform'] as String?) ?? 'WEB',
       deviceName: (json['deviceName'] as String?) ?? 'Device',
       isRevoked: json['isRevoked'] as bool? ?? false,
-      lastActiveAt: rawActive != null ? DateTime.tryParse(rawActive)?.toLocal() : null,
+      lastActiveAt: rawActive != null
+          ? DateTime.tryParse(rawActive)?.toLocal()
+          : null,
     );
   }
 }
@@ -873,7 +1123,10 @@ List<String> _parseStringList(dynamic raw, [String? fallbackJson]) {
     try {
       final decoded = jsonDecode(fallbackJson);
       if (decoded is List) {
-        return decoded.map((e) => e.toString()).where((s) => s.isNotEmpty).toList();
+        return decoded
+            .map((e) => e.toString())
+            .where((s) => s.isNotEmpty)
+            .toList();
       }
     } catch (_) {
       return const [];
@@ -1038,7 +1291,8 @@ class CommunityMemberModel {
       id: (json['id'] as String?) ?? '',
       communityId: (json['communityId'] as String?) ?? '',
       userId: (json['userId'] as String?) ?? '',
-      displayName: (json['displayName'] as String?) ??
+      displayName:
+          (json['displayName'] as String?) ??
           (json['nickname'] as String?) ??
           (json['userId'] as String?) ??
           'Campus Peer',
@@ -1131,27 +1385,27 @@ class CommunityDetailModel {
           : null,
       categories: rawCats is List
           ? rawCats
-              .whereType<Map<String, dynamic>>()
-              .map(CommunityCategoryModel.fromJson)
-              .toList()
+                .whereType<Map<String, dynamic>>()
+                .map(CommunityCategoryModel.fromJson)
+                .toList()
           : const [],
       roles: rawRoles is List
           ? rawRoles
-              .whereType<Map<String, dynamic>>()
-              .map(CommunityRoleModel.fromJson)
-              .toList()
+                .whereType<Map<String, dynamic>>()
+                .map(CommunityRoleModel.fromJson)
+                .toList()
           : const [],
       channels: rawChannels is List
           ? rawChannels
-              .whereType<Map<String, dynamic>>()
-              .map((j) => ChatChannelModel.fromJson(j, forceDirect: false))
-              .toList()
+                .whereType<Map<String, dynamic>>()
+                .map((j) => ChatChannelModel.fromJson(j, forceDirect: false))
+                .toList()
           : const [],
       members: rawMembers is List
           ? rawMembers
-              .whereType<Map<String, dynamic>>()
-              .map(CommunityMemberModel.fromJson)
-              .toList()
+                .whereType<Map<String, dynamic>>()
+                .map(CommunityMemberModel.fromJson)
+                .toList()
           : const [],
     );
   }
@@ -1268,8 +1522,10 @@ class ForumPostModel {
       threadId: json['threadId'] as String?,
       replyCount: (json['replyCount'] as num?)?.toInt() ?? 0,
       createdAt:
-          (rawCreated != null ? DateTime.tryParse(rawCreated)?.toLocal() : null) ??
-              DateTime.now(),
+          (rawCreated != null
+              ? DateTime.tryParse(rawCreated)?.toLocal()
+              : null) ??
+          DateTime.now(),
     );
   }
 }
