@@ -3,25 +3,28 @@ import 'dart:convert';
 class ChatSenderModel {
   final String id;
   final String fullName;
-  final String email;
+  final String? username;
+  final String? avatarUrl;
   final String role;
 
   const ChatSenderModel({
     required this.id,
     required this.fullName,
-    required this.email,
+    this.username,
+    this.avatarUrl,
     required this.role,
   });
 
   factory ChatSenderModel.fromJson(Map<String, dynamic> json) {
-    final email = (json['email'] as String?) ?? '';
-    final fallback = email.contains('@') ? email.split('@').first : 'Peer';
+    final username = json['username'] as String?;
+    final fallback = (username != null && username.isNotEmpty) ? '@$username' : 'Peer';
     return ChatSenderModel(
       id: (json['id'] as String?) ?? '',
       fullName: (json['fullName'] as String?) ??
           (json['name'] as String?) ??
           fallback,
-      email: email,
+      username: username,
+      avatarUrl: json['avatarUrl'] as String?,
       role: (json['role'] as String?) ?? 'STUDENT',
     );
   }
@@ -234,7 +237,6 @@ class ChatMessageModel {
         : <String, dynamic>{
             'id': json['senderId'] ?? '',
             'fullName': json['senderName'] ?? 'Peer',
-            'email': '',
           };
     final rawCreated = json['createdAt']?.toString();
     final parsedDate =
@@ -307,12 +309,10 @@ class SavedMessageRecordModel {
 class TypingUserModel {
   final String userId;
   final String name;
-  final String? email;
 
   const TypingUserModel({
     required this.userId,
     required this.name,
-    this.email,
   });
 }
 
@@ -550,25 +550,25 @@ class IncomingCallInviteModel {
 class OnlineMemberModel {
   final String userId;
   final String name;
-  final String email;
+  final String? username;
   final String status;
   final String? customText;
 
   const OnlineMemberModel({
     required this.userId,
     required this.name,
-    required this.email,
+    this.username,
     this.status = 'ONLINE',
     this.customText,
   });
 
   factory OnlineMemberModel.fromJson(Map<String, dynamic> json) {
-    final email = (json['email'] as String?) ?? '';
+    final username = json['username'] as String?;
     return OnlineMemberModel(
       userId: (json['userId'] as String?) ?? '',
       name: (json['name'] as String?) ??
-          (email.contains('@') ? email.split('@').first : 'Member'),
-      email: email,
+          ((username != null && username.isNotEmpty) ? '@$username' : 'Member'),
+      username: username,
       status: (json['status'] as String?) ?? 'ONLINE',
       customText: json['customText'] as String?,
     );
@@ -744,14 +744,14 @@ class BlockedUserModel {
   final String id;
   final String blockedId;
   final String? fullName;
-  final String? email;
+  final String? username;
   final String? reason;
 
   const BlockedUserModel({
     required this.id,
     required this.blockedId,
     this.fullName,
-    this.email,
+    this.username,
     this.reason,
   });
 
@@ -763,7 +763,7 @@ class BlockedUserModel {
       id: (json['id'] as String?) ?? '',
       blockedId: (json['blockedId'] as String?) ?? '',
       fullName: user?['fullName'] as String?,
-      email: user?['email'] as String?,
+      username: user?['username'] as String?,
       reason: json['reason'] as String?,
     );
   }
@@ -814,7 +814,6 @@ class CircleSearchUserModel {
   final String id;
   final String fullName;
   final String username;
-  final String email;
   final String? bio;
   final String presenceStatus;
 
@@ -822,7 +821,6 @@ class CircleSearchUserModel {
     required this.id,
     required this.fullName,
     required this.username,
-    required this.email,
     this.bio,
     this.presenceStatus = 'OFFLINE',
   });
@@ -832,7 +830,6 @@ class CircleSearchUserModel {
       id: (json['id'] as String?) ?? '',
       fullName: (json['fullName'] as String?) ?? 'Campus Peer',
       username: (json['username'] as String?) ?? '',
-      email: (json['email'] as String?) ?? '',
       bio: json['bio'] as String?,
       presenceStatus: (json['presenceStatus'] as String?) ?? 'OFFLINE',
     );
