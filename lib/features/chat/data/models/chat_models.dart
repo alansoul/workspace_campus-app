@@ -33,6 +33,48 @@ class ChatSenderModel {
   }
 }
 
+class ConversationUserStateModel {
+  final bool isPinned;
+  final bool isFavorite;
+  final bool isArchived;
+  final bool isMuted;
+  final String chatTheme;
+
+  const ConversationUserStateModel({
+    this.isPinned = false,
+    this.isFavorite = false,
+    this.isArchived = false,
+    this.isMuted = false,
+    this.chatTheme = 'default',
+  });
+
+  ConversationUserStateModel copyWith({
+    bool? isPinned,
+    bool? isFavorite,
+    bool? isArchived,
+    bool? isMuted,
+    String? chatTheme,
+  }) {
+    return ConversationUserStateModel(
+      isPinned: isPinned ?? this.isPinned,
+      isFavorite: isFavorite ?? this.isFavorite,
+      isArchived: isArchived ?? this.isArchived,
+      isMuted: isMuted ?? this.isMuted,
+      chatTheme: chatTheme ?? this.chatTheme,
+    );
+  }
+
+  factory ConversationUserStateModel.fromJson(Map<String, dynamic> json) {
+    return ConversationUserStateModel(
+      isPinned: json['isPinned'] as bool? ?? false,
+      isFavorite: json['isFavorite'] as bool? ?? false,
+      isArchived: json['isArchived'] as bool? ?? false,
+      isMuted: json['isMuted'] as bool? ?? false,
+      chatTheme: (json['chatTheme'] as String?) ?? 'default',
+    );
+  }
+}
+
 class ChatChannelModel {
   final String id;
   final String name;
@@ -49,6 +91,7 @@ class ChatChannelModel {
   final List<ChannelRoleOverrideModel> roleOverrides;
   final int unreadCount;
   final int activeVoiceCount;
+  final ConversationUserStateModel userState;
   final ChatSenderModel? friend;
 
   const ChatChannelModel({
@@ -67,10 +110,15 @@ class ChatChannelModel {
     this.roleOverrides = const [],
     this.unreadCount = 0,
     this.activeVoiceCount = 0,
+    this.userState = const ConversationUserStateModel(),
     this.friend,
   });
 
-  ChatChannelModel copyWith({int? unreadCount, int? activeVoiceCount}) {
+  ChatChannelModel copyWith({
+    int? unreadCount,
+    int? activeVoiceCount,
+    ConversationUserStateModel? userState,
+  }) {
     return ChatChannelModel(
       id: id,
       name: name,
@@ -87,6 +135,7 @@ class ChatChannelModel {
       roleOverrides: roleOverrides,
       unreadCount: unreadCount ?? this.unreadCount,
       activeVoiceCount: activeVoiceCount ?? this.activeVoiceCount,
+      userState: userState ?? this.userState,
       friend: friend,
     );
   }
@@ -133,6 +182,11 @@ class ChatChannelModel {
           : const [],
       unreadCount: (json['unreadCount'] as num?)?.toInt() ?? 0,
       activeVoiceCount: (json['activeVoiceCount'] as num?)?.toInt() ?? 0,
+      userState: json['userState'] is Map<String, dynamic>
+          ? ConversationUserStateModel.fromJson(
+              json['userState'] as Map<String, dynamic>,
+            )
+          : const ConversationUserStateModel(),
       friend: friend,
     );
   }
@@ -412,6 +466,108 @@ class CircleStickersResponseModel {
   }
 }
 
+class ChatPaymentRequestModel {
+  final String id;
+  final String channelId;
+  final String messageId;
+  final String requesterId;
+  final String upiId;
+  final String payeeName;
+  final int amountPaise;
+  final String amountRupees;
+  final String currency;
+  final String? note;
+  final String? escrowContractId;
+  final String status;
+  final String upiUri;
+
+  const ChatPaymentRequestModel({
+    required this.id,
+    required this.channelId,
+    required this.messageId,
+    required this.requesterId,
+    required this.upiId,
+    required this.payeeName,
+    required this.amountPaise,
+    required this.amountRupees,
+    this.currency = 'INR',
+    this.note,
+    this.escrowContractId,
+    this.status = 'PENDING',
+    required this.upiUri,
+  });
+
+  factory ChatPaymentRequestModel.fromJson(Map<String, dynamic> json) {
+    final paise = (json['amountPaise'] as num?)?.toInt() ?? 0;
+    return ChatPaymentRequestModel(
+      id: (json['id'] as String?) ?? '',
+      channelId: (json['channelId'] as String?) ?? '',
+      messageId: (json['messageId'] as String?) ?? '',
+      requesterId: (json['requesterId'] as String?) ?? '',
+      upiId: (json['upiId'] as String?) ?? '',
+      payeeName: (json['payeeName'] as String?) ?? 'Peer',
+      amountPaise: paise,
+      amountRupees:
+          (json['amountRupees'] as String?) ?? (paise / 100).toStringAsFixed(2),
+      currency: (json['currency'] as String?) ?? 'INR',
+      note: json['note'] as String?,
+      escrowContractId: json['escrowContractId'] as String?,
+      status: (json['status'] as String?) ?? 'PENDING',
+      upiUri: (json['upiUri'] as String?) ?? '',
+    );
+  }
+}
+
+class ChatEventCardModel {
+  final String id;
+  final String channelId;
+  final String messageId;
+  final String creatorId;
+  final String title;
+  final String? description;
+  final String? location;
+  final DateTime startsAt;
+  final int goingCount;
+  final int maybeCount;
+  final int declinedCount;
+  final String? myResponse;
+
+  const ChatEventCardModel({
+    required this.id,
+    required this.channelId,
+    required this.messageId,
+    required this.creatorId,
+    required this.title,
+    this.description,
+    this.location,
+    required this.startsAt,
+    this.goingCount = 0,
+    this.maybeCount = 0,
+    this.declinedCount = 0,
+    this.myResponse,
+  });
+
+  factory ChatEventCardModel.fromJson(Map<String, dynamic> json) {
+    final rawStarts = json['startsAt']?.toString();
+    return ChatEventCardModel(
+      id: (json['id'] as String?) ?? '',
+      channelId: (json['channelId'] as String?) ?? '',
+      messageId: (json['messageId'] as String?) ?? '',
+      creatorId: (json['creatorId'] as String?) ?? '',
+      title: (json['title'] as String?) ?? 'Campus Event',
+      description: json['description'] as String?,
+      location: json['location'] as String?,
+      startsAt:
+          (rawStarts != null ? DateTime.tryParse(rawStarts)?.toLocal() : null) ??
+          DateTime.now(),
+      goingCount: (json['goingCount'] as num?)?.toInt() ?? 0,
+      maybeCount: (json['maybeCount'] as num?)?.toInt() ?? 0,
+      declinedCount: (json['declinedCount'] as num?)?.toInt() ?? 0,
+      myResponse: json['myResponse'] as String?,
+    );
+  }
+}
+
 class ChatMessageModel {
   final String id;
   final String channelId;
@@ -420,6 +576,8 @@ class ChatMessageModel {
   final String messageType;
   final Map<String, dynamic>? metadata;
   final ChatPollModel? poll;
+  final ChatPaymentRequestModel? paymentRequest;
+  final ChatEventCardModel? eventCard;
   final String? clientMessageId;
   final String? replyToId;
   final HydratedReplyToModel? replyTo;
@@ -445,6 +603,8 @@ class ChatMessageModel {
     this.messageType = 'TEXT',
     this.metadata,
     this.poll,
+    this.paymentRequest,
+    this.eventCard,
     this.clientMessageId,
     this.replyToId,
     this.replyTo,
@@ -468,6 +628,8 @@ class ChatMessageModel {
     String? messageType,
     Map<String, dynamic>? metadata,
     ChatPollModel? poll,
+    ChatPaymentRequestModel? paymentRequest,
+    ChatEventCardModel? eventCard,
     bool? isEdited,
     bool? isDeleted,
     bool? isPinned,
@@ -483,6 +645,8 @@ class ChatMessageModel {
       messageType: messageType ?? this.messageType,
       metadata: metadata ?? this.metadata,
       poll: poll ?? this.poll,
+      paymentRequest: paymentRequest ?? this.paymentRequest,
+      eventCard: eventCard ?? this.eventCard,
       clientMessageId: clientMessageId,
       replyToId: replyToId,
       replyTo: replyTo,
@@ -503,11 +667,18 @@ class ChatMessageModel {
   }
 
   factory ChatMessageModel.fromJson(Map<String, dynamic> json) {
-    final senderMap = json['sender'] is Map<String, dynamic>
-        ? json['sender'] as Map<String, dynamic>
+    final rawSender = json['sender'];
+    final senderMap = rawSender is Map<String, dynamic>
+        ? <String, dynamic>{
+            ...rawSender,
+            if (rawSender['avatarUrl'] == null && json['senderAvatarUrl'] != null)
+              'avatarUrl': json['senderAvatarUrl'],
+          }
         : <String, dynamic>{
             'id': json['senderId'] ?? '',
             'fullName': json['senderName'] ?? 'Peer',
+            if (json['senderAvatarUrl'] != null)
+              'avatarUrl': json['senderAvatarUrl'],
           };
     final rawCreated = json['createdAt']?.toString();
     final parsedDate = rawCreated != null
@@ -517,6 +688,8 @@ class ChatMessageModel {
     final rawReactions = json['reactionsSummary'];
     final rawMeta = json['metadata'];
     final rawPoll = json['poll'];
+    final rawPayment = json['paymentRequest'];
+    final rawEvent = json['eventCard'];
 
     return ChatMessageModel(
       id: (json['id'] as String?) ?? '',
@@ -528,6 +701,12 @@ class ChatMessageModel {
       metadata: rawMeta is Map<String, dynamic> ? rawMeta : null,
       poll: rawPoll is Map<String, dynamic>
           ? ChatPollModel.fromJson(rawPoll)
+          : null,
+      paymentRequest: rawPayment is Map<String, dynamic>
+          ? ChatPaymentRequestModel.fromJson(rawPayment)
+          : null,
+      eventCard: rawEvent is Map<String, dynamic>
+          ? ChatEventCardModel.fromJson(rawEvent)
           : null,
       clientMessageId: json['clientMessageId'] as String?,
       replyToId: json['replyToId'] as String?,

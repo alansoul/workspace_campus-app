@@ -681,6 +681,55 @@ class ChatService extends ChangeNotifier {
         }
       }
     });
+
+    socket.on('circle:payment:updated', (data) {
+      if (data is! Map<String, dynamic>) return;
+      final rawPayment = data['paymentRequest'];
+      if (rawPayment is! Map<String, dynamic>) return;
+      final updated = ChatPaymentRequestModel.fromJson(rawPayment);
+      final msgId = data['messageId'] as String?;
+      messages = messages
+          .map(
+            (m) => (m.id == msgId || m.paymentRequest?.id == updated.id)
+                ? m.copyWith(paymentRequest: updated)
+                : m,
+          )
+          .toList();
+      _safeNotify();
+    });
+
+    socket.on('circle:event:updated', (data) {
+      if (data is! Map<String, dynamic>) return;
+      final rawEvent = data['eventCard'];
+      if (rawEvent is! Map<String, dynamic>) return;
+      final updated = ChatEventCardModel.fromJson(rawEvent);
+      final msgId = data['messageId'] as String?;
+      final actorId = data['actorUserId'] as String?;
+      messages = messages.map((m) {
+        if (m.id != msgId && m.eventCard?.id != updated.id) return m;
+        final preservedResponse =
+            actorId != null && actorId == circleMe?.userId
+                ? updated.myResponse
+                : m.eventCard?.myResponse;
+        return m.copyWith(
+          eventCard: ChatEventCardModel(
+            id: updated.id,
+            channelId: updated.channelId,
+            messageId: updated.messageId,
+            creatorId: updated.creatorId,
+            title: updated.title,
+            description: updated.description,
+            location: updated.location,
+            startsAt: updated.startsAt,
+            goingCount: updated.goingCount,
+            maybeCount: updated.maybeCount,
+            declinedCount: updated.declinedCount,
+            myResponse: preservedResponse,
+          ),
+        );
+      }).toList();
+      _safeNotify();
+    });
   }
 
   Future<void> fetchRooms() async {
@@ -689,26 +738,51 @@ class ChatService extends ChangeNotifier {
     _safeNotify();
 
     try {
-      final responses = await Future.wait([
-        dio.get<dynamic>(ApiEndpoints.channels),
-        dio.get<dynamic>(ApiEndpoints.directChats),
-      ]);
+      bool loadedFromCircle = false;
+      try {
+        final convRes = await dio.get<dynamic>(ApiEndpoints.circleConversations);
+        final convData = convRes.data;
+        if (convData is Map<String, dynamic>) {
+          final chData = convData['channels'];
+          final dmData = convData['directs'];
+          if (chData is List) {
+            channels = chData
+                .whereType<Map<String, dynamic>>()
+                .map((j) => ChatChannelModel.fromJson(j, forceDirect: false))
+                .toList();
+          }
+          if (dmData is List) {
+            directChats = dmData
+                .whereType<Map<String, dynamic>>()
+                .map((j) => ChatChannelModel.fromJson(j, forceDirect: true))
+                .toList();
+          }
+          loadedFromCircle = true;
+        }
+      } catch (_) {}
 
-      final chData = responses[0].data;
-      final dmData = responses[1].data;
+      if (!loadedFromCircle) {
+        final responses = await Future.wait([
+          dio.get<dynamic>(ApiEndpoints.channels),
+          dio.get<dynamic>(ApiEndpoints.directChats),
+        ]);
 
-      if (chData is List) {
-        channels = chData
-            .whereType<Map<String, dynamic>>()
-            .map((j) => ChatChannelModel.fromJson(j, forceDirect: false))
-            .toList();
-      }
+        final chData = responses[0].data;
+        final dmData = responses[1].data;
 
-      if (dmData is List) {
-        directChats = dmData
-            .whereType<Map<String, dynamic>>()
-            .map((j) => ChatChannelModel.fromJson(j, forceDirect: true))
-            .toList();
+        if (chData is List) {
+          channels = chData
+              .whereType<Map<String, dynamic>>()
+              .map((j) => ChatChannelModel.fromJson(j, forceDirect: false))
+              .toList();
+        }
+
+        if (dmData is List) {
+          directChats = dmData
+              .whereType<Map<String, dynamic>>()
+              .map((j) => ChatChannelModel.fromJson(j, forceDirect: true))
+              .toList();
+        }
       }
 
       if (currentChannel == null) {
@@ -2942,6 +3016,191 @@ class ChatService extends ChangeNotifier {
       } else {
         await dio.delete<dynamic>(ApiEndpoints.circleStatusMute(userId));
       }
+    } catch (_) {}
+  }
+
+  // Phases 6 & 7: UPI Payments, Events & Conversation Organization
+  Future<void> createPaymentRequest({
+    required String upiId,
+    required String payeeName,
+    required int amountPaise,
+    String? note,
+    String? escrowContractId,
+  }) async {
+    final ch = currentChannel;
+    if (ch == null || _isDetachedTestClient) return;
+    try {
+      final res = await dio.post<dynamic>(
+        ApiEndpoints.circleChannelPayments(ch.id),
+        data: {
+          'upiId': upiId,
+          'payeeName': payeeName,
+          'amountPaise': amountPaise,
+          if (note != null && note.isNotEmpty) 'note': note,
+          if (escrowContractId != null && escrowContractId.isNotEmpty)
+            'escrowContractId': escrowContractId,
+        },
+      );
+      if (res.data is Map<String, dynamic>) {
+        final created = ChatMessageModel.fromJson(
+          res.data as Map<String, dynamic>,
+        );
+        if (!messages.any((m) => m.id == created.id)) {
+          messages = [...messages, created];
+          _safeNotify();
+        }
+      }
+    } catch (_) {}
+  }
+
+  Future<void> markPaymentPaid(String paymentId) async {
+    if (_isDetachedTestClient) return;
+    try {
+      final res = await dio.post<dynamic>(
+        ApiEndpoints.circlePaymentMarkPaid(paymentId),
+        data: {},
+      );
+      if (res.data is Map<String, dynamic>) {
+        final updated = ChatPaymentRequestModel.fromJson(
+          res.data as Map<String, dynamic>,
+        );
+        messages = messages
+            .map(
+              (m) => m.paymentRequest?.id == paymentId
+                  ? m.copyWith(paymentRequest: updated)
+                  : m,
+            )
+            .toList();
+        _safeNotify();
+      }
+    } catch (_) {}
+  }
+
+  Future<void> cancelPaymentRequest(String paymentId) async {
+    if (_isDetachedTestClient) return;
+    try {
+      final res = await dio.post<dynamic>(
+        ApiEndpoints.circlePaymentCancel(paymentId),
+        data: {},
+      );
+      if (res.data is Map<String, dynamic>) {
+        final updated = ChatPaymentRequestModel.fromJson(
+          res.data as Map<String, dynamic>,
+        );
+        messages = messages
+            .map(
+              (m) => m.paymentRequest?.id == paymentId
+                  ? m.copyWith(paymentRequest: updated)
+                  : m,
+            )
+            .toList();
+        _safeNotify();
+      }
+    } catch (_) {}
+  }
+
+  Future<void> createChatEvent({
+    required String title,
+    required DateTime startsAt,
+    String? location,
+    String? description,
+  }) async {
+    final ch = currentChannel;
+    if (ch == null || _isDetachedTestClient) return;
+    try {
+      final res = await dio.post<dynamic>(
+        ApiEndpoints.circleChannelEvents(ch.id),
+        data: {
+          'title': title,
+          'startsAt': startsAt.toUtc().toIso8601String(),
+          if (location != null && location.isNotEmpty) 'location': location,
+          if (description != null && description.isNotEmpty)
+            'description': description,
+        },
+      );
+      if (res.data is Map<String, dynamic>) {
+        final created = ChatMessageModel.fromJson(
+          res.data as Map<String, dynamic>,
+        );
+        if (!messages.any((m) => m.id == created.id)) {
+          messages = [...messages, created];
+          _safeNotify();
+        }
+      }
+    } catch (_) {}
+  }
+
+  Future<void> rsvpChatEvent(String eventId, String response) async {
+    if (_isDetachedTestClient) return;
+    try {
+      final res = await dio.post<dynamic>(
+        ApiEndpoints.circleEventRsvp(eventId),
+        data: {'response': response},
+      );
+      if (res.data is Map<String, dynamic>) {
+        final updated = ChatEventCardModel.fromJson(
+          res.data as Map<String, dynamic>,
+        );
+        messages = messages
+            .map(
+              (m) => m.eventCard?.id == eventId
+                  ? m.copyWith(eventCard: updated)
+                  : m,
+            )
+            .toList();
+        _safeNotify();
+      }
+    } catch (_) {}
+  }
+
+  Future<void> updateConversationState(
+    String channelId, {
+    bool? isPinned,
+    bool? isFavorite,
+    bool? isArchived,
+    bool? isMuted,
+    String? chatTheme,
+  }) async {
+    ChatChannelModel patchChannel(ChatChannelModel ch) {
+      if (ch.id != channelId) return ch;
+      return ch.copyWith(
+        userState: ch.userState.copyWith(
+          isPinned: isPinned,
+          isFavorite: isFavorite,
+          isArchived: isArchived,
+          isMuted: isMuted,
+          chatTheme: chatTheme,
+        ),
+      );
+    }
+
+    channels = channels.map(patchChannel).toList()
+      ..sort(
+        (a, b) =>
+            (b.userState.isPinned ? 1 : 0) - (a.userState.isPinned ? 1 : 0),
+      );
+    directChats = directChats.map(patchChannel).toList()
+      ..sort(
+        (a, b) =>
+            (b.userState.isPinned ? 1 : 0) - (a.userState.isPinned ? 1 : 0),
+      );
+    if (currentChannel != null) {
+      currentChannel = patchChannel(currentChannel!);
+    }
+    _safeNotify();
+
+    if (_isDetachedTestClient) return;
+    try {
+      await dio.patch<dynamic>(
+        ApiEndpoints.circleConversationState(channelId),
+        data: {
+          if (isPinned != null) 'isPinned': isPinned,
+          if (isFavorite != null) 'isFavorite': isFavorite,
+          if (isArchived != null) 'isArchived': isArchived,
+          if (isMuted != null) 'isMuted': isMuted,
+          if (chatTheme != null) 'chatTheme': chatTheme,
+        },
+      );
     } catch (_) {}
   }
 

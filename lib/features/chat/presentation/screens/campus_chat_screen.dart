@@ -9,6 +9,7 @@ import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../data/models/chat_models.dart';
 import '../../data/services/chat_service.dart';
 import '../widgets/adaptive_video_call_sheet.dart';
+import '../widgets/commerce_event_widgets.dart';
 import '../widgets/northstar_circle_panels.dart';
 import '../widgets/northstar_communities_workbench.dart';
 import '../widgets/rich_media_sheets.dart';
@@ -45,8 +46,116 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
   bool _showEmojiStrip = false;
   bool _isUploadingAttachment = false;
   bool _appliedInitialChannel = false;
+  String _inboxFilter = 'all';
   ChatMessageModel? _replyingTo;
   ChatMessageModel? _editingMessage;
+
+  bool _matchesInboxFilter(ChatChannelModel ch) {
+    final archived = ch.userState.isArchived;
+    if (_inboxFilter == 'archived') return archived;
+    if (archived) return false;
+    if (_inboxFilter == 'unread') return ch.unreadCount > 0;
+    if (_inboxFilter == 'favorites') return ch.userState.isFavorite;
+    return true;
+  }
+
+  void _openConversationStateSheet(ChatService chat, ChatChannelModel ch) {
+    final st = ch.userState;
+    showModalBottomSheet<void>(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.push_pin_outlined),
+              title: Text(st.isPinned ? 'Unpin chat' : 'Pin chat'),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                chat.updateConversationState(ch.id, isPinned: !st.isPinned);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.star_outline_rounded),
+              title: Text(
+                st.isFavorite ? 'Remove from favourites' : 'Add to favourites',
+              ),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                chat.updateConversationState(ch.id, isFavorite: !st.isFavorite);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.notifications_off_outlined),
+              title: Text(st.isMuted ? 'Unmute alerts' : 'Mute alerts'),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                chat.updateConversationState(ch.id, isMuted: !st.isMuted);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.archive_outlined),
+              title: Text(st.isArchived ? 'Unarchive chat' : 'Archive chat'),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                chat.updateConversationState(ch.id, isArchived: !st.isArchived);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _openWallpaperSheet(ChatService chat, ChatChannelModel ch) {
+    const themes = [
+      ('default', 'Default Sand', Color(0xFFEFEAE2)),
+      ('midnight', 'Midnight Slate', Color(0xFF1E293B)),
+      ('emerald', 'Emerald Forest', Color(0xFF008069)),
+      ('indigo', 'Royal Indigo', Color(0xFF4F46E5)),
+      ('sunset', 'Warm Sunset', Color(0xFFEA580C)),
+    ];
+    showModalBottomSheet<void>(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 14, 16, 6),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Chat Wallpaper Theme',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                ),
+              ),
+            ),
+            ...themes.map((item) {
+              final selected = ch.userState.chatTheme == item.$1;
+              return ListTile(
+                leading: CircleAvatar(backgroundColor: item.$3, radius: 12),
+                title: Text(item.$2),
+                trailing: selected
+                    ? const Icon(Icons.check_rounded, color: AppColors.accentEmerald)
+                    : null,
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  chat.updateConversationState(ch.id, chatTheme: item.$1);
+                },
+              );
+            }),
+          ],
+        ),
+      ),
+    );
+  }
 
   @override
   void initState() {
@@ -1151,6 +1260,57 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                         ),
                       ),
                       Divider(height: 1, color: AppColors.cardBorder(context)),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(10, 8, 10, 4),
+                        child: Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            for (final item in const [
+                              ('all', 'All'),
+                              ('unread', 'Unread'),
+                              ('favorites', 'Fav'),
+                              ('archived', 'Archived'),
+                            ])
+                              InkWell(
+                                borderRadius: BorderRadius.circular(14),
+                                onTap: () =>
+                                    setState(() => _inboxFilter = item.$1),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 9,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: _inboxFilter == item.$1
+                                        ? AppColors.accentEmerald.withValues(
+                                            alpha: 0.16,
+                                          )
+                                        : AppColors.bg(context),
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(
+                                      color: _inboxFilter == item.$1
+                                          ? AppColors.accentEmerald
+                                          : AppColors.cardBorder(context),
+                                    ),
+                                  ),
+                                  child: Text(
+                                    item.$2,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: _inboxFilter == item.$1
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                      color: _inboxFilter == item.$1
+                                          ? AppColors.accentEmerald
+                                          : AppColors.textMuted(context),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
                       Expanded(
                         child: ListView(
                           padding: const EdgeInsets.all(12),
@@ -1161,7 +1321,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                                 vertical: 4,
                               ),
                               child: Text(
-                                'Channels (${chat.channels.length})',
+                                'Channels (${chat.channels.where(_matchesInboxFilter).length})',
                                 style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w800,
@@ -1169,7 +1329,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                                 ),
                               ),
                             ),
-                            ...chat.channels.map((ch) {
+                            ...chat.channels.where(_matchesInboxFilter).map((ch) {
                               final selected = ch.id == activeChannel?.id;
                               return ListTile(
                                 key: ValueKey('desk-ch-${ch.id}'),
@@ -1190,7 +1350,40 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
+                                trailing: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (ch.userState.isPinned)
+                                      const Icon(
+                                        Icons.push_pin_rounded,
+                                        size: 13,
+                                        color: AppColors.accentEmerald,
+                                      ),
+                                    if (ch.unreadCount > 0 && !selected)
+                                      Container(
+                                        margin: const EdgeInsets.only(left: 4),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 6,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: AppColors.accentEmerald,
+                                          borderRadius: BorderRadius.circular(10),
+                                        ),
+                                        child: Text(
+                                          '${ch.unreadCount}',
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
                                 onTap: () => chat.selectChannel(ch),
+                                onLongPress: () =>
+                                    _openConversationStateSheet(chat, ch),
                               );
                             }),
                             const SizedBox(height: 14),
@@ -1200,7 +1393,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                                 vertical: 4,
                               ),
                               child: Text(
-                                'Directs (${chat.directChats.length})',
+                                'Directs (${chat.directChats.where(_matchesInboxFilter).length})',
                                 style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w800,
@@ -1208,7 +1401,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                                 ),
                               ),
                             ),
-                            ...chat.directChats.map((dm) {
+                            ...chat.directChats.where(_matchesInboxFilter).map((dm) {
                               final selected = dm.id == activeChannel?.id;
                               return ListTile(
                                 key: ValueKey('desk-dm-${dm.id}'),
@@ -1217,9 +1410,10 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(12),
                                 ),
-                                leading: const Icon(
-                                  Icons.alternate_email_rounded,
-                                  size: 17,
+                                leading: CircleAvatarWidget(
+                                  avatarUrl: dm.friend?.avatarUrl,
+                                  name: dm.displayTitle,
+                                  size: 30,
                                 ),
                                 title: Text(
                                   dm.displayTitle,
@@ -1229,7 +1423,40 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
+                                trailing: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (dm.userState.isPinned)
+                                      const Icon(
+                                        Icons.push_pin_rounded,
+                                        size: 13,
+                                        color: AppColors.accentEmerald,
+                                      ),
+                                    if (dm.unreadCount > 0 && !selected)
+                                      Container(
+                                        margin: const EdgeInsets.only(left: 4),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 6,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: AppColors.accentEmerald,
+                                          borderRadius: BorderRadius.circular(10),
+                                        ),
+                                        child: Text(
+                                          '${dm.unreadCount}',
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
                                 onTap: () => chat.selectChannel(dm),
+                                onLongPress: () =>
+                                    _openConversationStateSheet(chat, dm),
                               );
                             }),
                           ],
@@ -1298,6 +1525,15 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                           ),
                           child: Row(
                             children: [
+                              if (activeChannel != null &&
+                                  activeChannel.isDirect) ...[
+                                CircleAvatarWidget(
+                                  avatarUrl: activeChannel.friend?.avatarUrl,
+                                  name: activeChannel.displayTitle,
+                                  size: 32,
+                                ),
+                                const SizedBox(width: 10),
+                              ],
                               Text(
                                 activeChannel == null
                                     ? 'Campus Chat'
@@ -1421,6 +1657,13 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                                   () => _showPinnedOnly = !_showPinnedOnly,
                                 ),
                               ),
+                              if (activeChannel != null)
+                                IconButton(
+                                  tooltip: 'Chat wallpaper theme',
+                                  icon: const Icon(Icons.palette_outlined),
+                                  onPressed: () =>
+                                      _openWallpaperSheet(chat, activeChannel),
+                                ),
                             ],
                           ),
                         ),
@@ -2152,9 +2395,14 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
             ),
           ),
         Expanded(
-          child: chat.isLoadingMessages
-              ? const Center(child: CircularProgressIndicator())
-              : filteredMessages.isEmpty
+          child: ColoredBox(
+            color: chatWallpaperBackground(
+              context,
+              chat.currentChannel?.userState.chatTheme ?? 'default',
+            ),
+            child: chat.isLoadingMessages
+                ? const Center(child: CircularProgressIndicator())
+                : filteredMessages.isEmpty
               ? Center(
                   child: Padding(
                     padding: const EdgeInsets.all(24),
@@ -2293,11 +2541,38 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                               alignment: isMe
                                   ? Alignment.centerRight
                                   : Alignment.centerLeft,
-                              child: ConstrainedBox(
-                                constraints: BoxConstraints(
-                                  maxWidth:
-                                      MediaQuery.of(context).size.width * 0.76,
-                                ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  if (!isMe) ...[
+                                    Padding(
+                                      padding: const EdgeInsets.only(
+                                        right: 8,
+                                        bottom: 6,
+                                      ),
+                                      child: CircleAvatarWidget(
+                                        avatarUrl:
+                                            msg.sender.avatarUrl ??
+                                            (chat.currentChannel?.isDirect ==
+                                                    true
+                                                ? chat
+                                                      .currentChannel
+                                                      ?.friend
+                                                      ?.avatarUrl
+                                                : null),
+                                        name: msg.sender.fullName,
+                                        size: 28,
+                                      ),
+                                    ),
+                                  ],
+                                  Flexible(
+                                    child: ConstrainedBox(
+                                      constraints: BoxConstraints(
+                                        maxWidth:
+                                            MediaQuery.of(context).size.width *
+                                            0.72,
+                                      ),
                                 child: Container(
                                   margin: const EdgeInsets.symmetric(
                                     vertical: 5,
@@ -2540,6 +2815,8 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                                         'LOCATION',
                                         'CONTACT',
                                         'POLL',
+                                        'PAYMENT_REQUEST',
+                                        'EVENT',
                                       }.contains(msg.messageType.toUpperCase()))
                                         RichMessageCardWidget(
                                           chat: chat,
@@ -2713,6 +2990,25 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                                 ),
                               ),
                             ),
+                                  if (isMe)
+                                    Padding(
+                                      padding: const EdgeInsets.only(
+                                        left: 8,
+                                        bottom: 6,
+                                      ),
+                                      child: CircleAvatarWidget(
+                                        avatarUrl:
+                                            msg.sender.avatarUrl ??
+                                            chat.circleMe?.avatarUrl,
+                                        name:
+                                            chat.circleMe?.fullName ??
+                                            msg.sender.fullName,
+                                        size: 26,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
                           );
 
                     if (!showDateChip) {
@@ -2750,6 +3046,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                     );
                   },
                 ),
+          ),
         ),
         if (typingUsers.isNotEmpty)
           Padding(

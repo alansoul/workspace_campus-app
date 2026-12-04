@@ -10,13 +10,13 @@
 | `✏️ Edited` | [`lib/core/constants/api_endpoints.dart`](./lib/core/constants/api_endpoints.dart) | ✅ Backend base URL & auth/university API routes |
 | `✏️ Edited` | [`lib/features/chat/data/models/chat_models.dart`](./lib/features/chat/data/models/chat_models.dart) | ✅ Model (ChatSenderModel) |
 | `✏️ Edited` | [`lib/features/chat/data/services/chat_service.dart`](./lib/features/chat/data/services/chat_service.dart) | ✅ Service (ChatService) |
+| `✏️ Edited` | [`lib/features/chat/presentation/screens/campus_chat_screen.dart`](./lib/features/chat/presentation/screens/campus_chat_screen.dart) | 🎨 Screen UI (CampusChatScreen) |
+| `🆕 New` | [`lib/features/chat/presentation/widgets/commerce_event_widgets.dart`](./lib/features/chat/presentation/widgets/commerce_event_widgets.dart) | 🎨 UI widget (CircleAvatarWidget) |
+| `✏️ Edited` | [`lib/features/chat/presentation/widgets/rich_media_sheets.dart`](./lib/features/chat/presentation/widgets/rich_media_sheets.dart) | 🎨 UI widget |
+| `✏️ Edited` | [`test/chat_screen_test.dart`](./test/chat_screen_test.dart) | 🧪 Tests (_StubAuthRepository) |
 | `🆕 New` | [`lib/features/chat/presentation/widgets/calls_and_status_widgets.dart`](./lib/features/chat/presentation/widgets/calls_and_status_widgets.dart) | 🎨 UI widget (FlutterCallsHistoryAndLinksSection) |
 | `✏️ Edited` | [`lib/features/chat/presentation/widgets/northstar_circle_panels.dart`](./lib/features/chat/presentation/widgets/northstar_circle_panels.dart) | 🎨 UI widget |
-| `✏️ Edited` | [`test/chat_screen_test.dart`](./test/chat_screen_test.dart) | 🧪 Tests (_StubAuthRepository) |
-| `✏️ Edited` | [`lib/features/chat/presentation/screens/campus_chat_screen.dart`](./lib/features/chat/presentation/screens/campus_chat_screen.dart) | 🎨 Screen UI (CampusChatScreen) |
-| `🆕 New` | [`lib/features/chat/presentation/widgets/rich_media_sheets.dart`](./lib/features/chat/presentation/widgets/rich_media_sheets.dart) | 🎨 UI widget |
 | `✏️ Edited` | [`lib/features/chat/presentation/widgets/whatsapp_emoji_picker.dart`](./lib/features/chat/presentation/widgets/whatsapp_emoji_picker.dart) | 🎨 UI widget (_EmojiItem) |
-| `✏️ Edited` | [`lib/core/network/auth_interceptor.dart`](./lib/core/network/auth_interceptor.dart) | ✅ Auto Bearer token attach, cookies & 401 refresh |
 
 ---
 
@@ -34,7 +34,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │   └── app_colors.dart                        # 🎨 Global UI colors (primary, aurora pastels, text, borders)
 │   │   ├── network/                                   # HTTP client & auth token interceptor
 │   │   │   ├── api_client.dart                        # ✅ Configured Dio client provider
-│   │   │   └── auth_interceptor.dart                  # ✅ Auto Bearer token attach, cookies & 401 refresh [Edited]
+│   │   │   └── auth_interceptor.dart                  # ✅ Auto Bearer token attach, cookies & 401 refresh
 │   │   ├── services/                                  # API & platform services
 │   │   │   └── activity_tracker.dart                  # ✅ day ("Mon".."Sun") -> category ("AI","Academics","Marketplace","Communication") -> count
 │   │   ├── storage/                                   # Encrypted local storage
@@ -100,9 +100,10 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │       └── widgets/                           # 🎨 Reusable UI widgets
 │   │   │           ├── adaptive_video_call_sheet.dart   # 🎨 UI widget
 │   │   │           ├── calls_and_status_widgets.dart  # 🎨 UI widget (FlutterCallsHistoryAndLinksSection) [New]
+│   │   │           ├── commerce_event_widgets.dart    # 🎨 UI widget (CircleAvatarWidget) [New]
 │   │   │           ├── northstar_circle_panels.dart   # 🎨 UI widget [Edited]
 │   │   │           ├── northstar_communities_workbench.dart   # 🎨 UI widget
-│   │   │           ├── rich_media_sheets.dart         # 🎨 UI widget [New]
+│   │   │           ├── rich_media_sheets.dart         # 🎨 UI widget [Edited]
 │   │   │           └── whatsapp_emoji_picker.dart     # 🎨 UI widget (_EmojiItem) [Edited]
 │   │   ├── copilot/                                   # Feature module folder
 │   │   │   ├── data/                                  # Data layer

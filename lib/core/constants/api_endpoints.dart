@@ -206,6 +206,20 @@ class ApiEndpoints {
   static String circleStatusMute(String userId) =>
       '/circle/status/mute/${Uri.encodeComponent(userId)}';
 
+  // Phase 6 & 7: In-Chat UPI Payments, Events & Conversation Organization
+  static String circleConversationState(String channelId) =>
+      '/circle/conversations/${Uri.encodeComponent(channelId)}/state';
+  static String circleChannelPayments(String channelId) =>
+      '/circle/channels/${Uri.encodeComponent(channelId)}/payments';
+  static String circlePaymentMarkPaid(String paymentId) =>
+      '/circle/payments/${Uri.encodeComponent(paymentId)}/mark-paid';
+  static String circlePaymentCancel(String paymentId) =>
+      '/circle/payments/${Uri.encodeComponent(paymentId)}/cancel';
+  static String circleChannelEvents(String channelId) =>
+      '/circle/channels/${Uri.encodeComponent(channelId)}/events';
+  static String circleEventRsvp(String eventId) =>
+      '/circle/events/${Uri.encodeComponent(eventId)}/rsvp';
+
   // Freelance & Escrow
   static const String gigs = '/freelance/gigs';
   static String gigProposals(String gigId) =>
