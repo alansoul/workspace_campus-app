@@ -98,7 +98,7 @@ void main() {
         sender: const ChatSenderModel(
           id: 'u-2',
           fullName: 'Aarav',
-          email: 'aarav@campus.edu',
+          username: 'aarav',
           role: 'STUDENT',
         ),
       ),
@@ -112,7 +112,7 @@ void main() {
         sender: const ChatSenderModel(
           id: 'u-2',
           fullName: 'Aarav',
-          email: 'aarav@campus.edu',
+          username: 'aarav',
           role: 'STUDENT',
         ),
       ),
@@ -207,7 +207,7 @@ void main() {
           sender: const ChatSenderModel(
             id: 'u-2',
             fullName: 'Aarav',
-            email: 'aarav@campus.edu',
+            username: 'aarav',
             role: 'STUDENT',
           ),
         ),
@@ -447,7 +447,7 @@ void main() {
         senderId: 'u-2',
         content: 'Sharing profiling CSV in a moment.',
         createdAt: DateTime.now(),
-        sender: const ChatSenderModel(id: 'u-2', fullName: 'Aarav', email: 'aarav@campus.edu', role: 'STUDENT'),
+        sender: const ChatSenderModel(id: 'u-2', fullName: 'Aarav', username: 'aarav', role: 'STUDENT'),
       ),
     ];
 
@@ -713,5 +713,94 @@ void main() {
 
     expect(find.text('Deep Coding'), findsOneWidget);
     expect(find.text('Offline'), findsNothing);
+  });
+
+  testWidgets('Phase 1 Privacy & Desktop Spaces Sidebar keep peer emails hidden and Spaces separate from DMs', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final parsedOnline = OnlineMemberModel.fromJson({
+      'userId': 'u-2',
+      'name': 'Aarav Rao',
+      'username': 'aarav',
+      'status': 'ONLINE',
+    });
+    expect(parsedOnline.username, 'aarav');
+
+    final service = ChatService(
+      dio: Dio(),
+      storage: SecureStorageService(const FlutterSecureStorage()),
+      autoInit: false,
+    );
+    service.directChats = const [
+      ChatChannelModel(
+        id: 'dm-1',
+        name: 'dm-u1-u2',
+        isDirect: true,
+        friend: ChatSenderModel(
+          id: 'u-2',
+          fullName: 'Aarav Direct',
+          username: 'aarav',
+          role: 'STUDENT',
+        ),
+      ),
+    ];
+    service.onlineMembers = [parsedOnline];
+    service.communities = const [
+      CommunitySummaryModel(
+        id: 'comm-1',
+        name: 'AI Builders',
+        ownerId: 'u-1',
+        isMember: true,
+        memberCount: 14,
+        channelCount: 1,
+      ),
+    ];
+    service.selectedCommunity = const CommunityDetailModel(
+      id: 'comm-1',
+      name: 'AI Builders',
+      ownerId: 'u-1',
+      isMember: true,
+      channels: [
+        ChatChannelModel(
+          id: 'ch-welcome',
+          name: 'welcome',
+          type: 'ANNOUNCEMENT',
+          communityId: 'comm-1',
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(_StubAuthRepository()),
+          chatServiceProvider.overrideWith((ref) => service),
+        ],
+        child: const MaterialApp(home: CampusChatScreen()),
+      ),
+    );
+    await tester.pump();
+
+    // Navigate to Desktop Spaces
+    await tester.tap(find.text('Spaces'));
+    await tester.pump();
+
+    expect(find.text('SPACE CHANNELS (1)'), findsOneWidget);
+    expect(find.text('Directs'), findsNothing);
+    expect(find.text('Aarav Direct'), findsNothing);
+
+    // Open community channel from Spaces Sidebar -> stays in Spaces context, zero DM list
+    await tester.tap(find.text('welcome').first);
+    await tester.pump();
+
+    expect(find.text('# welcome'), findsOneWidget);
+    expect(find.text('SPACE CHANNELS (1)'), findsOneWidget);
+    expect(find.text('Aarav Direct'), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 }

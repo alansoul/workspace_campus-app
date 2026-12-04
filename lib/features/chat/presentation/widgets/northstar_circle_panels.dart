@@ -158,7 +158,7 @@ class _CircleDiscoverPanelState extends State<CircleDiscoverPanel> {
           controller: _queryCtrl,
           onSubmitted: _runSearch,
           decoration: InputDecoration(
-            hintText: 'Search by name, @username, or email...',
+            hintText: 'Search by name or @username...',
             prefixIcon: const Icon(Icons.search_rounded),
             suffixIcon: IconButton(
               tooltip: 'Search directory',
@@ -244,7 +244,7 @@ class _CircleDiscoverPanelState extends State<CircleDiscoverPanel> {
                           style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
                         Text(
-                          '@${peer.username} · ${peer.email}',
+                          peer.username.isNotEmpty ? '@${peer.username}' : 'Campus peer',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -268,7 +268,7 @@ class _CircleDiscoverPanelState extends State<CircleDiscoverPanel> {
                   ),
                   FilledButton.tonal(
                     onPressed: () async {
-                      final err = await widget.chat.startDirectChat(peer.email);
+                      final err = await widget.chat.startDirectChat('', targetUserId: peer.id);
                       if (!context.mounted) return;
                       if (err == null) {
                         widget.onOpenedConversation();
@@ -685,7 +685,9 @@ class _CircleProfilePrivacyPanelState extends State<CircleProfilePrivacyPanel> {
                       key: ValueKey('blk-${blk.id}'),
                       contentPadding: EdgeInsets.zero,
                       title: Text(blk.fullName ?? blk.blockedId),
-                      subtitle: blk.email != null ? Text(blk.email!) : null,
+                      subtitle: blk.username != null && blk.username!.isNotEmpty
+                          ? Text('@${blk.username!}')
+                          : null,
                       trailing: TextButton(
                         onPressed: () => widget.chat.unblockUser(blk.blockedId),
                         child: const Text('Unblock'),

@@ -35,7 +35,8 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
 
   int _sectionIndex = 0; // 0: Thread, 1: Channels, 2: Directs, 3: Online, 4: Saved
   int _mobileNavIndex = 0; // 0: Inbox, 1: Calls, 2: Discover, 3: Search, 4: Profile
-  int _desktopNavIndex = 0; // 0: Messages, 1: Calls, 2: Saved, 3: Discover, 4: Search, 5: Circle Me
+  int _desktopNavIndex = 0; // 0: Messages, 1: Calls, 2: Saved, 3: Discover, 4: Search, 5: Circle Me, 6: Spaces
+  bool _desktopSpaceChatOpen = false;
   bool _showSearch = false;
   bool _showPinnedOnly = false;
   bool _showEmojiStrip = false;
@@ -455,10 +456,10 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
             children: [
               TextField(
                 controller: emailCtrl,
-                keyboardType: TextInputType.emailAddress,
+                keyboardType: TextInputType.text,
                 decoration: const InputDecoration(
-                  labelText: 'Campus email',
-                  hintText: 'peer@campus.edu.in',
+                  labelText: '@username or campus email',
+                  hintText: '@aarav or peer@campus.edu.in',
                 ),
               ),
               if (err != null) ...[
@@ -943,7 +944,12 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                     child: IntrinsicHeight(
                       child: NavigationRail(
                         selectedIndex: _desktopNavIndex,
-                        onDestinationSelected: (idx) => setState(() => _desktopNavIndex = idx),
+                        onDestinationSelected: (idx) => setState(() {
+                          _desktopNavIndex = idx;
+                          if (idx == 6) {
+                            _desktopSpaceChatOpen = false;
+                          }
+                        }),
                         labelType: NavigationRailLabelType.all,
                         backgroundColor: AppColors.card(context),
                         leading: Padding(
@@ -1171,6 +1177,9 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                 ),
               ),
               VerticalDivider(width: 1, color: AppColors.cardBorder(context)),
+            ] else if (_desktopNavIndex == 6 && chat.communities.isNotEmpty) ...[
+              _buildDesktopSpacesSidebar(context, chat),
+              VerticalDivider(width: 1, color: AppColors.cardBorder(context)),
             ],
             Expanded(
               child: _desktopNavIndex == 1
@@ -1192,13 +1201,21 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                                 )
                               : _desktopNavIndex == 5
                                   ? CircleProfilePrivacyPanel(chat: chat)
-                                  : _desktopNavIndex == 6
+                                  : (_desktopNavIndex == 6 && !_desktopSpaceChatOpen)
                                       ? NorthstarCommunitiesWorkbench(
                                           chat: chat,
                                           currentUserId: currentUserId,
                                           onOpenChannel: (ch) {
                                             chat.selectChannel(ch);
-                                            setState(() => _desktopNavIndex = 0);
+                                            setState(() {
+                                              if (ch.communityId != null) {
+                                                _desktopNavIndex = 6;
+                                                _desktopSpaceChatOpen = true;
+                                              } else {
+                                                _desktopNavIndex = 0;
+                                                _desktopSpaceChatOpen = false;
+                                              }
+                                            });
                                           },
                                         )
                                       : Column(
@@ -1266,6 +1283,16 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                                                 ),
                                               ],
                                               const Spacer(),
+                                              if (_desktopNavIndex == 6 && _desktopSpaceChatOpen)
+                                                Padding(
+                                                  padding: const EdgeInsets.only(right: 6),
+                                                  child: OutlinedButton.icon(
+                                                    onPressed: () =>
+                                                        setState(() => _desktopSpaceChatOpen = false),
+                                                    icon: const Icon(Icons.hub_outlined, size: 15),
+                                                    label: const Text('Space Hub'),
+                                                  ),
+                                                ),
                                               IconButton(
                                                 tooltip: 'Audio call',
                                                 icon: const Icon(Icons.call_rounded),
@@ -1338,7 +1365,8 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                                       ],
                                     ),
             ),
-            if (_desktopNavIndex == 0 && chat.activeThread != null) ...[
+            if ((_desktopNavIndex == 0 || (_desktopNavIndex == 6 && _desktopSpaceChatOpen)) &&
+                chat.activeThread != null) ...[
               VerticalDivider(width: 1, color: AppColors.cardBorder(context)),
               SizedBox(
                 width: 340,
@@ -1348,7 +1376,8 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                   onClose: chat.closeThread,
                 ),
               ),
-            ] else if (_desktopNavIndex == 0) ...[
+            ] else if (_desktopNavIndex == 0 ||
+                (_desktopNavIndex == 6 && _desktopSpaceChatOpen)) ...[
               VerticalDivider(width: 1, color: AppColors.cardBorder(context)),
               Material(
                 color: AppColors.card(context),
@@ -1408,7 +1437,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                                         color: circleStatusColor(member.status),
                                       ),
                                     ),
-                                    onTap: () => chat.startDirectChat(member.email),
+                                    onTap: () => chat.startDirectChat('', targetUserId: member.userId),
                                   );
                                 },
                               ),
@@ -1744,7 +1773,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
     if (_sectionIndex == 2) {
       return _RoomsDirectory(
         title: 'Direct Messages',
-        emptyText: 'No peer DMs yet. Add a classmate by institutional email.',
+        emptyText: 'No peer DMs yet. Start one by @username or from Discover.',
         rooms: chat.directChats,
         activeId: chat.currentChannel?.id,
         actionLabel: 'Add Friend',
@@ -1801,7 +1830,11 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                       Text(
-                        member.email,
+                        member.customText?.trim().isNotEmpty == true
+                            ? member.customText!
+                            : (member.username != null && member.username!.isNotEmpty
+                                ? '@${member.username}'
+                                : circleStatusLabel(member.status)),
                         style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
                       ),
                     ],
@@ -1811,7 +1844,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                   tooltip: 'Message peer',
                   icon: const Icon(Icons.send_rounded, color: AppColors.accentEmerald),
                   onPressed: () {
-                    chat.startDirectChat(member.email);
+                    chat.startDirectChat('', targetUserId: member.userId);
                     setState(() => _sectionIndex = 0);
                   },
                 ),
@@ -2487,14 +2520,131 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                CircleAvatar(
-                  backgroundColor: AppColors.accentEmerald,
-                  child: IconButton(
-                    icon: const Icon(Icons.send_rounded, color: Colors.white, size: 18),
-                    onPressed: () => _handleSubmitMessage(chat),
+                  CircleAvatar(
+                    backgroundColor: AppColors.accentEmerald,
+                    child: IconButton(
+                      icon: const Icon(Icons.send_rounded, color: Colors.white, size: 18),
+                      onPressed: () => _handleSubmitMessage(chat),
+                    ),
                   ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+  }
+
+  Widget _buildDesktopSpacesSidebar(BuildContext context, ChatService chat) {
+    final detail = chat.selectedCommunity;
+    final activeChannelId = chat.currentChannel?.id;
+    return Material(
+      color: AppColors.card(context),
+      child: SizedBox(
+        width: 268,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      detail?.name ?? 'Spaces',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: () => setState(() => _desktopSpaceChatOpen = false),
+                    icon: const Icon(Icons.tune_rounded, size: 16),
+                    label: const Text('Hub'),
+                  ),
+                ],
+              ),
+            ),
+            if (chat.communities.isNotEmpty)
+              SizedBox(
+                height: 36,
+                child: ListView.separated(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  scrollDirection: Axis.horizontal,
+                  itemCount: chat.communities.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 6),
+                  itemBuilder: (ctx, idx) {
+                    final comm = chat.communities[idx];
+                    final selected = detail?.id == comm.id;
+                    return ChoiceChip(
+                      label: Text(comm.name, overflow: TextOverflow.ellipsis),
+                      selected: selected,
+                      onSelected: (_) => unawaited(chat.selectCommunity(comm.id)),
+                    );
+                  },
                 ),
-              ],
+              ),
+            const SizedBox(height: 8),
+            const Divider(height: 1),
+            Expanded(
+              child: detail == null
+                  ? const Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(16),
+                        child: Text(
+                          'Select a Space from the strip above.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                        ),
+                      ),
+                    )
+                  : ListView(
+                      padding: const EdgeInsets.all(10),
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(8, 4, 8, 6),
+                          child: Text(
+                            'SPACE CHANNELS (${detail.channels.length})',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.6,
+                              color: AppColors.textMuted(context),
+                            ),
+                          ),
+                        ),
+                        ...detail.channels.map((ch) {
+                          final selected = _desktopSpaceChatOpen && ch.id == activeChannelId;
+                          return ListTile(
+                            key: ValueKey('desk-space-ch-${ch.id}'),
+                            dense: true,
+                            selected: selected,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            leading: const Icon(Icons.tag_rounded, size: 17),
+                            title: Text(
+                              ch.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontWeight: FontWeight.w600),
+                            ),
+                            subtitle: ch.type != 'TEXT'
+                                ? Text(
+                                    ch.type,
+                                    style: const TextStyle(fontSize: 10.5),
+                                  )
+                                : null,
+                            onTap: () {
+                              chat.selectChannel(ch);
+                              setState(() => _desktopSpaceChatOpen = true);
+                            },
+                          );
+                        }),
+                      ],
+                    ),
             ),
           ],
         ),
@@ -2655,7 +2805,10 @@ class _RoomsDirectory extends StatelessWidget {
                   subtitle: Text(
                     room.description ??
                         (room.isDirect
-                            ? room.friend?.email ?? 'Direct peer chat'
+                            ? ((room.friend?.username != null &&
+                                    room.friend!.username!.isNotEmpty)
+                                ? '@${room.friend!.username!} · Direct peer chat'
+                                : 'Direct peer chat')
                             : 'Campus discussion channel'),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,

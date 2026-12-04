@@ -1085,11 +1085,38 @@ class ChatService extends ChangeNotifier {
     }
   }
 
-  Future<String?> startDirectChat(String friendEmail) async {
+  Future<String?> startDirectChat(
+    String identifier, {
+    String? targetUserId,
+    String? username,
+    String? friendEmail,
+  }) async {
     try {
+      final cleanId = targetUserId?.trim();
+      final cleanHandle = username?.trim().replaceFirst(RegExp(r'^@+'), '');
+      final cleanEmail = friendEmail?.trim();
+      final trimmed = identifier.trim();
+
+      final payload = <String, dynamic>{};
+      if (cleanId != null && cleanId.isNotEmpty) {
+        payload['targetUserId'] = cleanId;
+      } else if (cleanHandle != null && cleanHandle.isNotEmpty) {
+        payload['username'] = cleanHandle;
+      } else if (cleanEmail != null && cleanEmail.isNotEmpty) {
+        payload['friendEmail'] = cleanEmail;
+      } else if (trimmed.contains('@') &&
+          trimmed.contains('.') &&
+          !trimmed.startsWith('@')) {
+        payload['friendEmail'] = trimmed;
+      } else if (trimmed.isNotEmpty) {
+        payload['username'] = trimmed.replaceFirst(RegExp(r'^@+'), '');
+      } else {
+        return 'Enter a @username or campus email.';
+      }
+
       final response = await dio.post<dynamic>(
         ApiEndpoints.directChats,
-        data: {'friendEmail': friendEmail.trim()},
+        data: payload,
       );
       await fetchRooms();
       if (response.data is Map<String, dynamic>) {
