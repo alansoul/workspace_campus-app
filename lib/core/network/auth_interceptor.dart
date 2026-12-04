@@ -24,12 +24,23 @@ class AuthInterceptor extends QueuedInterceptor {
   Future<void> onResponse(Response response, ResponseInterceptorHandler handler) async {
     final setCookie = response.headers['set-cookie'];
     if (setCookie != null) {
+      String? newAccess;
+      String? newRefresh;
       for (final cookie in setCookie) {
         if (cookie.startsWith('token=')) {
           final token = cookie.split(';').first.split('=').last;
-          if (token.isNotEmpty) {
-            await _storage.saveTokens(accessToken: token);
-          }
+          if (token.isNotEmpty) newAccess = token;
+        } else if (cookie.startsWith('refresh_token=')) {
+          final refresh = cookie.split(';').first.split('=').last;
+          if (refresh.isNotEmpty) newRefresh = refresh;
+        }
+      }
+      if (newAccess != null) {
+        await _storage.saveTokens(accessToken: newAccess, refreshToken: newRefresh);
+      } else if (newRefresh != null) {
+        final existingAccess = await _storage.getAccessToken();
+        if (existingAccess != null && existingAccess.isNotEmpty) {
+          await _storage.saveTokens(accessToken: existingAccess, refreshToken: newRefresh);
         }
       }
     }
@@ -50,8 +61,14 @@ class AuthInterceptor extends QueuedInterceptor {
           );
 
           if (refreshResponse.statusCode == 200) {
-            final newAccessToken = refreshResponse.data['accessToken'];
-            if (newAccessToken != null) {
+            final bodyToken = refreshResponse.data is Map
+                ? (refreshResponse.data as Map)['accessToken']
+                : null;
+            final newAccessToken =
+                (bodyToken is String && bodyToken.isNotEmpty)
+                    ? bodyToken
+                    : await _storage.getAccessToken();
+            if (newAccessToken != null && newAccessToken.isNotEmpty) {
               await _storage.saveTokens(accessToken: newAccessToken);
               final retryOptions = err.requestOptions;
               retryOptions.headers['Authorization'] = 'Bearer $newAccessToken';

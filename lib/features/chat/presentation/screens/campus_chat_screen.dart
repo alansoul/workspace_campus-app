@@ -927,7 +927,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
     String? currentUserId,
     List<ChatMessageModel> filteredMessages,
   ) {
-    final presenceStatus = chat.circleMe?.presence.status ?? 'ONLINE';
+    final presenceStatus = chat.effectivePresenceStatus;
     final presenceText = chat.circleMe?.presence.customText;
 
     return Scaffold(
@@ -1445,7 +1445,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
     String? currentUserId,
     List<ChatMessageModel> filteredMessages,
   ) {
-    final presenceStatus = chat.circleMe?.presence.status ?? 'ONLINE';
+    final presenceStatus = chat.effectivePresenceStatus;
     final presenceText = chat.circleMe?.presence.customText;
 
     return Scaffold(

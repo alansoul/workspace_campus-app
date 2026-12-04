@@ -7,18 +7,18 @@
 
 | Status | File | What It Is For |
 | :--- | :--- | :--- |
-| `✏️ Edited` | [`android/app/src/main/AndroidManifest.xml`](../android/app/src/main/AndroidManifest.xml) | 📱 Android permissions, deep links & app name |
-| `✏️ Edited` | [`ios/Runner/Info.plist`](../ios/Runner/Info.plist) | Project file |
+| `✏️ Edited` | [`lib/core/constants/api_endpoints.dart`](../lib/core/constants/api_endpoints.dart) | ✅ Backend base URL & auth/university API routes |
+| `✏️ Edited` | [`lib/core/network/auth_interceptor.dart`](../lib/core/network/auth_interceptor.dart) | ✅ Auto Bearer token attach, cookies & 401 refresh |
 | `✏️ Edited` | [`lib/features/chat/data/services/chat_service.dart`](../lib/features/chat/data/services/chat_service.dart) | ✅ Service (ChatService) |
 | `✏️ Edited` | [`lib/features/chat/presentation/screens/campus_chat_screen.dart`](../lib/features/chat/presentation/screens/campus_chat_screen.dart) | 🎨 Screen UI (CampusChatScreen) |
+| `✏️ Edited` | [`lib/features/chat/presentation/widgets/northstar_circle_panels.dart`](../lib/features/chat/presentation/widgets/northstar_circle_panels.dart) | 🎨 UI widget (CirclePresenceChip) |
+| `✏️ Edited` | [`test/chat_screen_test.dart`](../test/chat_screen_test.dart) | 🧪 Tests (_StubAuthRepository) |
+| `✏️ Edited` | [`android/app/src/main/AndroidManifest.xml`](../android/app/src/main/AndroidManifest.xml) | 📱 Android permissions, deep links & app name |
+| `✏️ Edited` | [`ios/Runner/Info.plist`](../ios/Runner/Info.plist) | Project file |
 | `✏️ Edited` | [`lib/features/chat/presentation/widgets/adaptive_video_call_sheet.dart`](../lib/features/chat/presentation/widgets/adaptive_video_call_sheet.dart) | 🎨 UI widget |
 | `✏️ Edited` | [`lib/features/dashboard/presentation/screens/dashboard_shell.dart`](../lib/features/dashboard/presentation/screens/dashboard_shell.dart) | 🎨 Top AppBar, Home/Admin/Profile tabs & Copilot sheet |
-| `✏️ Edited` | [`test/chat_screen_test.dart`](../test/chat_screen_test.dart) | 🧪 Tests (_StubAuthRepository) |
 | `✏️ Edited` | [`test/university_pastel_test.dart`](../test/university_pastel_test.dart) | 🧪 Tests (_StudentFakeAuthRepo) |
 | `✏️ Edited` | [`web/index.html`](../web/index.html) | Project file |
-| `✏️ Edited` | [`web/manifest.json`](../web/manifest.json) | 🌐 Flutter Web / PWA app icon & name config |
-| `✏️ Edited` | [`windows/runner/Runner.rc`](../windows/runner/Runner.rc) | Project file |
-| `✏️ Edited` | [`windows/runner/main.cpp`](../windows/runner/main.cpp) | Project file |
 
 ---
 
@@ -36,7 +36,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │   └── app_colors.dart                        # 🎨 Global UI colors (primary, aurora pastels, text, borders) [Edited]
 │   │   ├── network/                                   # HTTP client & auth token interceptor
 │   │   │   ├── api_client.dart                        # ✅ Configured Dio client provider
-│   │   │   └── auth_interceptor.dart                  # ✅ Auto Bearer token attach, cookies & 401 refresh
+│   │   │   └── auth_interceptor.dart                  # ✅ Auto Bearer token attach, cookies & 401 refresh [Edited]
 │   │   ├── services/                                  # API & platform services
 │   │   │   └── activity_tracker.dart                  # ✅ day ("Mon".."Sun") -> category ("AI","Academics","Marketplace","Communication") -> count
 │   │   ├── storage/                                   # Encrypted local storage

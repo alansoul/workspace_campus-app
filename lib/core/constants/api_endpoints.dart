@@ -31,6 +31,7 @@ class ApiEndpoints {
   static const String googleOAuth = '/auth/google';
   static const String logout = '/auth/logout';
   static const String refresh = '/auth/refresh';
+  static const String wsToken = '/auth/ws-token';
 
   // University Organisation Onboarding
   static const String requestUniversityOtp = '/universities/request-otp';

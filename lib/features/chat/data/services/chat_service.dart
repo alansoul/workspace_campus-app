@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:dio/dio.dart';
@@ -25,6 +26,8 @@ class ChatService extends ChangeNotifier {
   io.Socket? _socket;
   bool _disposed = false;
   String? _cachedAccessToken;
+  DateTime? _lastSocketAuthRefreshAt;
+  Future<void>? _socketConnectInFlight;
   Timer? _draftTimer;
   final Map<String, Timer> _typingExpiryTimers = {};
   final Set<String> _markedReadIds = {};
@@ -176,6 +179,99 @@ class ChatService extends ChangeNotifier {
     return raw;
   }
 
+  String get effectivePresenceStatus {
+    final raw = circleMe?.presence.status.trim().toUpperCase();
+    if (isConnected) {
+      if (raw == null || raw.isEmpty || raw == 'OFFLINE') return 'ONLINE';
+      return raw;
+    }
+    if (raw != null && raw.isNotEmpty) return raw;
+    return 'OFFLINE';
+  }
+
+  void applySelfPresenceUpdate({
+    required String status,
+    String? customText,
+    bool updateCustomText = false,
+    String? customEmoji,
+    int? activeSocketCount,
+  }) {
+    final existing = circleMe;
+    if (existing == null) return;
+    final normalized = status.trim().toUpperCase();
+    circleMe = CircleMeModel(
+      userId: existing.userId,
+      email: existing.email,
+      username: existing.username,
+      fullName: existing.fullName,
+      bio: existing.bio,
+      presence: CirclePresenceModel(
+        userId: existing.presence.userId.isNotEmpty
+            ? existing.presence.userId
+            : existing.userId,
+        status: normalized.isNotEmpty ? normalized : existing.presence.status,
+        customText: updateCustomText ? customText : existing.presence.customText,
+        customEmoji: customEmoji ?? existing.presence.customEmoji,
+        activeSocketCount: activeSocketCount ?? existing.presence.activeSocketCount,
+        lastSeenAt: DateTime.now(),
+      ),
+      preferences: existing.preferences,
+    );
+    _safeNotify();
+  }
+
+  bool _isJwtExpiringSoon(String token) {
+    try {
+      final parts = token.split('.');
+      if (parts.length != 3) return false;
+      final normalized = base64Url.normalize(parts[1]);
+      final decoded = utf8.decode(base64Url.decode(normalized));
+      final payload = jsonDecode(decoded);
+      if (payload is! Map<String, dynamic>) return false;
+      final exp = payload['exp'];
+      if (exp is! num) return false;
+      final expiry = DateTime.fromMillisecondsSinceEpoch(exp.toInt() * 1000, isUtc: true);
+      return DateTime.now().toUtc().isAfter(expiry.subtract(const Duration(minutes: 2)));
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<String?> _resolveFreshSocketToken({bool forceRefresh = false}) async {
+    String? stored = await storage.getAccessToken();
+    if (stored != null && stored.isNotEmpty) {
+      _cachedAccessToken = stored;
+    }
+    if (_isDetachedTestClient) {
+      return stored;
+    }
+
+    final needsRefresh =
+        forceRefresh || stored == null || stored.isEmpty || _isJwtExpiringSoon(stored);
+    if (needsRefresh) {
+      try {
+        final res = await dio.get<dynamic>(ApiEndpoints.wsToken);
+        final data = res.data;
+        if (data is Map && data['token'] is String) {
+          final wsToken = (data['token'] as String).trim();
+          final latestAccess = await storage.getAccessToken();
+          if (latestAccess != null && latestAccess.isNotEmpty) {
+            _cachedAccessToken = latestAccess;
+          } else if (wsToken.isNotEmpty) {
+            _cachedAccessToken = wsToken;
+          }
+          if (wsToken.isNotEmpty) return wsToken;
+        }
+      } catch (_) {
+        stored = await storage.getAccessToken();
+        if (stored != null && stored.isNotEmpty) {
+          _cachedAccessToken = stored;
+        }
+      }
+    }
+    return stored;
+  }
+
   Future<void> initialize() async {
     _cachedAccessToken ??= await storage.getAccessToken();
     await Future.wait([
@@ -188,12 +284,37 @@ class ChatService extends ChangeNotifier {
     ]);
   }
 
-  Future<void> _connectSocket() async {
-    final token = await storage.getAccessToken();
-    if (token != null && token.isNotEmpty) {
-      _cachedAccessToken = token;
+  Future<void> reconnectPresence() async {
+    await _connectSocket(forceRefreshToken: true);
+    await fetchCircleMe();
+  }
+
+  Future<void> _connectSocket({bool forceRefreshToken = false}) {
+    if (_socketConnectInFlight != null) {
+      return _socketConnectInFlight!;
     }
+    final future = _connectSocketInternal(forceRefreshToken: forceRefreshToken);
+    _socketConnectInFlight = future;
+    future.whenComplete(() {
+      if (identical(_socketConnectInFlight, future)) {
+        _socketConnectInFlight = null;
+      }
+    });
+    return future;
+  }
+
+  Future<void> _connectSocketInternal({bool forceRefreshToken = false}) async {
+    final token = await _resolveFreshSocketToken(forceRefresh: forceRefreshToken);
     if (_disposed || token == null || token.isEmpty) return;
+
+    if (forceRefreshToken && _socket != null) {
+      _socket?.dispose();
+      _socket = null;
+    } else if (_socket != null && _socket!.connected) {
+      return;
+    } else if (_socket != null && !forceRefreshToken) {
+      return;
+    }
 
     final socket = io.io(
       ApiEndpoints.socketUrl,
@@ -209,8 +330,32 @@ class ChatService extends ChangeNotifier {
 
     socket.onConnect((_) {
       isConnected = true;
+      socket.emitWithAck('user:register', null, ack: (ackData) {
+        if (ackData is Map && ackData['presence'] is Map<String, dynamic>) {
+          final p = ackData['presence'] as Map<String, dynamic>;
+          final st = p['status'] as String?;
+          if (st != null) {
+            applySelfPresenceUpdate(
+              status: st,
+              customText: p['customText'] as String?,
+              updateCustomText: p.containsKey('customText'),
+              customEmoji: p['customEmoji'] as String?,
+              activeSocketCount: (p['activeSocketCount'] as num?)?.toInt(),
+            );
+          }
+        }
+      });
       if (currentChannel != null) {
         socket.emit('joinChannel', currentChannel!.id);
+      }
+      if (activeThread != null) {
+        socket.emit('joinThread', {
+          'threadId': activeThread!.id,
+          'channelId': activeThread!.channelId,
+        });
+      }
+      if (circleMe == null || circleMe!.presence.status == 'OFFLINE') {
+        unawaited(fetchCircleMe());
       }
       _safeNotify();
     });
@@ -220,12 +365,60 @@ class ChatService extends ChangeNotifier {
       _safeNotify();
     });
 
+    socket.onConnectError((_) {
+      isConnected = false;
+      _safeNotify();
+      final now = DateTime.now();
+      if (_lastSocketAuthRefreshAt != null &&
+          now.difference(_lastSocketAuthRefreshAt!).inSeconds < 5) {
+        return;
+      }
+      _lastSocketAuthRefreshAt = now;
+      unawaited(_connectSocket(forceRefreshToken: true));
+    });
+
+    socket.on('circle:presence:self', (data) {
+      if (data is! Map<String, dynamic>) return;
+      final st = data['status'] as String?;
+      if (st == null || st.isEmpty) return;
+      if (circleMe == null) {
+        unawaited(fetchCircleMe());
+        return;
+      }
+      applySelfPresenceUpdate(
+        status: st,
+        customText: data['customText'] as String?,
+        updateCustomText: data.containsKey('customText'),
+        customEmoji: data['customEmoji'] as String?,
+        activeSocketCount: (data['activeSocketCount'] as num?)?.toInt(),
+      );
+    });
+
     socket.on('presence:sync', (data) {
       if (data is List) {
         onlineMembers = data
             .whereType<Map<String, dynamic>>()
             .map(OnlineMemberModel.fromJson)
             .toList();
+        if (circleMe != null &&
+            circleMe!.userId.isNotEmpty &&
+            circleMe!.presence.status != 'INVISIBLE') {
+          final selfMatch = onlineMembers
+              .where((m) => m.userId == circleMe!.userId)
+              .firstOrNull;
+          if (selfMatch != null) {
+            applySelfPresenceUpdate(
+              status: selfMatch.status,
+              customText: selfMatch.customText,
+              updateCustomText: selfMatch.customText != null,
+              activeSocketCount:
+                  circleMe!.presence.activeSocketCount > 0
+                      ? circleMe!.presence.activeSocketCount
+                      : 1,
+            );
+            return;
+          }
+        }
         _safeNotify();
       }
     });
@@ -1553,6 +1746,9 @@ class ChatService extends ChangeNotifier {
         circleMe = CircleMeModel.fromJson(res.data as Map<String, dynamic>);
       }
       if (status != null || customText != null) {
+        if (!isConnected && status != 'OFFLINE') {
+          unawaited(_connectSocket(forceRefreshToken: true));
+        }
         _socket?.emit('circle:presence:update', {
           'status': ?status,
           if (customText != null) 'customText': customText.trim(),

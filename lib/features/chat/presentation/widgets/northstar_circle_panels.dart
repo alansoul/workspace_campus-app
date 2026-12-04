@@ -429,6 +429,14 @@ class _CircleProfilePrivacyPanelState extends State<CircleProfilePrivacyPanel> {
     _syncFromModel();
   }
 
+  @override
+  void didUpdateWidget(covariant CircleProfilePrivacyPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_nameCtrl.text.isEmpty && widget.chat.circleMe != null) {
+      _syncFromModel();
+    }
+  }
+
   void _syncFromModel() {
     final me = widget.chat.circleMe;
     if (me != null) {
@@ -449,7 +457,7 @@ class _CircleProfilePrivacyPanelState extends State<CircleProfilePrivacyPanel> {
   @override
   Widget build(BuildContext context) {
     final me = widget.chat.circleMe;
-    final activeStatus = me?.presence.status ?? 'ONLINE';
+    final activeStatus = widget.chat.effectivePresenceStatus;
     final prefs = me?.preferences ?? const CirclePreferencesModel();
     final currentKey = ChatService.currentDeviceKey();
 
@@ -471,9 +479,21 @@ class _CircleProfilePrivacyPanelState extends State<CircleProfilePrivacyPanel> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Availability Status',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Availability Status',
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  if (!widget.chat.isConnected)
+                    TextButton.icon(
+                      onPressed: () => widget.chat.reconnectPresence(),
+                      icon: const Icon(Icons.sync_rounded, size: 15),
+                      label: const Text('Reconnect live'),
+                    ),
+                ],
               ),
               const SizedBox(height: 8),
               Wrap(
