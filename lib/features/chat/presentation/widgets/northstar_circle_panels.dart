@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../data/models/chat_models.dart';
 import '../../data/services/chat_service.dart';
+import 'calls_and_status_widgets.dart';
 
 Color circleStatusColor(String status) {
   switch (status.toUpperCase()) {
@@ -698,6 +699,9 @@ class _CircleProfilePrivacyPanelState extends State<CircleProfilePrivacyPanel> {
             ),
           ),
         ),
+        const SizedBox(height: 14),
+        FlutterAvatarDpCard(chat: widget.chat),
+        FlutterStatusUpdatesSection(chat: widget.chat),
       ],
     );
   }
@@ -908,6 +912,7 @@ class CircleCallsHubPanel extends StatelessWidget {
             ),
           ),
         ),
+        FlutterCallsHistoryAndLinksSection(chat: chat),
 
         if (chat.activeCalls.isNotEmpty) ...[
           const SizedBox(height: 14),

@@ -10,15 +10,13 @@
 | `✏️ Edited` | [`lib/core/constants/api_endpoints.dart`](./lib/core/constants/api_endpoints.dart) | ✅ Backend base URL & auth/university API routes |
 | `✏️ Edited` | [`lib/features/chat/data/models/chat_models.dart`](./lib/features/chat/data/models/chat_models.dart) | ✅ Model (ChatSenderModel) |
 | `✏️ Edited` | [`lib/features/chat/data/services/chat_service.dart`](./lib/features/chat/data/services/chat_service.dart) | ✅ Service (ChatService) |
-| `✏️ Edited` | [`lib/features/chat/presentation/screens/campus_chat_screen.dart`](./lib/features/chat/presentation/screens/campus_chat_screen.dart) | 🎨 Screen UI (CampusChatScreen) |
+| `🆕 New` | [`lib/features/chat/presentation/widgets/calls_and_status_widgets.dart`](./lib/features/chat/presentation/widgets/calls_and_status_widgets.dart) | 🎨 UI widget (FlutterCallsHistoryAndLinksSection) |
+| `✏️ Edited` | [`lib/features/chat/presentation/widgets/northstar_circle_panels.dart`](./lib/features/chat/presentation/widgets/northstar_circle_panels.dart) | 🎨 UI widget |
 | `✏️ Edited` | [`test/chat_screen_test.dart`](./test/chat_screen_test.dart) | 🧪 Tests (_StubAuthRepository) |
+| `✏️ Edited` | [`lib/features/chat/presentation/screens/campus_chat_screen.dart`](./lib/features/chat/presentation/screens/campus_chat_screen.dart) | 🎨 Screen UI (CampusChatScreen) |
 | `🆕 New` | [`lib/features/chat/presentation/widgets/rich_media_sheets.dart`](./lib/features/chat/presentation/widgets/rich_media_sheets.dart) | 🎨 UI widget |
 | `✏️ Edited` | [`lib/features/chat/presentation/widgets/whatsapp_emoji_picker.dart`](./lib/features/chat/presentation/widgets/whatsapp_emoji_picker.dart) | 🎨 UI widget (_EmojiItem) |
-| `✏️ Edited` | [`lib/features/chat/presentation/widgets/northstar_circle_panels.dart`](./lib/features/chat/presentation/widgets/northstar_circle_panels.dart) | 🎨 UI widget (CirclePresenceChip) |
 | `✏️ Edited` | [`lib/core/network/auth_interceptor.dart`](./lib/core/network/auth_interceptor.dart) | ✅ Auto Bearer token attach, cookies & 401 refresh |
-| `✏️ Edited` | [`android/app/src/main/AndroidManifest.xml`](./android/app/src/main/AndroidManifest.xml) | 📱 Android permissions, deep links & app name |
-| `✏️ Edited` | [`ios/Runner/Info.plist`](./ios/Runner/Info.plist) | Project file |
-| `✏️ Edited` | [`lib/features/chat/presentation/widgets/adaptive_video_call_sheet.dart`](./lib/features/chat/presentation/widgets/adaptive_video_call_sheet.dart) | 🎨 UI widget |
 
 ---
 
@@ -100,8 +98,9 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │       ├── screens/                           # 🎨 Screen UI pages
 │   │   │       │   └── campus_chat_screen.dart        # 🎨 Screen UI (CampusChatScreen) [Edited]
 │   │   │       └── widgets/                           # 🎨 Reusable UI widgets
-│   │   │           ├── adaptive_video_call_sheet.dart   # 🎨 UI widget [Edited]
-│   │   │           ├── northstar_circle_panels.dart   # 🎨 UI widget (CirclePresenceChip) [Edited]
+│   │   │           ├── adaptive_video_call_sheet.dart   # 🎨 UI widget
+│   │   │           ├── calls_and_status_widgets.dart  # 🎨 UI widget (FlutterCallsHistoryAndLinksSection) [New]
+│   │   │           ├── northstar_circle_panels.dart   # 🎨 UI widget [Edited]
 │   │   │           ├── northstar_communities_workbench.dart   # 🎨 UI widget
 │   │   │           ├── rich_media_sheets.dart         # 🎨 UI widget [New]
 │   │   │           └── whatsapp_emoji_picker.dart     # 🎨 UI widget (_EmojiItem) [Edited]
@@ -121,7 +120,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   ├── dashboard/                                 # ✅ Post-login Home Hub, Bottom Nav, Cards & Starter Modules
 │   │   │   └── presentation/                          # Dashboard screens & cards
 │   │   │       ├── screens/                           # Dashboard pages
-│   │   │       │   ├── dashboard_shell.dart           # 🎨 Top AppBar, Home/Admin/Profile tabs & Copilot sheet [Edited]
+│   │   │       │   ├── dashboard_shell.dart           # 🎨 Top AppBar, Home/Admin/Profile tabs & Copilot sheet
 │   │   │       │   └── module_screens.dart            # 🎨 Starter screens for Academics, Channels & Freelance
 │   │   │       └── widgets/                           # Dashboard cards & overlays
 │   │   │           ├── capsule_card.dart              # 🎨 Feature launcher gradient cards
@@ -165,7 +164,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   ├── desktop_theme_test.dart                        # 🧪 Tests (_SignedInFakeAuthRepository)
 │   ├── freelance_screen_test.dart                     # 🧪 Tests
 │   ├── mochi_settings_test.dart                       # 🧪 Tests
-│   ├── university_pastel_test.dart                    # 🧪 Tests (_StudentFakeAuthRepo) [Edited]
+│   ├── university_pastel_test.dart                    # 🧪 Tests (_StudentFakeAuthRepo)
 │   └── widget_test.dart                               # 🧪 App boot & login screen smoke tests
 ├── docs/                                              # 📘 Guides & this auto-filtered structure map
 │   ├── adr/                                           # Feature module folder
@@ -190,10 +189,10 @@ campus_mobile/                                         # Flutter multi-platform 
 │   ├── security.yml                                   # ⚙️ Secret scan & client security hardening checks
 │   ├── stale.yml                                      # ⚙️ Closes stale issues/PRs
 │   └── sync-docs.yml                                  # ⚙️ Auto-updates this doc on PRs if files change
-├── android/app/src/main/AndroidManifest.xml           # 📱 Android permissions, deep links & app name [Edited]
+├── android/app/src/main/AndroidManifest.xml           # 📱 Android permissions, deep links & app name
 ├── android/app/src/main/res/xml/network_security_config.xml   # 🔒 Forces HTTPS (loopback allowed for OAuth)
 ├── windows/runner/resources/app_icon.ico              # 🖼️ Windows desktop app & taskbar icon
-└── web/manifest.json                                  # 🌐 Flutter Web / PWA app icon & name config [Edited]
+└── web/manifest.json                                  # 🌐 Flutter Web / PWA app icon & name config
 ```
 
 > **⬜ Empty scaffold folders (auto-expand as soon as you add a `.dart` file inside):**  

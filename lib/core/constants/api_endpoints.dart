@@ -192,6 +192,20 @@ class ApiEndpoints {
   static String circlePollClose(String pollId) =>
       '/circle/polls/${Uri.encodeComponent(pollId)}/close';
 
+  // Phase 4 & 5: Call History, Call Links, Scheduled Calls & 24h Status Updates
+  static const String circleCallsHistory = '/circle/calls/history';
+  static const String circleCallsLinks = '/circle/calls/links';
+  static String circleCallsLinkById(String linkId) =>
+      '/circle/calls/links/${Uri.encodeComponent(linkId)}';
+  static const String circleStatusFeed = '/circle/status/feed';
+  static const String circleStatus = '/circle/status';
+  static String circleStatusView(String statusId) =>
+      '/circle/status/${Uri.encodeComponent(statusId)}/view';
+  static String circleStatusById(String statusId) =>
+      '/circle/status/${Uri.encodeComponent(statusId)}';
+  static String circleStatusMute(String userId) =>
+      '/circle/status/mute/${Uri.encodeComponent(userId)}';
+
   // Freelance & Escrow
   static const String gigs = '/freelance/gigs';
   static String gigProposals(String gigId) =>

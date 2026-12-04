@@ -1052,6 +1052,7 @@ class CircleMeModel {
   final String username;
   final String fullName;
   final String? bio;
+  final String? avatarUrl;
   final CirclePresenceModel presence;
   final CirclePreferencesModel preferences;
 
@@ -1061,6 +1062,7 @@ class CircleMeModel {
     required this.username,
     required this.fullName,
     this.bio,
+    this.avatarUrl,
     required this.presence,
     required this.preferences,
   });
@@ -1081,8 +1083,208 @@ class CircleMeModel {
       username: (userMap['username'] as String?) ?? '',
       fullName: (userMap['fullName'] as String?) ?? 'Campus Peer',
       bio: userMap['bio'] as String?,
+      avatarUrl: userMap['avatarUrl'] as String?,
       presence: CirclePresenceModel.fromJson(presenceMap),
       preferences: CirclePreferencesModel.fromJson(prefsMap),
+    );
+  }
+}
+
+class CallHistoryItemModel {
+  final String id;
+  final String channelId;
+  final String roomName;
+  final String title;
+  final bool isDirect;
+  final bool isVideo;
+  final String direction;
+  final bool missed;
+  final int durationSec;
+  final String? peerUserId;
+  final DateTime startedAt;
+
+  const CallHistoryItemModel({
+    required this.id,
+    required this.channelId,
+    required this.roomName,
+    required this.title,
+    this.isDirect = true,
+    this.isVideo = true,
+    this.direction = 'OUTGOING',
+    this.missed = false,
+    this.durationSec = 0,
+    this.peerUserId,
+    required this.startedAt,
+  });
+
+  factory CallHistoryItemModel.fromJson(Map<String, dynamic> json) {
+    final rawStart = json['startedAt']?.toString();
+    return CallHistoryItemModel(
+      id: (json['id'] as String?) ?? '',
+      channelId: (json['channelId'] as String?) ?? '',
+      roomName: (json['roomName'] as String?) ?? '',
+      title: (json['title'] as String?) ?? 'Circle Call',
+      isDirect: json['isDirect'] as bool? ?? true,
+      isVideo: json['isVideo'] as bool? ?? true,
+      direction: (json['direction'] as String?) ?? 'OUTGOING',
+      missed: json['missed'] as bool? ?? false,
+      durationSec: (json['durationSec'] as num?)?.toInt() ?? 0,
+      peerUserId: json['peerUserId'] as String?,
+      startedAt: rawStart != null
+          ? (DateTime.tryParse(rawStart)?.toLocal() ?? DateTime.now())
+          : DateTime.now(),
+    );
+  }
+}
+
+class CallLinkModel {
+  final String id;
+  final String code;
+  final String? channelId;
+  final String title;
+  final bool isVideo;
+  final DateTime? scheduledFor;
+  final String joinPath;
+
+  const CallLinkModel({
+    required this.id,
+    required this.code,
+    this.channelId,
+    required this.title,
+    this.isVideo = true,
+    this.scheduledFor,
+    required this.joinPath,
+  });
+
+  factory CallLinkModel.fromJson(Map<String, dynamic> json) {
+    final rawSched = json['scheduledFor']?.toString();
+    return CallLinkModel(
+      id: (json['id'] as String?) ?? '',
+      code: (json['code'] as String?) ?? '',
+      channelId: json['channelId'] as String?,
+      title: (json['title'] as String?) ?? 'Circle Call',
+      isVideo: json['isVideo'] as bool? ?? true,
+      scheduledFor: rawSched != null ? DateTime.tryParse(rawSched)?.toLocal() : null,
+      joinPath: (json['joinPath'] as String?) ?? '',
+    );
+  }
+}
+
+class CircleStatusItemModel {
+  final String id;
+  final String userId;
+  final String authorName;
+  final String authorUsername;
+  final String mediaType;
+  final String? textContent;
+  final String? mediaUrl;
+  final String bgColor;
+  final bool viewedByMe;
+  final int viewCount;
+  final DateTime createdAt;
+
+  const CircleStatusItemModel({
+    required this.id,
+    required this.userId,
+    required this.authorName,
+    this.authorUsername = '',
+    this.mediaType = 'TEXT',
+    this.textContent,
+    this.mediaUrl,
+    this.bgColor = '#008069',
+    this.viewedByMe = false,
+    this.viewCount = 0,
+    required this.createdAt,
+  });
+
+  factory CircleStatusItemModel.fromJson(Map<String, dynamic> json) {
+    final rawCreated = json['createdAt']?.toString();
+    return CircleStatusItemModel(
+      id: (json['id'] as String?) ?? '',
+      userId: (json['userId'] as String?) ?? '',
+      authorName: (json['authorName'] as String?) ?? 'Campus Peer',
+      authorUsername: (json['authorUsername'] as String?) ?? '',
+      mediaType: (json['mediaType'] as String?) ?? 'TEXT',
+      textContent: json['textContent'] as String?,
+      mediaUrl: json['mediaUrl'] as String?,
+      bgColor: (json['bgColor'] as String?) ?? '#008069',
+      viewedByMe: json['viewedByMe'] as bool? ?? false,
+      viewCount: (json['viewCount'] as num?)?.toInt() ?? 0,
+      createdAt: rawCreated != null
+          ? (DateTime.tryParse(rawCreated)?.toLocal() ?? DateTime.now())
+          : DateTime.now(),
+    );
+  }
+}
+
+class CircleStatusAuthorGroupModel {
+  final String userId;
+  final String authorName;
+  final String authorUsername;
+  final int unviewedCount;
+  final bool isMuted;
+  final List<CircleStatusItemModel> items;
+
+  const CircleStatusAuthorGroupModel({
+    required this.userId,
+    required this.authorName,
+    this.authorUsername = '',
+    this.unviewedCount = 0,
+    this.isMuted = false,
+    this.items = const [],
+  });
+
+  factory CircleStatusAuthorGroupModel.fromJson(Map<String, dynamic> json) {
+    final raw = json['items'];
+    return CircleStatusAuthorGroupModel(
+      userId: (json['userId'] as String?) ?? '',
+      authorName: (json['authorName'] as String?) ?? 'Campus Peer',
+      authorUsername: (json['authorUsername'] as String?) ?? '',
+      unviewedCount: (json['unviewedCount'] as num?)?.toInt() ?? 0,
+      isMuted: json['isMuted'] as bool? ?? false,
+      items: raw is List
+          ? raw
+                .whereType<Map<String, dynamic>>()
+                .map(CircleStatusItemModel.fromJson)
+                .toList()
+          : const [],
+    );
+  }
+}
+
+class CircleStatusFeedModel {
+  final List<CircleStatusItemModel> myStatuses;
+  final List<CircleStatusAuthorGroupModel> recent;
+  final List<CircleStatusAuthorGroupModel> viewed;
+  final List<CircleStatusAuthorGroupModel> muted;
+
+  const CircleStatusFeedModel({
+    this.myStatuses = const [],
+    this.recent = const [],
+    this.viewed = const [],
+    this.muted = const [],
+  });
+
+  factory CircleStatusFeedModel.fromJson(Map<String, dynamic> json) {
+    List<CircleStatusAuthorGroupModel> parseGroups(dynamic raw) {
+      if (raw is! List) return const [];
+      return raw
+          .whereType<Map<String, dynamic>>()
+          .map(CircleStatusAuthorGroupModel.fromJson)
+          .toList();
+    }
+
+    final rawMine = json['myStatuses'];
+    return CircleStatusFeedModel(
+      myStatuses: rawMine is List
+          ? rawMine
+                .whereType<Map<String, dynamic>>()
+                .map(CircleStatusItemModel.fromJson)
+                .toList()
+          : const [],
+      recent: parseGroups(json['recent']),
+      viewed: parseGroups(json['viewed']),
+      muted: parseGroups(json['muted']),
     );
   }
 }
