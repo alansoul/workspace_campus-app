@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../data/models/chat_models.dart';
@@ -38,6 +39,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
   bool _showSearch = false;
   bool _showPinnedOnly = false;
   bool _showEmojiStrip = false;
+  bool _isUploadingAttachment = false;
   bool _appliedInitialChannel = false;
   ChatMessageModel? _replyingTo;
   ChatMessageModel? _editingMessage;
@@ -148,6 +150,206 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
     if (err != null && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
     }
+  }
+
+  Future<void> _pickAndSendImage(ChatService chat) async {
+    if (_isUploadingAttachment || chat.currentChannel == null) return;
+    try {
+      final picker = ImagePicker();
+      final picked = await picker.pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 85,
+      );
+      if (picked == null) return;
+      final bytes = await picked.readAsBytes();
+      if (!mounted) return;
+      setState(() => _isUploadingAttachment = true);
+      final err = await chat.uploadAndSendAttachment(
+        bytes: bytes,
+        fileName: picked.name.isNotEmpty ? picked.name : 'photo.jpg',
+        replyToId: _replyingTo?.id,
+      );
+      if (!mounted) return;
+      if (err != null) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
+      } else {
+        setState(() => _replyingTo = null);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not pick image: $e')),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isUploadingAttachment = false);
+      }
+    }
+  }
+
+  void _openImagePreviewDialog(
+    String resolvedUrl,
+    String title,
+    Map<String, String> headers,
+  ) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => Dialog.fullscreen(
+        backgroundColor: Colors.black,
+        child: Stack(
+          children: [
+            Center(
+              child: InteractiveViewer(
+                child: Image.network(
+                  resolvedUrl,
+                  headers: headers.isEmpty ? null : headers,
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, _, _) => const Text(
+                    'Unable to load image.',
+                    style: TextStyle(color: Colors.white70),
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              top: 16,
+              right: 16,
+              child: SafeArea(
+                child: IconButton.filled(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  icon: const Icon(Icons.close_rounded, color: Colors.white),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMessageAttachment(
+    BuildContext context,
+    ChatService chat,
+    ChatMessageModel msg,
+    bool isMe,
+  ) {
+    final resolvedUrl = chat.resolveMediaUrl(msg.fileUrl);
+    if (resolvedUrl == null || resolvedUrl.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    final isImage = (msg.fileType ?? '').toUpperCase() == 'IMAGE' ||
+        RegExp(r'\.(jpg|jpeg|png|webp|gif|heic|heif)(\?|$)', caseSensitive: false)
+            .hasMatch(msg.fileName ?? resolvedUrl);
+
+    if (isImage) {
+      final headers = chat.mediaAuthHeaders;
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: GestureDetector(
+          onTap: () => _openImagePreviewDialog(
+            resolvedUrl,
+            msg.fileName ?? 'Photo',
+            headers,
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: 260,
+                maxHeight: 240,
+                minHeight: 110,
+              ),
+              child: Image.network(
+                resolvedUrl,
+                headers: headers.isEmpty ? null : headers,
+                fit: BoxFit.cover,
+                loadingBuilder: (context, child, progress) {
+                  if (progress == null) return child;
+                  return Container(
+                    width: 220,
+                    height: 140,
+                    color: isMe
+                        ? Colors.white.withValues(alpha: 0.14)
+                        : AppColors.inputFill,
+                    alignment: Alignment.center,
+                    child: const SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  );
+                },
+                errorBuilder: (context, _, _) => Container(
+                  width: 220,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: isMe
+                        ? Colors.white.withValues(alpha: 0.14)
+                        : AppColors.inputFill,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.broken_image_outlined,
+                        size: 20,
+                        color: isMe ? Colors.white70 : AppColors.textMuted(context),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          msg.fileName ?? 'Image unavailable',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: isMe ? Colors.white : AppColors.textMain(context),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: isMe ? Colors.white.withValues(alpha: 0.14) : AppColors.inputFill,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            Icons.insert_drive_file_rounded,
+            size: 16,
+            color: isMe ? Colors.white : AppColors.accentEmerald,
+          ),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              msg.fileName ?? 'Attachment',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: isMe ? Colors.white : AppColors.textMain(context),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _openCreateChannelDialog(ChatService chat) async {
@@ -746,14 +948,59 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                         backgroundColor: AppColors.card(context),
                         leading: Padding(
                           padding: const EdgeInsets.only(top: 10, bottom: 10),
-                          child: Container(
-                            width: 40,
-                            height: 40,
-                            decoration: BoxDecoration(
-                              color: AppColors.accentEmerald,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: const Icon(Icons.hub_rounded, color: Colors.white, size: 22),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Tooltip(
+                                message: 'Back to Dashboard',
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(12),
+                                  onTap: () => Navigator.of(context).maybePop(),
+                                  child: Container(
+                                    width: 56,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 4,
+                                      vertical: 7,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.pastelPeriwinkle(context),
+                                      borderRadius: BorderRadius.circular(12),
+                                      border: Border.all(color: AppColors.cardBorder(context)),
+                                    ),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Icons.arrow_back_rounded,
+                                          size: 17,
+                                          color: AppColors.textMain(context),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          'Home',
+                                          maxLines: 1,
+                                          style: TextStyle(
+                                            fontSize: 9.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: AppColors.textMain(context),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              Container(
+                                width: 40,
+                                height: 40,
+                                decoration: BoxDecoration(
+                                  color: AppColors.accentEmerald,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: const Icon(Icons.hub_rounded, color: Colors.white, size: 22),
+                              ),
+                            ],
                           ),
                         ),
                         trailing: Expanded(
@@ -1208,7 +1455,14 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
         foregroundColor: AppColors.textMain(context),
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-        titleSpacing: 16,
+        leading: Navigator.of(context).canPop()
+            ? IconButton(
+                tooltip: 'Back to Dashboard',
+                icon: const Icon(Icons.arrow_back_rounded),
+                onPressed: () => Navigator.of(context).maybePop(),
+              )
+            : null,
+        titleSpacing: Navigator.of(context).canPop() ? 4 : 16,
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1893,16 +2147,25 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                                                 ],
                                               ),
                                             ),
-                                          Text(
-                                            parsed.body,
-                                            style: TextStyle(
-                                              fontSize: 14,
-                                              height: 1.38,
-                                              color: isMe
-                                                  ? Colors.white
-                                                  : AppColors.textMain(context),
+                                          if (msg.fileUrl != null &&
+                                              msg.fileUrl!.trim().isNotEmpty)
+                                            _buildMessageAttachment(
+                                              context,
+                                              chat,
+                                              msg,
+                                              isMe,
                                             ),
-                                          ),
+                                          if (parsed.body.trim().isNotEmpty)
+                                            Text(
+                                              parsed.body,
+                                              style: TextStyle(
+                                                fontSize: 14,
+                                                height: 1.38,
+                                                color: isMe
+                                                    ? Colors.white
+                                                    : AppColors.textMain(context),
+                                              ),
+                                            ),
                                           const SizedBox(height: 5),
                                           Row(
                                             mainAxisSize: MainAxisSize.min,
@@ -2169,6 +2432,22 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
               ),
             Row(
               children: [
+                IconButton(
+                  tooltip: 'Attach image',
+                  onPressed: isReadOnly || _isUploadingAttachment
+                      ? null
+                      : () => _pickAndSendImage(chat),
+                  icon: _isUploadingAttachment
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(
+                          Icons.add_photo_alternate_outlined,
+                          color: AppColors.textSecondary,
+                        ),
+                ),
                 IconButton(
                   tooltip: 'Emoji tray',
                   onPressed: () =>

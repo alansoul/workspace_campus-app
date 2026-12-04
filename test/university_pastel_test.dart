@@ -121,10 +121,17 @@ void main() {
     expect(find.byType(RadialProgressRing), findsOneWidget);
     expect(find.byType(HatchedBarChart), findsOneWidget);
     expect(find.byType(FloatingPastelDock), findsOneWidget);
+    expect(find.byTooltip('Quick Create'), findsOneWidget);
+    expect(find.bySemanticsLabel('Circle'), findsOneWidget);
     expect(find.text('Campus Academics'), findsOneWidget);
     expect(find.text('Tasks & Due'), findsOneWidget);
     expect(find.text('Exams & PYQs'), findsOneWidget);
     expect(find.text('Events & Desk'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Quick Create'));
+    await tester.pumpAndSettle();
+    expect(find.text('Create & Sync'), findsOneWidget);
+    expect(find.text('Open Campus Chat & Calls'), findsOneWidget);
   });
 
   testWidgets('CampusAcademicsScreen switches smoothly across extended PostgreSQL hub views',

@@ -125,6 +125,14 @@ class DashboardShell extends ConsumerWidget {
                 },
               ),
               ListTile(
+                leading: const Icon(Icons.chat_bubble_outline_rounded),
+                title: const Text('Open Campus Chat & Calls'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _navigateToModule(context, ref, 1);
+                },
+              ),
+              ListTile(
                 leading: const Icon(Icons.auto_awesome),
                 title: const Text('Ask Atlas AI Copilot'),
                 onTap: () {
@@ -166,29 +174,37 @@ class DashboardShell extends ConsumerWidget {
       _ProfileView(user: user),
     ];
 
-    final dockItems = [
-      const DockNavItem(
+    final dockItems = const [
+      DockNavItem(
         icon: Icons.home_outlined,
         activeIcon: Icons.home_rounded,
         label: 'Home',
       ),
-      const DockNavItem(
+      DockNavItem(
         icon: Icons.school_outlined,
         activeIcon: Icons.school_rounded,
         label: 'University',
       ),
-      if (isAdmin)
-        const DockNavItem(
-          icon: Icons.admin_panel_settings_outlined,
-          activeIcon: Icons.admin_panel_settings,
-          label: 'Admin',
-        ),
-      const DockNavItem(
+      DockNavItem(
+        icon: Icons.chat_bubble_outline_rounded,
+        activeIcon: Icons.chat_bubble_rounded,
+        label: 'Circle',
+      ),
+      DockNavItem(
         icon: Icons.person_outline_rounded,
         activeIcon: Icons.person_rounded,
         label: 'Profile',
       ),
     ];
+
+    final profileTabIdx = bottomTabs.length - 1;
+    final activeDockIndex = bottomIndex == 0
+        ? 0
+        : (!isDesktop && bottomIndex == 1)
+            ? 1
+            : bottomIndex == profileTabIdx
+                ? 3
+                : 0;
 
     return EdgeSwitcherOverlay(
       enabled: !isDesktop,
@@ -257,6 +273,15 @@ class DashboardShell extends ConsumerWidget {
                 );
               },
             ),
+            if (isAdmin)
+              IconButton(
+                tooltip: 'Admin Console',
+                icon: Icon(Icons.admin_panel_settings_outlined, color: textMuted),
+                onPressed: () {
+                  final adminIdx = isDesktop ? 1 : 2;
+                  ref.read(bottomNavIndexProvider.notifier).state = adminIdx;
+                },
+              ),
             IconButton(
               tooltip: 'Mochi AI Copilot',
               icon: Icon(
@@ -276,9 +301,15 @@ class DashboardShell extends ConsumerWidget {
             ? null
             : FloatingPastelDock(
                 items: dockItems,
-                currentIndex: bottomIndex.clamp(0, dockItems.length - 1),
-                onSelect: (idx) =>
-                    ref.read(bottomNavIndexProvider.notifier).state = idx,
+                currentIndex: activeDockIndex,
+                onSelect: (idx) {
+                  if (idx == 2) {
+                    _navigateToModule(context, ref, 1);
+                    return;
+                  }
+                  final targetTab = idx == 3 ? profileTabIdx : idx;
+                  ref.read(bottomNavIndexProvider.notifier).state = targetTab;
+                },
                 onCenterAction: () => _openQuickHubSheet(context, ref),
               ),
       ),

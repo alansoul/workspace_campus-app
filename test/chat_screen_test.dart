@@ -592,4 +592,79 @@ void main() {
     expect(service.activeCalls.firstWhere((c) => c.sessionId == 'sess-a').isOnHold, isFalse);
     expect(service.activeCalls.firstWhere((c) => c.sessionId == 'sess-b').isOnHold, isTrue);
   });
+
+  test('ChatService.resolveMediaUrl normalizes chat file endpoints across hosts', () {
+    final service = ChatService(
+      dio: Dio(),
+      storage: SecureStorageService(const FlutterSecureStorage()),
+      autoInit: false,
+    );
+
+    expect(
+      service.resolveMediaUrl('http://localhost:4000/api/chat/files/sample.jpg'),
+      endsWith('/api/chat/files/sample.jpg'),
+    );
+    expect(
+      service.resolveMediaUrl('/chat/files/doc.pdf'),
+      endsWith('/api/chat/files/doc.pdf'),
+    );
+    expect(
+      service.resolveMediaUrl('https://cdn.example.com/pic.png'),
+      'https://cdn.example.com/pic.png',
+    );
+  });
+
+  testWidgets('CampusChatScreen Desktop shows Back to Dashboard button on rail and pops back cleanly', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1440, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final service = ChatService(
+      dio: Dio(),
+      storage: SecureStorageService(const FlutterSecureStorage()),
+      autoInit: false,
+    );
+    service.channels = const [ChatChannelModel(id: 'ch-1', name: 'general')];
+    service.currentChannel = service.channels.first;
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(_StubAuthRepository()),
+          chatServiceProvider.overrideWith((ref) => service),
+        ],
+        child: MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Column(
+                children: [
+                  const Text('Dashboard Screen Marker'),
+                  ElevatedButton(
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const CampusChatScreen(),
+                        ),
+                      );
+                    },
+                    child: const Text('Open Circle'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open Circle'));
+    await tester.pumpAndSettle();
+
+    expect(find.byTooltip('Back to Dashboard'), findsOneWidget);
+    await tester.tap(find.byTooltip('Back to Dashboard'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Dashboard Screen Marker'), findsOneWidget);
+  });
 }
