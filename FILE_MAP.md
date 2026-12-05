@@ -7,6 +7,8 @@
 
 | Status | File | What It Is For |
 | :--- | :--- | :--- |
+| `✏️ Edited` | [`lib/core/network/auth_interceptor.dart`](./lib/core/network/auth_interceptor.dart) | ✅ Auto Bearer token attach, cookies & 401 refresh |
+| `✏️ Edited` | [`lib/features/auth/data/auth_repository.dart`](./lib/features/auth/data/auth_repository.dart) | ✅ Connects Auth API endpoints to secure storage |
 | `✏️ Edited` | [`lib/features/freelance/data/models/freelance_models.dart`](./lib/features/freelance/data/models/freelance_models.dart) | ✅ Model (GigProposalModel) |
 | `✏️ Edited` | [`lib/features/freelance/presentation/screens/campus_freelance_screen.dart`](./lib/features/freelance/presentation/screens/campus_freelance_screen.dart) | 🎨 Screen UI (CampusFreelanceScreen) |
 | `✏️ Edited` | [`lib/features/freelance/presentation/widgets/northstar_role_panels.dart`](./lib/features/freelance/presentation/widgets/northstar_role_panels.dart) | 🎨 UI widget (NorthstarClientPanel) |
@@ -15,8 +17,6 @@
 | `✏️ Edited` | [`lib/features/chat/presentation/screens/campus_chat_screen.dart`](./lib/features/chat/presentation/screens/campus_chat_screen.dart) | 🎨 Screen UI (CampusChatScreen) |
 | `✏️ Edited` | [`lib/features/chat/presentation/widgets/voice_note_widgets.dart`](./lib/features/chat/presentation/widgets/voice_note_widgets.dart) | 🎨 UI widget (FlutterVoiceRecorderBar) |
 | `✏️ Edited` | [`lib/features/dashboard/presentation/screens/dashboard_shell.dart`](./lib/features/dashboard/presentation/screens/dashboard_shell.dart) | 🎨 Top AppBar, Home/Admin/Profile tabs & Copilot sheet |
-| `✏️ Edited` | [`lib/core/network/auth_interceptor.dart`](./lib/core/network/auth_interceptor.dart) | ✅ Auto Bearer token attach, cookies & 401 refresh |
-| `✏️ Edited` | [`web/index.html`](./web/index.html) | Project file |
 
 ---
 
@@ -72,7 +72,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │   │   │   ├── google_oauth_service_io.dart   # ✅ Android deep-link & Windows loopback Google OAuth
 │   │   │   │   │   ├── google_oauth_service_stub.dart   # ✅ Flutter Web redirect Google OAuth
 │   │   │   │   │   └── google_oauth_service.dart      # ✅ Cross-platform Google OAuth entry export
-│   │   │   │   └── auth_repository.dart               # ✅ Connects Auth API endpoints to secure storage
+│   │   │   │   └── auth_repository.dart               # ✅ Connects Auth API endpoints to secure storage [Edited]
 │   │   │   └── presentation/                          # Auth controllers, screen & UI widgets
 │   │   │       ├── controllers/                       # Riverpod auth state management
 │   │   │       │   └── auth_controller.dart           # ✅ Multi-step AuthController & AuthFlowController
