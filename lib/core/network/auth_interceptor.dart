@@ -23,6 +23,33 @@ class AuthInterceptor extends QueuedInterceptor {
     );
   }
 
+  Future<String?> _persistCookiesFromHeaders(List<String>? setCookie) async {
+    if (setCookie == null) return null;
+    String? newAccess;
+    String? newRefresh;
+    for (final cookie in setCookie) {
+      if (cookie.startsWith('token=')) {
+        final token = cookie.split(';').first.split('=').last;
+        if (token.isNotEmpty) newAccess = token;
+      } else if (cookie.startsWith('refresh_token=')) {
+        final refresh = cookie.split(';').first.split('=').last;
+        if (refresh.isNotEmpty) newRefresh = refresh;
+      }
+    }
+    if (newAccess != null) {
+      await _storage.saveTokens(accessToken: newAccess, refreshToken: newRefresh);
+    } else if (newRefresh != null) {
+      final existingAccess = await _storage.getAccessToken();
+      if (existingAccess != null && existingAccess.isNotEmpty) {
+        await _storage.saveTokens(
+          accessToken: existingAccess,
+          refreshToken: newRefresh,
+        );
+      }
+    }
+    return newAccess;
+  }
+
   @override
   Future<void> onRequest(RequestOptions options, RequestInterceptorHandler handler) async {
     final token = await _storage.getAccessToken();
@@ -35,28 +62,7 @@ class AuthInterceptor extends QueuedInterceptor {
 
   @override
   Future<void> onResponse(Response response, ResponseInterceptorHandler handler) async {
-    final setCookie = response.headers['set-cookie'];
-    if (setCookie != null) {
-      String? newAccess;
-      String? newRefresh;
-      for (final cookie in setCookie) {
-        if (cookie.startsWith('token=')) {
-          final token = cookie.split(';').first.split('=').last;
-          if (token.isNotEmpty) newAccess = token;
-        } else if (cookie.startsWith('refresh_token=')) {
-          final refresh = cookie.split(';').first.split('=').last;
-          if (refresh.isNotEmpty) newRefresh = refresh;
-        }
-      }
-      if (newAccess != null) {
-        await _storage.saveTokens(accessToken: newAccess, refreshToken: newRefresh);
-      } else if (newRefresh != null) {
-        final existingAccess = await _storage.getAccessToken();
-        if (existingAccess != null && existingAccess.isNotEmpty) {
-          await _storage.saveTokens(accessToken: existingAccess, refreshToken: newRefresh);
-        }
-      }
-    }
+    await _persistCookiesFromHeaders(response.headers['set-cookie']);
     return handler.next(response);
   }
 
@@ -76,6 +82,9 @@ class AuthInterceptor extends QueuedInterceptor {
           );
 
           if (refreshResponse.statusCode == 200) {
+            final cookieAccess = await _persistCookiesFromHeaders(
+              refreshResponse.headers['set-cookie'],
+            );
             final bodyMap = refreshResponse.data is Map
                 ? (refreshResponse.data as Map)
                 : null;
@@ -84,7 +93,7 @@ class AuthInterceptor extends QueuedInterceptor {
             final newAccessToken =
                 (bodyToken is String && bodyToken.isNotEmpty)
                     ? bodyToken
-                    : await _storage.getAccessToken();
+                    : (cookieAccess ?? await _storage.getAccessToken());
             if (newAccessToken != null && newAccessToken.isNotEmpty) {
               await _storage.saveTokens(
                 accessToken: newAccessToken,
@@ -99,9 +108,18 @@ class AuthInterceptor extends QueuedInterceptor {
               return handler.resolve(response);
             }
           }
-          await _storage.clearAll();
+          if (refreshResponse.statusCode == 401 ||
+              refreshResponse.statusCode == 403) {
+            await _storage.clearAll();
+          }
+        } on DioException catch (refreshErr) {
+          final code = refreshErr.response?.statusCode;
+          // Only wipe local tokens on explicit 401/403; never log out on 502/timeout.
+          if (code == 401 || code == 403) {
+            await _storage.clearAll();
+          }
         } catch (_) {
-          await _storage.clearAll();
+          // Preserve tokens on non-auth errors
         }
       }
     }

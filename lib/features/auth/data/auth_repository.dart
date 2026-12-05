@@ -229,8 +229,12 @@ class AuthRepository {
 
     final accessToken =
         (data['accessToken'] as String?) ?? (data['token'] as String?);
+    final refreshToken = data['refreshToken'] as String?;
     if (accessToken != null && accessToken.isNotEmpty) {
-      await _storage.saveTokens(accessToken: accessToken);
+      await _storage.saveTokens(
+        accessToken: accessToken,
+        refreshToken: refreshToken,
+      );
     }
 
     await _storage.saveUserMetadata(
