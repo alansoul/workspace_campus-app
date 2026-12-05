@@ -26,6 +26,24 @@ class CampusFreelanceScreen extends ConsumerStatefulWidget {
 }
 
 class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
+  static const _nsEmerald = Color(0xFF14A800);
+  static const _nsEmeraldDeep = Color(0xFF0F6E00);
+
+  Color _nsCanvas(BuildContext ctx) =>
+      AppColors.isDark(ctx) ? AppColors.darkBackground : const Color(0xFFF7F8FA);
+
+  Color _nsCard(BuildContext ctx) =>
+      AppColors.isDark(ctx) ? AppColors.darkSurface : Colors.white;
+
+  Color _nsBorder(BuildContext ctx) =>
+      AppColors.isDark(ctx) ? AppColors.darkBorder : const Color(0xFFE4E4E7);
+
+  Color _nsEmeraldSoft(BuildContext ctx) =>
+      AppColors.isDark(ctx) ? const Color(0xFF122C16) : const Color(0xFFEDF8EB);
+
+  Color _nsChipBg(BuildContext ctx) =>
+      AppColors.isDark(ctx) ? const Color(0xFF1E293B) : const Color(0xFFF4F4F5);
+
   static const _categories = [
     'All',
     'Fullstack',
@@ -548,24 +566,18 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
     FreelanceService service,
     FreelanceMetrics metrics,
   ) {
+    final isDark = AppColors.isDark(context);
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: AppColors.isDark(context)
-              ? const [Color(0xFF26234B), Color(0xFF3B202E)]
-              : const [Color(0xFFE5DEFF), Color(0xFFFAD7E5)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(28),
+        color: _nsCard(context),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: _nsBorder(context)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(
-              alpha: AppColors.isDark(context) ? 0.25 : 0.05,
-            ),
-            blurRadius: 18,
-            offset: const Offset(0, 8),
+            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.03),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
@@ -581,7 +593,7 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
                     vertical: 4,
                   ),
                   decoration: BoxDecoration(
-                    color: AppColors.pastelHighlightInk(context),
+                    color: _nsEmeraldSoft(context),
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: const Text(
@@ -589,18 +601,33 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: Colors.white,
+                      color: _nsEmeraldDeep,
                       fontSize: 11,
                       fontWeight: FontWeight.w800,
                     ),
                   ),
                 ),
               ),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: _nsEmeraldDeep,
+                  side: const BorderSide(color: _nsEmerald),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  visualDensity: VisualDensity.compact,
+                ),
+                onPressed: () => setState(() => _activeTab = 9),
+                icon: const Icon(Icons.storefront_outlined, size: 15),
+                label: const Text(
+                  'Services & AI',
+                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 10),
           Text(
-            'Turn campus skills into verified escrow payouts',
+            'Turn campus & global skills into verified escrow payouts',
             style: TextStyle(
               color: AppColors.textMain(context),
               fontSize: 18,
@@ -620,7 +647,7 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
               (metrics.openGigsCount * 500 + 1).toDouble(),
               (service.marketplaceJobs.length * 500 + 1).toDouble(),
             ],
-            lineColor: const Color(0xFF4F46E5),
+            lineColor: _nsEmerald,
             height: 36,
           ),
           const SizedBox(height: 10),
@@ -698,19 +725,16 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
     bool isSelected = false,
     required VoidCallback onTap,
   }) {
-    final activeColor = AppColors.pastelHighlightInk(context);
     return GestureDetector(
       onTap: onTap,
       child: Container(
         margin: const EdgeInsets.only(bottom: 12),
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: contract.isSettled
-              ? AppColors.pastelMint(context)
-              : AppColors.card(context),
-          borderRadius: BorderRadius.circular(22),
+          color: contract.isSettled ? _nsEmeraldSoft(context) : _nsCard(context),
+          borderRadius: BorderRadius.circular(18),
           border: Border.all(
-            color: isSelected ? activeColor : AppColors.cardBorder(context),
+            color: isSelected ? _nsEmerald : _nsBorder(context),
             width: isSelected ? 1.6 : 1.0,
           ),
         ),
@@ -722,12 +746,12 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
                 Flexible(
                   child: Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
+                      horizontal: 10,
                       vertical: 4,
                     ),
                     decoration: BoxDecoration(
-                      color: AppColors.pastelPeriwinkle(context),
-                      borderRadius: BorderRadius.circular(10),
+                      color: _nsChipBg(context),
+                      borderRadius: BorderRadius.circular(999),
                     ),
                     child: Text(
                       contract.category,
@@ -735,7 +759,7 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 11,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                         color: AppColors.textMain(context),
                       ),
                     ),
@@ -747,7 +771,7 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
                   style: const TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w800,
-                    color: AppColors.success,
+                    color: _nsEmerald,
                   ),
                 ),
               ],
@@ -777,9 +801,7 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
               minHeight: 6,
               borderRadius: BorderRadius.circular(8),
               backgroundColor: Colors.black.withValues(alpha: 0.08),
-              color: contract.isSettled
-                  ? AppColors.success
-                  : AppColors.accentIndigo,
+              color: contract.isSettled ? _nsEmerald : _nsEmeraldDeep,
             ),
             const SizedBox(height: 8),
             Row(
@@ -803,12 +825,10 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
                         : 'Escrow Locked (${contract.completedMilestones}/${contract.milestones.length})',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
+                    style: const TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w700,
-                      color: contract.isSettled
-                          ? AppColors.success
-                          : AppColors.accentIndigo,
+                      color: _nsEmeraldDeep,
                     ),
                   ),
                 ),
@@ -892,17 +912,17 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
                           vertical: 4,
                         ),
                         decoration: BoxDecoration(
-                          color: AppColors.pastelMint(context),
-                          borderRadius: BorderRadius.circular(10),
+                          color: _nsEmeraldSoft(context),
+                          borderRadius: BorderRadius.circular(999),
                         ),
                         child: Text(
                           gig.category,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
+                          style: const TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w800,
-                            color: AppColors.textMain(context),
+                            color: _nsEmeraldDeep,
                           ),
                         ),
                       ),
@@ -1074,17 +1094,17 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
                             vertical: 5,
                           ),
                           decoration: BoxDecoration(
-                            color: AppColors.pastelPeriwinkle(context),
-                            borderRadius: BorderRadius.circular(12),
+                            color: _nsEmeraldSoft(context),
+                            borderRadius: BorderRadius.circular(999),
                           ),
                           child: Text(
                             '${job.visibilityScope} · ${job.category}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
+                            style: const TextStyle(
                               fontSize: 11.5,
                               fontWeight: FontWeight.w700,
-                              color: AppColors.textMain(context),
+                              color: _nsEmeraldDeep,
                             ),
                           ),
                         ),
@@ -1114,9 +1134,7 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
                         isSaved
                             ? Icons.bookmark_rounded
                             : Icons.bookmark_border_rounded,
-                        color: isSaved
-                            ? AppColors.pastelHighlightInk(context)
-                            : AppColors.textMuted(context),
+                        color: isSaved ? _nsEmerald : AppColors.textMuted(context),
                       ),
                     ),
                   ],
@@ -1153,8 +1171,8 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
                               vertical: 3,
                             ),
                             decoration: BoxDecoration(
-                              color: AppColors.pastelPeriwinkle(context),
-                              borderRadius: BorderRadius.circular(8),
+                              color: _nsChipBg(context),
+                              borderRadius: BorderRadius.circular(999),
                             ),
                             child: Text(
                               skill,
@@ -1184,7 +1202,11 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    FilledButton.tonal(
+                    FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: _nsEmerald,
+                        foregroundColor: Colors.white,
+                      ),
                       onPressed: () =>
                           _openMarketplaceApplyDialog(service, job),
                       child: const Text('Apply'),
@@ -1415,11 +1437,12 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
     List<_NavTabSpec> navTabs,
     bool isAdmin,
   ) {
-    final card = AppColors.card(context);
-    final border = AppColors.cardBorder(context);
+    final card = _nsCard(context);
+    final border = _nsBorder(context);
     final textMain = AppColors.textMain(context);
     final textMuted = AppColors.textMuted(context);
-    final activeBg = AppColors.pastelHighlightInk(context);
+    final activeBg = _nsEmerald;
+    final activeSoft = _nsEmeraldSoft(context);
 
     final modeSpecs = [
       ('FREELANCER', 'Freelancer', Icons.laptop_mac_rounded),
@@ -1429,7 +1452,7 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
     ];
 
     return Container(
-      width: 248,
+      width: 260,
       decoration: BoxDecoration(
         color: card,
         border: Border(right: BorderSide(color: border)),
@@ -1437,6 +1460,64 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(14, 16, 14, 24),
         children: [
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: _nsCanvas(context),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: border),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: activeBg,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(
+                    Icons.hub_outlined,
+                    size: 18,
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Northstar Workflow',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          color: textMain,
+                        ),
+                      ),
+                      Container(
+                        margin: const EdgeInsets.only(top: 2),
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                        decoration: BoxDecoration(
+                          color: activeSoft,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: const Text(
+                          'Jobs + Services',
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            color: _nsEmeraldDeep,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
           Text(
             'WORKSPACE MODE',
             style: TextStyle(
@@ -1517,15 +1598,15 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
                     vertical: 10,
                   ),
                   decoration: BoxDecoration(
-                    color: selected ? activeBg : Colors.transparent,
-                    borderRadius: BorderRadius.circular(14),
+                    color: selected ? activeSoft : Colors.transparent,
+                    borderRadius: BorderRadius.circular(12),
                   ),
                   child: Row(
                     children: [
                       Icon(
                         tab.icon,
                         size: 17,
-                        color: selected ? Colors.white : textMuted,
+                        color: selected ? _nsEmeraldDeep : textMuted,
                       ),
                       const SizedBox(width: 10),
                       Expanded(
@@ -1537,7 +1618,7 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
                             fontSize: 12.5,
                             fontWeight:
                                 selected ? FontWeight.w800 : FontWeight.w600,
-                            color: selected ? Colors.white : textMain,
+                            color: selected ? _nsEmeraldDeep : textMain,
                           ),
                         ),
                       ),
@@ -1549,12 +1630,20 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
           }),
           const SizedBox(height: 14),
           FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: activeBg,
+              foregroundColor: Colors.white,
+            ),
             onPressed: () => _openCreateContractDialog(service),
             icon: const Icon(Icons.add_circle_outline_rounded, size: 17),
             label: const Text('Publish Brief'),
           ),
           const SizedBox(height: 8),
           OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: _nsEmeraldDeep,
+              side: BorderSide(color: border),
+            ),
             onPressed: () => _openPostGigDialog(service),
             icon: const Icon(Icons.bolt_rounded, size: 17),
             label: const Text('Post Campus Gig'),
@@ -1754,10 +1843,14 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
         children: [
-          _buildHeroBanner(context, service, metrics),
-          const SizedBox(height: 14),
-          _buildSearchField(context),
-          const SizedBox(height: 12),
+          if (_activeTab == 0 || _activeTab == 3) ...[
+            _buildHeroBanner(context, service, metrics),
+            const SizedBox(height: 14),
+          ],
+          if (_activeTab == 0 || _activeTab == 1 || _activeTab == 2) ...[
+            _buildSearchField(context),
+            const SizedBox(height: 10),
+          ],
           _buildMobileModeSwitcher(service, isAdmin),
           const SizedBox(height: 10),
           _buildMobileTabStrip(navTabs),
@@ -1842,15 +1935,42 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
     );
 
     return Scaffold(
-      backgroundColor: AppColors.bg(context),
+      backgroundColor: _nsCanvas(context),
       appBar: AppBar(
-        backgroundColor: AppColors.card(context),
+        backgroundColor: _nsCard(context),
         foregroundColor: AppColors.textMain(context),
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-        title: const Text(
-          'Campus Freelance Hub',
-          style: TextStyle(fontWeight: FontWeight.w800),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Container(height: 1, color: _nsBorder(context)),
+        ),
+        title: Row(
+          children: [
+            const Flexible(
+              child: Text(
+                'Campus Freelance Hub',
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontWeight: FontWeight.w800),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(
+                color: _nsEmeraldSoft(context),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: const Text(
+                'Jobs + Services',
+                style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w700,
+                  color: _nsEmeraldDeep,
+                ),
+              ),
+            ),
+          ],
         ),
         actions: [
           IconButton(
@@ -1926,9 +2046,12 @@ class _HeroStat extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
       decoration: BoxDecoration(
         color: isDark
-            ? Colors.white.withValues(alpha: 0.1)
-            : Colors.white.withValues(alpha: 0.72),
+            ? Colors.white.withValues(alpha: 0.08)
+            : const Color(0xFFF7F8FA),
         borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: isDark ? AppColors.darkBorder : const Color(0xFFE4E4E7),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1965,18 +2088,18 @@ class _ModeTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final active = AppColors.pastelHighlightInk(context);
+    const active = Color(0xFF14A800);
     return InkWell(
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(999),
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: selected ? active : AppColors.card(context),
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(999),
           border: Border.all(
-            color: selected ? active : AppColors.cardBorder(context),
+            color: selected ? active : const Color(0xFFE4E4E7),
           ),
         ),
         child: Text(

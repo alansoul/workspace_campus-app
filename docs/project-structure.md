@@ -7,12 +7,12 @@
 
 | Status | File | What It Is For |
 | :--- | :--- | :--- |
+| `✏️ Edited` | [`lib/features/freelance/presentation/screens/campus_freelance_screen.dart`](../lib/features/freelance/presentation/screens/campus_freelance_screen.dart) | 🎨 Screen UI (CampusFreelanceScreen) |
+| `✏️ Edited` | [`lib/features/freelance/presentation/widgets/workflow_v2_panels.dart`](../lib/features/freelance/presentation/widgets/workflow_v2_panels.dart) | 🎨 Unified Upwork × Fiverr Mobile V2 Panel: |
 | `✏️ Edited` | [`lib/features/chat/data/services/chat_service.dart`](../lib/features/chat/data/services/chat_service.dart) | ✅ Service (ChatService) |
 | `✏️ Edited` | [`lib/features/chat/presentation/screens/campus_chat_screen.dart`](../lib/features/chat/presentation/screens/campus_chat_screen.dart) | 🎨 Screen UI (CampusChatScreen) |
 | `✏️ Edited` | [`lib/features/chat/presentation/widgets/voice_note_widgets.dart`](../lib/features/chat/presentation/widgets/voice_note_widgets.dart) | 🎨 UI widget (FlutterVoiceRecorderBar) |
 | `✏️ Edited` | [`lib/features/dashboard/presentation/screens/dashboard_shell.dart`](../lib/features/dashboard/presentation/screens/dashboard_shell.dart) | 🎨 Top AppBar, Home/Admin/Profile tabs & Copilot sheet |
-| `✏️ Edited` | [`lib/features/freelance/presentation/screens/campus_freelance_screen.dart`](../lib/features/freelance/presentation/screens/campus_freelance_screen.dart) | 🎨 Screen UI (CampusFreelanceScreen) |
-| `🆕 New` | [`lib/features/freelance/presentation/widgets/workflow_v2_panels.dart`](../lib/features/freelance/presentation/widgets/workflow_v2_panels.dart) | 🎨 Unified Upwork × Fiverr Mobile V2 Panel: |
 | `✏️ Edited` | [`lib/core/network/auth_interceptor.dart`](../lib/core/network/auth_interceptor.dart) | ✅ Auto Bearer token attach, cookies & 401 refresh |
 | `✏️ Edited` | [`web/index.html`](../web/index.html) | Project file |
 | `✏️ Edited` | [`lib/features/auth/data/models/user_model.dart`](../lib/features/auth/data/models/user_model.dart) | ✅ Campus UserModel (role, university, profile) |
@@ -26,13 +26,13 @@
 
 ```text
 campus_mobile/                                         # Flutter multi-platform app (Android APK, Windows EXE, Web)
-├── pubspec.yaml                                       # Dependencies, SDK version & bundled asset paths [Edited]
+├── pubspec.yaml                                       # Dependencies, SDK version & bundled asset paths
 ├── analysis_options.yaml                              # Dart static analyzer & lint rules
 ├── README.md                                          # Architecture diagram & setup guide
 ├── lib/                                               # Your main Dart & Flutter app code
 │   ├── core/                                          # Shared app-wide foundations
 │   │   ├── constants/                                 # API URLs & global UI color palette
-│   │   │   ├── api_endpoints.dart                     # ✅ Backend base URL & auth/university API routes [Edited]
+│   │   │   ├── api_endpoints.dart                     # ✅ Backend base URL & auth/university API routes
 │   │   │   └── app_colors.dart                        # 🎨 Global UI colors (primary, aurora pastels, text, borders)
 │   │   ├── network/                                   # HTTP client & auth token interceptor
 │   │   │   ├── api_client.dart                        # ✅ Configured Dio client provider
@@ -93,7 +93,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   ├── chat/                                      # Feature module folder
 │   │   │   ├── data/                                  # Data layer
 │   │   │   │   ├── models/                            # Data models
-│   │   │   │   │   └── chat_models.dart               # ✅ Model (ChatSenderModel) [Edited]
+│   │   │   │   │   └── chat_models.dart               # ✅ Model (ChatSenderModel)
 │   │   │   │   └── services/                          # API & platform services
 │   │   │   │       └── chat_service.dart              # ✅ Service (ChatService) [Edited]
 │   │   │   └── presentation/                          # UI presentation layer
@@ -143,7 +143,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │       └── widgets/                           # 🎨 Reusable UI widgets
 │   │   │           ├── northstar_contract_room_sheet.dart   # 🎨 UI widget (NorthstarContractRoomPanel)
 │   │   │           ├── northstar_role_panels.dart     # 🎨 UI widget (NorthstarClientPanel)
-│   │   │           └── workflow_v2_panels.dart        # 🎨 Unified Upwork × Fiverr Mobile V2 Panel: [New]
+│   │   │           └── workflow_v2_panels.dart        # 🎨 Unified Upwork × Fiverr Mobile V2 Panel: [Edited]
 │   │   └── settings/                                  # Feature module folder
 │   │       └── presentation/                          # UI presentation layer
 │   │           └── screens/                           # 🎨 Screen UI pages
@@ -164,7 +164,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   ├── academics_screen_test.dart                     # 🧪 Tests
 │   ├── atlas_copilot_test.dart                        # 🧪 Tests (_StudentTestAuthRepo)
 │   ├── auth_flow_test.dart                            # 🧪 Auth flow, OTP & onboarding widget tests
-│   ├── chat_screen_test.dart                          # 🧪 Tests (_StubAuthRepository) [Edited]
+│   ├── chat_screen_test.dart                          # 🧪 Tests (_StubAuthRepository)
 │   ├── desktop_performance_test.dart                  # 🧪 Tests (_SignedInDesktopUserRepo)
 │   ├── desktop_theme_test.dart                        # 🧪 Tests (_SignedInFakeAuthRepository)
 │   ├── freelance_screen_test.dart                     # 🧪 Tests

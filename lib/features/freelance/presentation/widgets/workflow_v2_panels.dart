@@ -19,14 +19,30 @@ class NorthstarWorkflowV2Panel extends ConsumerStatefulWidget {
 
 class _NorthstarWorkflowV2PanelState
     extends ConsumerState<NorthstarWorkflowV2Panel> {
+  static const _emerald = Color(0xFF14A800);
+  static const _emeraldDeep = Color(0xFF0F6E00);
+  static const _emeraldSoft = Color(0xFFEDF8EB);
+  static const _categories = [
+    'All',
+    'Development',
+    'Design',
+    'AI & Automation',
+    'Writing',
+    'Video & Animation',
+    'Consulting',
+  ];
+
   int _subTab = 0; // 0: Services, 1: Orders, 2: Portfolio & Level, 3: AI Copilot
   bool _loading = false;
+  String _scope = 'GLOBAL';
+  String _selectedCategory = 'All';
   List<Map<String, dynamic>> _services = const [];
   List<Map<String, dynamic>> _orders = const [];
   List<Map<String, dynamic>> _portfolio = const [];
   Map<String, dynamic>? _reputation;
   String _gatewayLabel = 'Sandbox Mode';
 
+  final _serviceSearchCtrl = TextEditingController();
   final _aiPromptCtrl = TextEditingController();
   String _aiMode = 'SERVICE_COPY';
   String _aiOutput = '';
@@ -40,6 +56,7 @@ class _NorthstarWorkflowV2PanelState
 
   @override
   void dispose() {
+    _serviceSearchCtrl.dispose();
     _aiPromptCtrl.dispose();
     super.dispose();
   }
@@ -49,9 +66,15 @@ class _NorthstarWorkflowV2PanelState
     setState(() => _loading = true);
     final dio = ref.read(apiClientProvider);
     final userId = ref.read(authControllerProvider).valueOrNull?.id;
-    Future<dynamic> safeGet(String path) async {
+    Future<dynamic> safeGet(
+      String path, {
+      Map<String, dynamic>? queryParameters,
+    }) async {
       try {
-        final response = await dio.get<dynamic>(path);
+        final response = await dio.get<dynamic>(
+          path,
+          queryParameters: queryParameters,
+        );
         return response.data;
       } catch (_) {
         return null;
@@ -60,7 +83,12 @@ class _NorthstarWorkflowV2PanelState
 
     try {
       final results = await Future.wait<dynamic>([
-        safeGet('/freelance/services'),
+        safeGet(
+          '/freelance/services',
+          queryParameters: {
+            if (_scope == 'CAMPUS_ONLY') 'scope': 'CAMPUS_ONLY',
+          },
+        ),
         safeGet('/freelance/service-orders'),
         safeGet('/freelance/reputation/me'),
         safeGet('/finance/gateway-status'),
@@ -273,6 +301,191 @@ class _NorthstarWorkflowV2PanelState
     }
   }
 
+  Future<void> _openAddPortfolioDialog() async {
+    final titleCtrl = TextEditingController();
+    final descCtrl = TextEditingController();
+    final skillsCtrl = TextEditingController(text: 'Flutter, NestJS, TypeScript');
+    final linkCtrl = TextEditingController();
+    bool saving = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => AlertDialog(
+          title: const Text('Add Portfolio Case Study'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: titleCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Project Title',
+                    hintText: 'e.g. Campus Hostel Billing & Escrow App',
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: descCtrl,
+                  maxLines: 3,
+                  decoration: const InputDecoration(
+                    labelText: 'Summary & Impact',
+                    hintText: 'What you built and measurable outcome...',
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: skillsCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Skills (comma separated)',
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: linkCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Live / GitHub URL (optional)',
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: saving ? null : () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: _emerald,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: saving
+                  ? null
+                  : () async {
+                      if (titleCtrl.text.trim().length < 3 ||
+                          descCtrl.text.trim().length < 10) {
+                        return;
+                      }
+                      setDlg(() => saving = true);
+                      try {
+                        final dio = ref.read(apiClientProvider);
+                        await dio.post<dynamic>(
+                          '/freelance/portfolio',
+                          data: {
+                            'title': titleCtrl.text.trim(),
+                            'description': descCtrl.text.trim(),
+                            'skills': skillsCtrl.text
+                                .split(',')
+                                .map((s) => s.trim())
+                                .where((s) => s.isNotEmpty)
+                                .toList(),
+                            if (linkCtrl.text.trim().isNotEmpty)
+                              'liveUrl': linkCtrl.text.trim(),
+                          },
+                        );
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        await _loadAll();
+                      } finally {
+                        if (ctx.mounted) setDlg(() => saving = false);
+                      }
+                    },
+              child: Text(saving ? 'Saving...' : 'Save Project'),
+            ),
+          ],
+        ),
+      ),
+    );
+    titleCtrl.dispose();
+    descCtrl.dispose();
+    skillsCtrl.dispose();
+    linkCtrl.dispose();
+  }
+
+  Future<void> _deliverServiceOrder(String orderId) async {
+    final noteCtrl = TextEditingController();
+    final sent = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Deliver Service Order'),
+        content: TextField(
+          controller: noteCtrl,
+          maxLines: 3,
+          decoration: const InputDecoration(
+            labelText: 'Delivery note / repository or file link',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: _emerald,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Submit Delivery'),
+          ),
+        ],
+      ),
+    );
+    final note = noteCtrl.text.trim();
+    noteCtrl.dispose();
+    if (sent != true || note.isEmpty) return;
+    try {
+      final dio = ref.read(apiClientProvider);
+      await dio.post<dynamic>(
+        '/freelance/service-orders/$orderId/deliver',
+        data: {'deliverableNote': note},
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Deliverable sent! 7-day auto-approve protection active.')),
+        );
+      }
+      await _loadAll();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not submit service delivery.')),
+        );
+      }
+    }
+  }
+
+  Future<void> _reviewServiceOrder(String orderId, bool approve) async {
+    try {
+      final dio = ref.read(apiClientProvider);
+      await dio.post<dynamic>(
+        '/freelance/service-orders/$orderId/review',
+        data: {
+          'decision': approve ? 'APPROVE' : 'REQUEST_REVISION',
+          if (!approve) 'feedback': 'Please review requested updates.',
+        },
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              approve
+                  ? 'Order approved! Escrow payout released to seller.'
+                  : 'Revision requested cleanly.',
+            ),
+          ),
+        );
+      }
+      await _loadAll();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not update service order status.')),
+        );
+      }
+    }
+  }
+
   Future<void> _runAiAssist() async {
     if (_aiPromptCtrl.text.trim().isEmpty) return;
     setState(() => _aiBusy = true);
@@ -355,6 +568,36 @@ class _NorthstarWorkflowV2PanelState
                 ],
               ),
               const SizedBox(height: 12),
+              Row(
+                children: [
+                  ChoiceChip(
+                    label: const Text('Global', style: TextStyle(fontSize: 11.5)),
+                    selected: _scope == 'GLOBAL',
+                    selectedColor: _emeraldSoft,
+                    onSelected: (_) {
+                      setState(() => _scope = 'GLOBAL');
+                      _loadAll();
+                    },
+                  ),
+                  const SizedBox(width: 6),
+                  ChoiceChip(
+                    label: const Text('My Campus', style: TextStyle(fontSize: 11.5)),
+                    selected: _scope == 'CAMPUS_ONLY',
+                    selectedColor: _emeraldSoft,
+                    onSelected: (_) {
+                      setState(() => _scope = 'CAMPUS_ONLY');
+                      _loadAll();
+                    },
+                  ),
+                  const Spacer(),
+                  IconButton(
+                    tooltip: 'Refresh Marketplace',
+                    onPressed: _loadAll,
+                    icon: const Icon(Icons.refresh_rounded, size: 18),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(
@@ -366,8 +609,16 @@ class _NorthstarWorkflowV2PanelState
                       (3, 'Workflow AI'),
                     ]) ...[
                       ChoiceChip(
-                        label: Text(tab.$2, style: const TextStyle(fontSize: 12)),
+                        label: Text(
+                          tab.$2,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: _subTab == tab.$1 ? FontWeight.w700 : FontWeight.w500,
+                            color: _subTab == tab.$1 ? _emeraldDeep : textMain,
+                          ),
+                        ),
                         selected: _subTab == tab.$1,
+                        selectedColor: _emeraldSoft,
                         onSelected: (_) => setState(() => _subTab = tab.$1),
                       ),
                       const SizedBox(width: 6),
@@ -402,99 +653,195 @@ class _NorthstarWorkflowV2PanelState
     Color textMain,
     Color textMuted,
   ) {
-    if (_services.isEmpty) {
-      return Container(
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          color: card,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: border),
-        ),
-        child: Text(
-          'No services published yet. Tap "New Service" above to publish your first 3-tier package!',
-          style: TextStyle(color: textMuted, fontSize: 13),
-        ),
-      );
-    }
+    final q = _serviceSearchCtrl.text.trim().toLowerCase();
+    final filtered = _services.where((svc) {
+      if (_selectedCategory != 'All' &&
+          (svc['category']?.toString() ?? '') != _selectedCategory) {
+        return false;
+      }
+      if (q.isEmpty) return true;
+      return (svc['title']?.toString().toLowerCase() ?? '').contains(q) ||
+          (svc['description']?.toString().toLowerCase() ?? '').contains(q) ||
+          (svc['category']?.toString().toLowerCase() ?? '').contains(q);
+    }).toList();
 
     return Column(
-      children: _services.map((svc) {
-        final seller = svc['seller'] is Map ? svc['seller'] as Map : const {};
-        final packages = (svc['packages'] is List)
-            ? (svc['packages'] as List).whereType<Map>().toList()
-            : <Map>[];
-        return Container(
-          margin: const EdgeInsets.only(bottom: 10),
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: card,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: border),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          controller: _serviceSearchCtrl,
+          onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(
+            isDense: true,
+            filled: true,
+            fillColor: card,
+            prefixIcon: const Icon(Icons.search_rounded, size: 18),
+            hintText: 'Search Fiverr-style services (e.g., Flutter app, Figma UI)...',
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(16),
+              borderSide: BorderSide(color: border),
+            ),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  CircleAvatarWidget(
-                    avatarUrl: seller['avatarUrl']?.toString(),
-                    name: seller['fullName']?.toString() ?? 'Seller',
-                    size: 34,
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: 36,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: _categories.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 6),
+            itemBuilder: (_, idx) {
+              final cat = _categories[idx];
+              final active = _selectedCategory == cat;
+              return ChoiceChip(
+                label: Text(
+                  cat,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                    color: active ? Colors.white : textMain,
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          svc['title']?.toString() ?? 'Service',
-                          style: TextStyle(
-                            fontSize: 14,
+                ),
+                selected: active,
+                selectedColor: const Color(0xFF18181B),
+                onSelected: (_) => setState(() => _selectedCategory = cat),
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 12),
+        if (filtered.isEmpty)
+          Container(
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: card,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: border),
+            ),
+            child: Column(
+              children: [
+                const Icon(Icons.auto_awesome_outlined, size: 32, color: _emerald),
+                const SizedBox(height: 8),
+                Text(
+                  'No services published in this category yet',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 14,
+                    color: textMain,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Be the first specialist to publish a 3-tier service listing with instant package checkout.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: textMuted, fontSize: 12),
+                ),
+                const SizedBox(height: 12),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _emerald,
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: _openCreateServiceDialog,
+                  icon: const Icon(Icons.add, size: 16),
+                  label: const Text('Publish First Service'),
+                ),
+              ],
+            ),
+          )
+        else
+          ...filtered.map((svc) {
+            final seller = svc['seller'] is Map ? svc['seller'] as Map : const {};
+            final packages = (svc['packages'] is List)
+                ? (svc['packages'] as List).whereType<Map>().toList()
+                : <Map>[];
+            return Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: card,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: border),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      CircleAvatarWidget(
+                        avatarUrl: seller['avatarUrl']?.toString(),
+                        name: seller['fullName']?.toString() ?? 'Seller',
+                        size: 34,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              svc['title']?.toString() ?? 'Service',
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w800,
+                                color: textMain,
+                              ),
+                            ),
+                            Text(
+                              '${seller['fullName'] ?? 'Specialist'} · ${svc['category'] ?? 'General'}',
+                              style: TextStyle(fontSize: 11.5, color: textMuted),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: _emeraldSoft,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          'From ${_fmtInr(svc['startingPriceMinor'])}',
+                          style: const TextStyle(
                             fontWeight: FontWeight.w800,
-                            color: textMain,
+                            color: _emeraldDeep,
+                            fontSize: 12,
                           ),
                         ),
-                        Text(
-                          '${seller['fullName'] ?? 'Specialist'} · ${svc['category'] ?? 'General'}',
-                          style: TextStyle(fontSize: 11.5, color: textMuted),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
+                  const SizedBox(height: 8),
                   Text(
-                    'From ${_fmtInr(svc['startingPriceMinor'])}',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xFF14A800),
-                      fontSize: 13.5,
-                    ),
+                    svc['description']?.toString() ?? '',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12.5, color: textMuted),
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: packages.map((pkg) {
+                      final tier = pkg['tier']?.toString() ?? 'BASIC';
+                      final days = pkg['deliveryDays'] ?? 3;
+                      return OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: _emeraldDeep,
+                          side: const BorderSide(color: _emerald),
+                        ),
+                        onPressed: () =>
+                            _orderService(svc['id'].toString(), tier),
+                        child: Text(
+                          'Order $tier · ${_fmtInr(pkg['priceMinor'])} · ${days}d',
+                        ),
+                      );
+                    }).toList(),
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
-              Text(
-                svc['description']?.toString() ?? '',
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12.5, color: textMuted),
-              ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: packages.map((pkg) {
-                  final tier = pkg['tier']?.toString() ?? 'BASIC';
-                  return OutlinedButton(
-                    onPressed: () =>
-                        _orderService(svc['id'].toString(), tier),
-                    child: Text('Order $tier (${_fmtInr(pkg['priceMinor'])})'),
-                  );
-                }).toList(),
-              ),
-            ],
-          ),
-        );
-      }).toList(),
+            );
+          }),
+      ],
     );
   }
 
@@ -504,6 +851,7 @@ class _NorthstarWorkflowV2PanelState
     Color textMain,
     Color textMuted,
   ) {
+    final currentUserId = ref.read(authControllerProvider).valueOrNull?.id;
     if (_orders.isEmpty) {
       return Container(
         padding: const EdgeInsets.all(20),
@@ -521,6 +869,9 @@ class _NorthstarWorkflowV2PanelState
     return Column(
       children: _orders.map((ord) {
         final svc = ord['service'] is Map ? ord['service'] as Map : const {};
+        final status = ord['status']?.toString() ?? '';
+        final isSeller = currentUserId != null && ord['sellerId'] == currentUserId;
+        final isBuyer = currentUserId != null && ord['buyerId'] == currentUserId;
         return Container(
           margin: const EdgeInsets.only(bottom: 10),
           padding: const EdgeInsets.all(14),
@@ -529,35 +880,75 @@ class _NorthstarWorkflowV2PanelState
             borderRadius: BorderRadius.circular(18),
             border: Border.all(color: border),
           ),
-          child: Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          svc['title']?.toString() ?? 'Service Order',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 13.5,
+                            color: textMain,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          '${ord['packageTier']} · $status · ${ord['deliveryDays']}d delivery',
+                          style: TextStyle(fontSize: 11.5, color: textMuted),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Text(
+                    _fmtInr(ord['totalMinor']),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      color: _emerald,
+                    ),
+                  ),
+                ],
+              ),
+              if ((isSeller && status != 'DELIVERED' && status != 'COMPLETED') ||
+                  (isBuyer && status == 'DELIVERED')) ...[
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
                   children: [
-                    Text(
-                      svc['title']?.toString() ?? 'Service Order',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 13.5,
-                        color: textMain,
+                    if (isSeller && status != 'DELIVERED' && status != 'COMPLETED')
+                      FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: _emerald,
+                          foregroundColor: Colors.white,
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        onPressed: () => _deliverServiceOrder(ord['id'].toString()),
+                        child: const Text('Deliver Work'),
                       ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      '${ord['packageTier']} · ${ord['status']} · ${ord['deliveryDays']}d delivery',
-                      style: TextStyle(fontSize: 11.5, color: textMuted),
-                    ),
+                    if (isBuyer && status == 'DELIVERED') ...[
+                      FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: _emerald,
+                          foregroundColor: Colors.white,
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        onPressed: () => _reviewServiceOrder(ord['id'].toString(), true),
+                        child: const Text('Approve & Release'),
+                      ),
+                      OutlinedButton(
+                        style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
+                        onPressed: () => _reviewServiceOrder(ord['id'].toString(), false),
+                        child: const Text('Request Revision'),
+                      ),
+                    ],
                   ],
                 ),
-              ),
-              Text(
-                _fmtInr(ord['totalMinor']),
-                style: const TextStyle(
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFF14A800),
-                ),
-              ),
+              ],
             ],
           ),
         );
@@ -584,21 +975,36 @@ class _NorthstarWorkflowV2PanelState
               borderRadius: BorderRadius.circular(18),
               border: Border.all(color: border),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Row(
               children: [
-                Text(
-                  'Northstar Level: ${rep['levelLabel'] ?? 'Newcomer'}',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 15,
-                    color: Color(0xFF14A800),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Northstar Level: ${rep['levelLabel'] ?? 'Newcomer'}',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 15,
+                          color: _emerald,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Reliability ${rep['reliabilityScore'] ?? 0}% · ${rep['completedProjects'] ?? 0} completed · ${rep['averageRating'] ?? 0} ★',
+                        style: TextStyle(fontSize: 12, color: textMuted),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  'Reliability ${rep['reliabilityScore'] ?? 0}% · ${rep['completedProjects'] ?? 0} completed · ${rep['averageRating'] ?? 0} ★',
-                  style: TextStyle(fontSize: 12, color: textMuted),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _emerald,
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: _openAddPortfolioDialog,
+                  icon: const Icon(Icons.add_rounded, size: 16),
+                  label: const Text('Add Project'),
                 ),
               ],
             ),
@@ -611,9 +1017,24 @@ class _NorthstarWorkflowV2PanelState
               borderRadius: BorderRadius.circular(18),
               border: Border.all(color: border),
             ),
-            child: Text(
-              'No portfolio projects added yet.',
-              style: TextStyle(color: textMuted, fontSize: 12.5),
+            child: Column(
+              children: [
+                Text(
+                  'No portfolio projects added yet. Showcase real case studies so clients trust & hire you faster.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: textMuted, fontSize: 12.5),
+                ),
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: _emeraldDeep,
+                    side: const BorderSide(color: _emerald),
+                  ),
+                  onPressed: _openAddPortfolioDialog,
+                  icon: const Icon(Icons.add, size: 16),
+                  label: const Text('Add Portfolio Project'),
+                ),
+              ],
             ),
           )
         else
