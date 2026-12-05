@@ -11,12 +11,14 @@
 | `✏️ Edited` | [`lib/features/chat/data/models/chat_models.dart`](../lib/features/chat/data/models/chat_models.dart) | ✅ Model (ChatSenderModel) |
 | `✏️ Edited` | [`lib/features/chat/data/services/chat_service.dart`](../lib/features/chat/data/services/chat_service.dart) | ✅ Service (ChatService) |
 | `✏️ Edited` | [`lib/features/chat/presentation/screens/campus_chat_screen.dart`](../lib/features/chat/presentation/screens/campus_chat_screen.dart) | 🎨 Screen UI (CampusChatScreen) |
-| `🆕 New` | [`lib/features/chat/presentation/widgets/commerce_event_widgets.dart`](../lib/features/chat/presentation/widgets/commerce_event_widgets.dart) | 🎨 UI widget (CircleAvatarWidget) |
-| `✏️ Edited` | [`lib/features/chat/presentation/widgets/rich_media_sheets.dart`](../lib/features/chat/presentation/widgets/rich_media_sheets.dart) | 🎨 UI widget |
+| `✏️ Edited` | [`lib/features/chat/presentation/widgets/commerce_event_widgets.dart`](../lib/features/chat/presentation/widgets/commerce_event_widgets.dart) | 🎨 UI widget (CircleAvatarWidget) |
+| `🆕 New` | [`lib/features/chat/presentation/widgets/voice_note_widgets.dart`](../lib/features/chat/presentation/widgets/voice_note_widgets.dart) | 🎨 UI widget (FlutterVoiceRecorderBar) |
+| `✏️ Edited` | [`pubspec.lock`](../pubspec.lock) | Project file |
+| `✏️ Edited` | [`pubspec.yaml`](../pubspec.yaml) | Dependencies, SDK version & bundled asset paths |
 | `✏️ Edited` | [`test/chat_screen_test.dart`](../test/chat_screen_test.dart) | 🧪 Tests (_StubAuthRepository) |
+| `✏️ Edited` | [`lib/features/chat/presentation/widgets/rich_media_sheets.dart`](../lib/features/chat/presentation/widgets/rich_media_sheets.dart) | 🎨 UI widget |
 | `🆕 New` | [`lib/features/chat/presentation/widgets/calls_and_status_widgets.dart`](../lib/features/chat/presentation/widgets/calls_and_status_widgets.dart) | 🎨 UI widget (FlutterCallsHistoryAndLinksSection) |
 | `✏️ Edited` | [`lib/features/chat/presentation/widgets/northstar_circle_panels.dart`](../lib/features/chat/presentation/widgets/northstar_circle_panels.dart) | 🎨 UI widget |
-| `✏️ Edited` | [`lib/features/chat/presentation/widgets/whatsapp_emoji_picker.dart`](../lib/features/chat/presentation/widgets/whatsapp_emoji_picker.dart) | 🎨 UI widget (_EmojiItem) |
 
 ---
 
@@ -24,7 +26,7 @@
 
 ```text
 campus_mobile/                                         # Flutter multi-platform app (Android APK, Windows EXE, Web)
-├── pubspec.yaml                                       # Dependencies, SDK version & bundled asset paths
+├── pubspec.yaml                                       # Dependencies, SDK version & bundled asset paths [Edited]
 ├── analysis_options.yaml                              # Dart static analyzer & lint rules
 ├── README.md                                          # Architecture diagram & setup guide
 ├── lib/                                               # Your main Dart & Flutter app code
@@ -100,10 +102,11 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │       └── widgets/                           # 🎨 Reusable UI widgets
 │   │   │           ├── adaptive_video_call_sheet.dart   # 🎨 UI widget
 │   │   │           ├── calls_and_status_widgets.dart  # 🎨 UI widget (FlutterCallsHistoryAndLinksSection) [New]
-│   │   │           ├── commerce_event_widgets.dart    # 🎨 UI widget (CircleAvatarWidget) [New]
+│   │   │           ├── commerce_event_widgets.dart    # 🎨 UI widget (CircleAvatarWidget) [Edited]
 │   │   │           ├── northstar_circle_panels.dart   # 🎨 UI widget [Edited]
 │   │   │           ├── northstar_communities_workbench.dart   # 🎨 UI widget
 │   │   │           ├── rich_media_sheets.dart         # 🎨 UI widget [Edited]
+│   │   │           ├── voice_note_widgets.dart        # 🎨 UI widget (FlutterVoiceRecorderBar) [New]
 │   │   │           └── whatsapp_emoji_picker.dart     # 🎨 UI widget (_EmojiItem) [Edited]
 │   │   ├── copilot/                                   # Feature module folder
 │   │   │   ├── data/                                  # Data layer

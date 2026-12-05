@@ -1304,13 +1304,16 @@ void main() {
       );
       await tester.pump();
 
-      // Payment & Event cards + Universal DP widgets + Wallpaper button
+      // Payment & Event cards + Universal DP widgets + Wallpaper button + Voice Note Mic + Scannable QR + UTR
       expect(find.text('₹499.00'), findsOneWidget);
       expect(find.text('Escrow Ref: escrow-99'), findsOneWidget);
+      expect(find.text('Submit UTR'), findsOneWidget);
+      expect(find.text('Scan QR'), findsOneWidget);
       expect(find.text('Hackathon Pitch Night'), findsOneWidget);
       expect(find.text('Going (3)'), findsOneWidget);
       expect(find.byType(CircleAvatarWidget), findsWidgets);
       expect(find.byTooltip('Chat wallpaper theme'), findsOneWidget);
+      expect(find.byTooltip('Record voice note'), findsOneWidget);
 
       // Archived channel hidden by default, shown under Archived filter
       expect(find.text('old-archive'), findsNothing);

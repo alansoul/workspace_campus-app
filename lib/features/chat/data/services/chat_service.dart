@@ -3053,6 +3053,52 @@ class ChatService extends ChangeNotifier {
     } catch (_) {}
   }
 
+  Future<void> submitPaymentUtr(String paymentId, String utrNumber) async {
+    if (_isDetachedTestClient) return;
+    try {
+      final res = await dio.post<dynamic>(
+        ApiEndpoints.circlePaymentSubmitUtr(paymentId),
+        data: {'utrNumber': utrNumber.trim()},
+      );
+      if (res.data is Map<String, dynamic>) {
+        final updated = ChatPaymentRequestModel.fromJson(
+          res.data as Map<String, dynamic>,
+        );
+        messages = messages
+            .map(
+              (m) => m.paymentRequest?.id == paymentId
+                  ? m.copyWith(paymentRequest: updated)
+                  : m,
+            )
+            .toList();
+        _safeNotify();
+      }
+    } catch (_) {}
+  }
+
+  Future<void> rejectPaymentUtr(String paymentId) async {
+    if (_isDetachedTestClient) return;
+    try {
+      final res = await dio.post<dynamic>(
+        ApiEndpoints.circlePaymentRejectUtr(paymentId),
+        data: {},
+      );
+      if (res.data is Map<String, dynamic>) {
+        final updated = ChatPaymentRequestModel.fromJson(
+          res.data as Map<String, dynamic>,
+        );
+        messages = messages
+            .map(
+              (m) => m.paymentRequest?.id == paymentId
+                  ? m.copyWith(paymentRequest: updated)
+                  : m,
+            )
+            .toList();
+        _safeNotify();
+      }
+    } catch (_) {}
+  }
+
   Future<void> markPaymentPaid(String paymentId) async {
     if (_isDetachedTestClient) return;
     try {

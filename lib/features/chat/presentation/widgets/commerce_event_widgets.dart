@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/constants/api_endpoints.dart';
@@ -105,7 +106,7 @@ class CircleAvatarWidget extends StatelessWidget {
   }
 }
 
-class FlutterPaymentRequestCard extends StatelessWidget {
+class FlutterPaymentRequestCard extends StatefulWidget {
   final ChatService chat;
   final ChatPaymentRequestModel payment;
   final bool isMe;
@@ -118,13 +119,31 @@ class FlutterPaymentRequestCard extends StatelessWidget {
   });
 
   @override
+  State<FlutterPaymentRequestCard> createState() =>
+      _FlutterPaymentRequestCardState();
+}
+
+class _FlutterPaymentRequestCardState extends State<FlutterPaymentRequestCard> {
+  final TextEditingController _utrCtrl = TextEditingController();
+  bool _showQr = false;
+
+  @override
+  void dispose() {
+    _utrCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final payment = widget.payment;
+    final chat = widget.chat;
     final isPending = payment.status == 'PENDING';
+    final isVerifying = payment.status == 'VERIFICATION_PENDING';
     final isPaid = payment.status == 'PAID';
     final isRequester = chat.circleMe?.userId == payment.requesterId;
 
     return Container(
-      width: 260,
+      width: 268,
       margin: const EdgeInsets.only(bottom: 4),
       decoration: BoxDecoration(
         color: AppColors.card(context),
@@ -150,7 +169,7 @@ class FlutterPaymentRequestCard extends StatelessWidget {
                 const SizedBox(width: 4),
                 const Expanded(
                   child: Text(
-                    'UPI Payment Request',
+                    'UPI / Verified Payment',
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: 11.5,
@@ -166,15 +185,21 @@ class FlutterPaymentRequestCard extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: isPaid
                         ? Colors.green.shade200
+                        : isVerifying
+                        ? Colors.amber.shade200
                         : Colors.white.withValues(alpha: 0.2),
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
-                    payment.status,
+                    isVerifying ? 'VERIFYING' : payment.status,
                     style: TextStyle(
                       fontSize: 9.5,
                       fontWeight: FontWeight.w800,
-                      color: isPaid ? Colors.green.shade900 : Colors.white,
+                      color: isPaid
+                          ? Colors.green.shade900
+                          : isVerifying
+                          ? Colors.amber.shade900
+                          : Colors.white,
                     ),
                   ),
                 ),
@@ -272,7 +297,45 @@ class FlutterPaymentRequestCard extends StatelessWidget {
                     ),
                   ),
                 ],
-                if (isPending) ...[
+                if (payment.utrNumber != null &&
+                    payment.utrNumber!.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.amber.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      'UTR: ${payment.utrNumber}',
+                      style: const TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+                if (_showQr) ...[
+                  const SizedBox(height: 10),
+                  Center(
+                    child: Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: QrImageView(
+                        data: payment.upiUri,
+                        version: QrVersions.auto,
+                        size: 148,
+                      ),
+                    ),
+                  ),
+                ],
+                if (isPending || isVerifying) ...[
                   const SizedBox(height: 10),
                   Row(
                     children: [
@@ -310,12 +373,83 @@ class FlutterPaymentRequestCard extends StatelessWidget {
                             fontWeight: FontWeight.w700,
                           ),
                         ),
-                        onPressed: () => chat.markPaymentPaid(payment.id),
-                        child: const Text('Mark Paid'),
+                        onPressed: () => setState(() => _showQr = !_showQr),
+                        child: Text(_showQr ? 'Hide QR' : 'Scan QR'),
                       ),
                     ],
                   ),
-                  if (isRequester)
+                  if (!isRequester) ...[
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _utrCtrl,
+                            decoration: const InputDecoration(
+                              isDense: true,
+                              hintText: '12-digit UPI UTR',
+                              contentPadding: EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 7,
+                              ),
+                              border: OutlineInputBorder(),
+                            ),
+                            style: const TextStyle(fontSize: 11),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        FilledButton(
+                          style: FilledButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 8,
+                            ),
+                            textStyle: const TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          onPressed: () async {
+                            final utr = _utrCtrl.text.trim();
+                            if (utr.length < 8) return;
+                            await chat.submitPaymentUtr(payment.id, utr);
+                            _utrCtrl.clear();
+                          },
+                          child: const Text('Submit UTR'),
+                        ),
+                      ],
+                    ),
+                  ],
+                  if (isRequester) ...[
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: AppColors.accentEmerald,
+                              padding: const EdgeInsets.symmetric(vertical: 6),
+                              textStyle: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            onPressed: () => chat.markPaymentPaid(payment.id),
+                            child: const Text('Confirm Received'),
+                          ),
+                        ),
+                        if (isVerifying) ...[
+                          const SizedBox(width: 6),
+                          OutlinedButton(
+                            onPressed: () => chat.rejectPaymentUtr(payment.id),
+                            child: const Text(
+                              'Reject',
+                              style: TextStyle(fontSize: 11),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
                     Align(
                       alignment: Alignment.centerRight,
                       child: TextButton(
@@ -329,6 +463,7 @@ class FlutterPaymentRequestCard extends StatelessWidget {
                         ),
                       ),
                     ),
+                  ],
                 ],
               ],
             ),

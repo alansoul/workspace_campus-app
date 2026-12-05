@@ -211,8 +211,16 @@ class ApiEndpoints {
       '/circle/conversations/${Uri.encodeComponent(channelId)}/state';
   static String circleChannelPayments(String channelId) =>
       '/circle/channels/${Uri.encodeComponent(channelId)}/payments';
+  static String circlePaymentSubmitUtr(String paymentId) =>
+      '/circle/payments/${Uri.encodeComponent(paymentId)}/submit-utr';
   static String circlePaymentMarkPaid(String paymentId) =>
-      '/circle/payments/${Uri.encodeComponent(paymentId)}/mark-paid';
+      '/circle/payments/${Uri.encodeComponent(paymentId)}/confirm';
+  static String circlePaymentRejectUtr(String paymentId) =>
+      '/circle/payments/${Uri.encodeComponent(paymentId)}/reject-utr';
+  static String circlePaymentGatewayOrder(String paymentId) =>
+      '/circle/payments/${Uri.encodeComponent(paymentId)}/gateway-order';
+  static String circlePaymentSandboxCapture(String paymentId) =>
+      '/circle/payments/${Uri.encodeComponent(paymentId)}/sandbox-capture';
   static String circlePaymentCancel(String paymentId) =>
       '/circle/payments/${Uri.encodeComponent(paymentId)}/cancel';
   static String circleChannelEvents(String channelId) =>

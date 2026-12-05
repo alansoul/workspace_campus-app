@@ -13,6 +13,7 @@ import '../widgets/commerce_event_widgets.dart';
 import '../widgets/northstar_circle_panels.dart';
 import '../widgets/northstar_communities_workbench.dart';
 import '../widgets/rich_media_sheets.dart';
+import '../widgets/voice_note_widgets.dart';
 import '../widgets/whatsapp_emoji_picker.dart';
 
 class CampusChatScreen extends ConsumerStatefulWidget {
@@ -44,6 +45,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
   bool _showSearch = false;
   bool _showPinnedOnly = false;
   bool _showEmojiStrip = false;
+  bool _showVoiceRecorder = false;
   bool _isUploadingAttachment = false;
   bool _appliedInitialChannel = false;
   String _inboxFilter = 'all';
@@ -318,6 +320,22 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
     final resolvedUrl = chat.resolveMediaUrl(msg.fileUrl);
     if (resolvedUrl == null || resolvedUrl.isEmpty) {
       return const SizedBox.shrink();
+    }
+
+    final isAudio =
+        msg.messageType.toUpperCase() == 'AUDIO' ||
+        (msg.fileType ?? '').toUpperCase() == 'AUDIO' ||
+        RegExp(
+          r'\.(wav|webm|m4a|mp3|ogg|aac)(\?|$)',
+          caseSensitive: false,
+        ).hasMatch(msg.fileName ?? resolvedUrl);
+
+    if (isAudio) {
+      return FlutterVoiceNotePlayer(
+        chat: chat,
+        fileUrl: resolvedUrl,
+        isMe: isMe,
+      );
     }
 
     final isImage =
@@ -3261,6 +3279,17 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                   );
                 },
               ),
+            if (_showVoiceRecorder && chat.currentChannel != null && !isReadOnly)
+              FlutterVoiceRecorderBar(
+                chat: chat,
+                replyToId: _replyingTo?.id,
+                onSentClearReply: () {
+                  if (mounted) setState(() => _replyingTo = null);
+                },
+                onClose: () {
+                  if (mounted) setState(() => _showVoiceRecorder = false);
+                },
+              ),
             Row(
               children: [
                 IconButton(
@@ -3355,7 +3384,26 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                     ),
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 4),
+                IconButton(
+                  tooltip: _showVoiceRecorder
+                      ? 'Close voice recorder'
+                      : 'Record voice note',
+                  onPressed: isReadOnly ||
+                          _isUploadingAttachment ||
+                          chat.currentChannel == null
+                      ? null
+                      : () => setState(
+                          () => _showVoiceRecorder = !_showVoiceRecorder,
+                        ),
+                  icon: Icon(
+                    Icons.mic_rounded,
+                    color: _showVoiceRecorder
+                        ? AppColors.error
+                        : AppColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(width: 4),
                 CircleAvatar(
                   backgroundColor: AppColors.accentEmerald,
                   child: IconButton(

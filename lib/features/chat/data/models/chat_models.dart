@@ -479,6 +479,9 @@ class ChatPaymentRequestModel {
   final String? note;
   final String? escrowContractId;
   final String status;
+  final String? utrNumber;
+  final String? verifiedMethod;
+  final String? gatewayOrderId;
   final String upiUri;
 
   const ChatPaymentRequestModel({
@@ -494,6 +497,9 @@ class ChatPaymentRequestModel {
     this.note,
     this.escrowContractId,
     this.status = 'PENDING',
+    this.utrNumber,
+    this.verifiedMethod,
+    this.gatewayOrderId,
     required this.upiUri,
   });
 
@@ -513,6 +519,9 @@ class ChatPaymentRequestModel {
       note: json['note'] as String?,
       escrowContractId: json['escrowContractId'] as String?,
       status: (json['status'] as String?) ?? 'PENDING',
+      utrNumber: json['utrNumber'] as String?,
+      verifiedMethod: json['verifiedMethod'] as String?,
+      gatewayOrderId: json['gatewayOrderId'] as String?,
       upiUri: (json['upiUri'] as String?) ?? '',
     );
   }
