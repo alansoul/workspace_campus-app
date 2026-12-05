@@ -936,8 +936,9 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
 
     final query = _searchController.text.trim().toLowerCase();
     final filteredMessages = chat.messages.where((msg) {
-      if (_showPinnedOnly && !(msg.isPinned || chat.isPinned(msg.id)))
+      if (_showPinnedOnly && !(msg.isPinned || chat.isPinned(msg.id))) {
         return false;
+      }
       if (query.isEmpty) return true;
       return msg.content.toLowerCase().contains(query) ||
           msg.sender.fullName.toLowerCase().contains(query);
@@ -3269,8 +3270,9 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                     context: context,
                     chat: chat,
                     setUploading: (busy) {
-                      if (mounted)
+                      if (mounted) {
                         setState(() => _isUploadingAttachment = busy);
+                      }
                     },
                     replyToId: _replyingTo?.id,
                     onSentClearReply: () {
@@ -3303,8 +3305,9 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                           context: context,
                           chat: chat,
                           setUploading: (busy) {
-                            if (mounted)
+                            if (mounted) {
                               setState(() => _isUploadingAttachment = busy);
+                            }
                           },
                           replyToId: _replyingTo?.id,
                           onSentClearReply: () {
@@ -3333,8 +3336,9 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                           context: context,
                           chat: chat,
                           setUploading: (busy) {
-                            if (mounted)
+                            if (mounted) {
                               setState(() => _isUploadingAttachment = busy);
+                            }
                           },
                           replyToId: _replyingTo?.id,
                           onSentClearReply: () {

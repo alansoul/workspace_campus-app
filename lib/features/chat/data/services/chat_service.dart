@@ -3240,11 +3240,11 @@ class ChatService extends ChangeNotifier {
       await dio.patch<dynamic>(
         ApiEndpoints.circleConversationState(channelId),
         data: {
-          if (isPinned != null) 'isPinned': isPinned,
-          if (isFavorite != null) 'isFavorite': isFavorite,
-          if (isArchived != null) 'isArchived': isArchived,
-          if (isMuted != null) 'isMuted': isMuted,
-          if (chatTheme != null) 'chatTheme': chatTheme,
+          'isPinned': ?isPinned,
+          'isFavorite': ?isFavorite,
+          'isArchived': ?isArchived,
+          'isMuted': ?isMuted,
+          'chatTheme': ?chatTheme,
         },
       );
     } catch (_) {}
