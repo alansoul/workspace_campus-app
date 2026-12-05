@@ -7,7 +7,9 @@
 
 | Status | File | What It Is For |
 | :--- | :--- | :--- |
+| `✏️ Edited` | [`lib/features/freelance/data/models/freelance_models.dart`](../lib/features/freelance/data/models/freelance_models.dart) | ✅ Model (GigProposalModel) |
 | `✏️ Edited` | [`lib/features/freelance/presentation/screens/campus_freelance_screen.dart`](../lib/features/freelance/presentation/screens/campus_freelance_screen.dart) | 🎨 Screen UI (CampusFreelanceScreen) |
+| `✏️ Edited` | [`lib/features/freelance/presentation/widgets/northstar_role_panels.dart`](../lib/features/freelance/presentation/widgets/northstar_role_panels.dart) | 🎨 UI widget (NorthstarClientPanel) |
 | `✏️ Edited` | [`lib/features/freelance/presentation/widgets/workflow_v2_panels.dart`](../lib/features/freelance/presentation/widgets/workflow_v2_panels.dart) | 🎨 Unified Upwork × Fiverr Mobile V2 Panel: |
 | `✏️ Edited` | [`lib/features/chat/data/services/chat_service.dart`](../lib/features/chat/data/services/chat_service.dart) | ✅ Service (ChatService) |
 | `✏️ Edited` | [`lib/features/chat/presentation/screens/campus_chat_screen.dart`](../lib/features/chat/presentation/screens/campus_chat_screen.dart) | 🎨 Screen UI (CampusChatScreen) |
@@ -15,10 +17,6 @@
 | `✏️ Edited` | [`lib/features/dashboard/presentation/screens/dashboard_shell.dart`](../lib/features/dashboard/presentation/screens/dashboard_shell.dart) | 🎨 Top AppBar, Home/Admin/Profile tabs & Copilot sheet |
 | `✏️ Edited` | [`lib/core/network/auth_interceptor.dart`](../lib/core/network/auth_interceptor.dart) | ✅ Auto Bearer token attach, cookies & 401 refresh |
 | `✏️ Edited` | [`web/index.html`](../web/index.html) | Project file |
-| `✏️ Edited` | [`lib/features/auth/data/models/user_model.dart`](../lib/features/auth/data/models/user_model.dart) | ✅ Campus UserModel (role, university, profile) |
-| `✏️ Edited` | [`lib/features/auth/presentation/controllers/auth_controller.dart`](../lib/features/auth/presentation/controllers/auth_controller.dart) | ✅ Multi-step AuthController & AuthFlowController |
-| `✏️ Edited` | [`lib/features/chat/presentation/widgets/calls_and_status_widgets.dart`](../lib/features/chat/presentation/widgets/calls_and_status_widgets.dart) | 🎨 UI widget (FlutterCallsHistoryAndLinksSection) |
-| `✏️ Edited` | [`lib/features/chat/presentation/widgets/commerce_event_widgets.dart`](../lib/features/chat/presentation/widgets/commerce_event_widgets.dart) | 🎨 UI widget |
 
 ---
 
@@ -68,7 +66,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │   ├── data/                                  # Auth API calls, models & token repository
 │   │   │   │   ├── models/                            # Auth & user data models
 │   │   │   │   │   ├── auth_models.dart               # ✅ Domain resolution, OTP & onboarding payloads
-│   │   │   │   │   └── user_model.dart                # ✅ Campus UserModel (role, university, profile) [Edited]
+│   │   │   │   │   └── user_model.dart                # ✅ Campus UserModel (role, university, profile)
 │   │   │   │   ├── services/                          # REST auth service & platform-safe Google OAuth
 │   │   │   │   │   ├── auth_api_service.dart          # ✅ Login, register, OTP, password reset & domain check calls
 │   │   │   │   │   ├── google_oauth_service_io.dart   # ✅ Android deep-link & Windows loopback Google OAuth
@@ -77,7 +75,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │   │   └── auth_repository.dart               # ✅ Connects Auth API endpoints to secure storage
 │   │   │   └── presentation/                          # Auth controllers, screen & UI widgets
 │   │   │       ├── controllers/                       # Riverpod auth state management
-│   │   │       │   └── auth_controller.dart           # ✅ Multi-step AuthController & AuthFlowController [Edited]
+│   │   │       │   └── auth_controller.dart           # ✅ Multi-step AuthController & AuthFlowController
 │   │   │       ├── screens/                           # Auth screens
 │   │   │       │   └── login_screen.dart              # 🎨 Main Auth card, OTP/Reset views & Desktop split showcase
 │   │   │       └── widgets/                           # Auth UI components
@@ -101,8 +99,8 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │       │   └── campus_chat_screen.dart        # 🎨 Screen UI (CampusChatScreen) [Edited]
 │   │   │       └── widgets/                           # 🎨 Reusable UI widgets
 │   │   │           ├── adaptive_video_call_sheet.dart   # 🎨 UI widget
-│   │   │           ├── calls_and_status_widgets.dart  # 🎨 UI widget (FlutterCallsHistoryAndLinksSection) [Edited]
-│   │   │           ├── commerce_event_widgets.dart    # 🎨 UI widget [Edited]
+│   │   │           ├── calls_and_status_widgets.dart  # 🎨 UI widget (FlutterCallsHistoryAndLinksSection)
+│   │   │           ├── commerce_event_widgets.dart    # 🎨 UI widget
 │   │   │           ├── northstar_circle_panels.dart   # 🎨 UI widget
 │   │   │           ├── northstar_communities_workbench.dart   # 🎨 UI widget
 │   │   │           ├── rich_media_sheets.dart         # 🎨 UI widget
@@ -134,7 +132,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   ├── freelance/                                 # Feature module folder
 │   │   │   ├── data/                                  # Data layer
 │   │   │   │   ├── models/                            # Data models
-│   │   │   │   │   └── freelance_models.dart          # ✅ Model (GigProposalModel)
+│   │   │   │   │   └── freelance_models.dart          # ✅ Model (GigProposalModel) [Edited]
 │   │   │   │   └── services/                          # API & platform services
 │   │   │   │       └── freelance_service.dart         # ✅ Service (FreelanceService)
 │   │   │   └── presentation/                          # UI presentation layer
@@ -142,7 +140,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │       │   └── campus_freelance_screen.dart   # 🎨 Screen UI (CampusFreelanceScreen) [Edited]
 │   │   │       └── widgets/                           # 🎨 Reusable UI widgets
 │   │   │           ├── northstar_contract_room_sheet.dart   # 🎨 UI widget (NorthstarContractRoomPanel)
-│   │   │           ├── northstar_role_panels.dart     # 🎨 UI widget (NorthstarClientPanel)
+│   │   │           ├── northstar_role_panels.dart     # 🎨 UI widget (NorthstarClientPanel) [Edited]
 │   │   │           └── workflow_v2_panels.dart        # 🎨 Unified Upwork × Fiverr Mobile V2 Panel: [Edited]
 │   │   └── settings/                                  # Feature module folder
 │   │       └── presentation/                          # UI presentation layer
