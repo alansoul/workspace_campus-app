@@ -7,16 +7,13 @@
 
 | Status | File | What It Is For |
 | :--- | :--- | :--- |
-| `✏️ Edited` | [`lib/core/network/auth_interceptor.dart`](../lib/core/network/auth_interceptor.dart) | ✅ Auto Bearer token attach, cookies & 401 refresh |
-| `✏️ Edited` | [`lib/features/auth/data/auth_repository.dart`](../lib/features/auth/data/auth_repository.dart) | ✅ Connects Auth API endpoints to secure storage |
 | `✏️ Edited` | [`lib/features/freelance/data/models/freelance_models.dart`](../lib/features/freelance/data/models/freelance_models.dart) | ✅ Model (GigProposalModel) |
 | `✏️ Edited` | [`lib/features/freelance/presentation/screens/campus_freelance_screen.dart`](../lib/features/freelance/presentation/screens/campus_freelance_screen.dart) | 🎨 Screen UI (CampusFreelanceScreen) |
+| `✏️ Edited` | [`lib/core/network/auth_interceptor.dart`](../lib/core/network/auth_interceptor.dart) | ✅ Auto Bearer token attach, cookies & 401 refresh |
+| `✏️ Edited` | [`lib/features/auth/data/auth_repository.dart`](../lib/features/auth/data/auth_repository.dart) | ✅ Connects Auth API endpoints to secure storage |
 | `✏️ Edited` | [`lib/features/freelance/presentation/widgets/northstar_role_panels.dart`](../lib/features/freelance/presentation/widgets/northstar_role_panels.dart) | 🎨 UI widget (NorthstarClientPanel) |
 | `✏️ Edited` | [`lib/features/freelance/presentation/widgets/workflow_v2_panels.dart`](../lib/features/freelance/presentation/widgets/workflow_v2_panels.dart) | 🎨 Unified Upwork × Fiverr Mobile V2 Panel: |
 | `✏️ Edited` | [`lib/features/chat/data/services/chat_service.dart`](../lib/features/chat/data/services/chat_service.dart) | ✅ Service (ChatService) |
-| `✏️ Edited` | [`lib/features/chat/presentation/screens/campus_chat_screen.dart`](../lib/features/chat/presentation/screens/campus_chat_screen.dart) | 🎨 Screen UI (CampusChatScreen) |
-| `✏️ Edited` | [`lib/features/chat/presentation/widgets/voice_note_widgets.dart`](../lib/features/chat/presentation/widgets/voice_note_widgets.dart) | 🎨 UI widget (FlutterVoiceRecorderBar) |
-| `✏️ Edited` | [`lib/features/dashboard/presentation/screens/dashboard_shell.dart`](../lib/features/dashboard/presentation/screens/dashboard_shell.dart) | 🎨 Top AppBar, Home/Admin/Profile tabs & Copilot sheet |
 
 ---
 
@@ -96,7 +93,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │   │       └── chat_service.dart              # ✅ Service (ChatService) [Edited]
 │   │   │   └── presentation/                          # UI presentation layer
 │   │   │       ├── screens/                           # 🎨 Screen UI pages
-│   │   │       │   └── campus_chat_screen.dart        # 🎨 Screen UI (CampusChatScreen) [Edited]
+│   │   │       │   └── campus_chat_screen.dart        # 🎨 Screen UI (CampusChatScreen)
 │   │   │       └── widgets/                           # 🎨 Reusable UI widgets
 │   │   │           ├── adaptive_video_call_sheet.dart   # 🎨 UI widget
 │   │   │           ├── calls_and_status_widgets.dart  # 🎨 UI widget (FlutterCallsHistoryAndLinksSection)
@@ -104,7 +101,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │           ├── northstar_circle_panels.dart   # 🎨 UI widget
 │   │   │           ├── northstar_communities_workbench.dart   # 🎨 UI widget
 │   │   │           ├── rich_media_sheets.dart         # 🎨 UI widget
-│   │   │           ├── voice_note_widgets.dart        # 🎨 UI widget (FlutterVoiceRecorderBar) [Edited]
+│   │   │           ├── voice_note_widgets.dart        # 🎨 UI widget (FlutterVoiceRecorderBar)
 │   │   │           └── whatsapp_emoji_picker.dart     # 🎨 UI widget (_EmojiItem)
 │   │   ├── copilot/                                   # Feature module folder
 │   │   │   ├── data/                                  # Data layer
@@ -122,7 +119,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   ├── dashboard/                                 # ✅ Post-login Home Hub, Bottom Nav, Cards & Starter Modules
 │   │   │   └── presentation/                          # Dashboard screens & cards
 │   │   │       ├── screens/                           # Dashboard pages
-│   │   │       │   ├── dashboard_shell.dart           # 🎨 Top AppBar, Home/Admin/Profile tabs & Copilot sheet [Edited]
+│   │   │       │   ├── dashboard_shell.dart           # 🎨 Top AppBar, Home/Admin/Profile tabs & Copilot sheet
 │   │   │       │   └── module_screens.dart            # 🎨 Starter screens for Academics, Channels & Freelance
 │   │   │       └── widgets/                           # Dashboard cards & overlays
 │   │   │           ├── capsule_card.dart              # 🎨 Feature launcher gradient cards
