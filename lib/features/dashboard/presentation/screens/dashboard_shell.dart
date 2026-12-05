@@ -7,6 +7,7 @@ import 'package:campus_mobile/features/academics/presentation/screens/campus_aca
 import 'package:campus_mobile/features/academics/presentation/widgets/academics_dialogs.dart';
 import 'package:campus_mobile/features/admin/presentation/views/admin_console_view.dart';
 import 'package:campus_mobile/features/auth/presentation/controllers/auth_controller.dart';
+import 'package:campus_mobile/features/chat/presentation/widgets/commerce_event_widgets.dart';
 import 'package:campus_mobile/features/copilot/presentation/screens/mochi_copilot_sheet.dart';
 import 'package:campus_mobile/features/settings/presentation/screens/mochi_settings_screen.dart';
 import 'package:campus_mobile/shared/widgets/northstar_logo.dart';
@@ -507,19 +508,10 @@ class _ProfileView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     if (user == null) return const SizedBox.shrink();
 
-    final isDark = AppColors.isDark(context);
     final card = AppColors.card(context);
     final border = AppColors.cardBorder(context);
     final textMain = AppColors.textMain(context);
     final textMuted = AppColors.textMuted(context);
-
-    final initials = (user.fullName as String)
-        .trim()
-        .split(RegExp(r'\s+'))
-        .where((s) => s.isNotEmpty)
-        .take(2)
-        .map((s) => s[0].toUpperCase())
-        .join();
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 118),
@@ -533,19 +525,10 @@ class _ProfileView extends ConsumerWidget {
           ),
           child: Column(
             children: [
-              CircleAvatar(
-                radius: 36,
-                backgroundColor: isDark
-                    ? Colors.white.withValues(alpha: 0.14)
-                    : Colors.white,
-                child: Text(
-                  initials.isEmpty ? 'N' : initials,
-                  style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                    color: textMain,
-                  ),
-                ),
+              CircleAvatarWidget(
+                avatarUrl: user.avatarUrl,
+                name: (user.fullName as String).isEmpty ? 'N' : user.fullName as String,
+                size: 72,
               ),
               const SizedBox(height: 14),
               Text(
