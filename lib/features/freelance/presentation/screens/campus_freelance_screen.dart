@@ -1257,14 +1257,41 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    FilledButton(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: _nsEmerald,
-                        foregroundColor: Colors.white,
-                      ),
-                      onPressed: () =>
-                          _openMarketplaceApplyDialog(service, job),
-                      child: const Text('Apply'),
+                    Builder(
+                      builder: (ctx) {
+                        final currentUserId =
+                            (ref.watch(authControllerProvider).valueOrNull?.id ?? '');
+                        final isOwnJob =
+                            currentUserId.isNotEmpty && job.clientId == currentUserId;
+                        final alreadyApplied = service.myProposals.any(
+                          (p) =>
+                              p.jobId == job.id &&
+                              p.status != 'WITHDRAWN' &&
+                              p.status != 'DECLINED' &&
+                              p.status != 'EXPIRED',
+                        );
+                        if (isOwnJob) {
+                          return OutlinedButton(
+                            onPressed: () => setState(() => _activeTab = 4),
+                            child: const Text('Your Brief'),
+                          );
+                        }
+                        if (alreadyApplied) {
+                          return FilledButton.tonal(
+                            onPressed: null,
+                            child: const Text('Proposal Sent'),
+                          );
+                        }
+                        return FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: _nsEmerald,
+                            foregroundColor: Colors.white,
+                          ),
+                          onPressed: () =>
+                              _openMarketplaceApplyDialog(service, job),
+                          child: const Text('Apply'),
+                        );
+                      },
                     ),
                   ],
                 ),
