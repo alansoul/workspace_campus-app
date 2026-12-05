@@ -360,6 +360,7 @@ FreelanceMetrics computeFreelanceMetrics(
 
 class MarketplaceJobModel {
   final String id;
+  final String clientId;
   final String title;
   final String description;
   final String category;
@@ -378,6 +379,7 @@ class MarketplaceJobModel {
 
   const MarketplaceJobModel({
     required this.id,
+    this.clientId = '',
     required this.title,
     required this.description,
     required this.category,
@@ -401,8 +403,13 @@ class MarketplaceJobModel {
   factory MarketplaceJobModel.fromJson(Map<String, dynamic> json) {
     final skillsRaw = json['requiredSkills'];
     final matchMap = json['match'];
+    final clientMap = json['client'];
+    final parsedClientId = (json['clientId'] as String?) ??
+        (clientMap is Map<String, dynamic> ? (clientMap['id'] as String?) : null) ??
+        '';
     return MarketplaceJobModel(
       id: (json['id'] as String?) ?? '',
+      clientId: parsedClientId,
       title: (json['title'] as String?) ?? 'Untitled Project',
       description: (json['description'] as String?) ?? '',
       category: (json['category'] as String?) ?? 'Fullstack',
@@ -428,6 +435,7 @@ class MarketplaceJobModel {
 
 class MarketplaceProposalModel {
   final String id;
+  final String jobId;
   final String jobTitle;
   final int bidAmountMinor;
   final int deliveryDays;
@@ -439,6 +447,7 @@ class MarketplaceProposalModel {
 
   const MarketplaceProposalModel({
     required this.id,
+    this.jobId = '',
     required this.jobTitle,
     required this.bidAmountMinor,
     required this.deliveryDays,
@@ -463,8 +472,12 @@ class MarketplaceProposalModel {
         if (v is num) breakdown[k.toString()] = v;
       });
     }
+    final resolvedJobId = (json['jobId'] as String?) ??
+        (job is Map<String, dynamic> ? (job['id'] as String?) : null) ??
+        '';
     return MarketplaceProposalModel(
       id: (json['id'] as String?) ?? '',
+      jobId: resolvedJobId,
       jobTitle: job is Map<String, dynamic>
           ? (job['title'] as String?) ?? 'Project Proposal'
           : 'Project Proposal',
