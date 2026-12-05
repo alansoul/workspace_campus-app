@@ -4,6 +4,7 @@ class UserModel {
   final String username;
   final String fullName;
   final String role;
+  final String? avatarUrl;
   final String? universityId;
   final String? universityName;
   final String? branch;
@@ -28,6 +29,7 @@ class UserModel {
     required this.username,
     required this.fullName,
     required this.role,
+    this.avatarUrl,
     this.universityId,
     this.universityName,
     this.branch,
@@ -49,6 +51,8 @@ class UserModel {
 
   UserModel copyWith({
     String? activeWorkspaceMode,
+    String? avatarUrl,
+    bool clearAvatar = false,
   }) {
     return UserModel(
       id: id,
@@ -56,6 +60,7 @@ class UserModel {
       username: username,
       fullName: fullName,
       role: role,
+      avatarUrl: clearAvatar ? null : (avatarUrl ?? this.avatarUrl),
       universityId: universityId,
       universityName: universityName,
       branch: branch,
@@ -93,6 +98,7 @@ class UserModel {
           (json['name'] as String?) ??
           fallbackUsername,
       role: roleStr,
+      avatarUrl: json['avatarUrl'] as String?,
       universityId: json['universityId'] as String?,
       universityName: json['universityName'] as String?,
       branch: json['branch'] as String?,

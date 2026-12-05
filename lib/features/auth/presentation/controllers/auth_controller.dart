@@ -44,6 +44,18 @@ class AuthController extends StateNotifier<AsyncValue<UserModel?>> {
     state = AsyncValue.data(user);
   }
 
+  void setAvatarUrl(String? avatarUrl) {
+    final current = state.valueOrNull;
+    if (current == null) return;
+    final clean = avatarUrl?.trim() ?? '';
+    state = AsyncValue.data(
+      current.copyWith(
+        avatarUrl: clean.isEmpty ? null : clean,
+        clearAvatar: clean.isEmpty,
+      ),
+    );
+  }
+
   Future<String?> updateProfileFields(Map<String, dynamic> payload) async {
     try {
       final data = await _api.updateProfile(payload);

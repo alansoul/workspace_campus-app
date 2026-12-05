@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -34,6 +36,26 @@ Color chatWallpaperBackground(BuildContext context, String themeId) {
       return isDark ? const Color(0xFF1E1311) : const Color(0xFFFFF3EC);
     default:
       return AppColors.bg(context);
+  }
+}
+
+final Map<String, Uint8List> _dataUriAvatarCache = <String, Uint8List>{};
+
+Uint8List? _decodeDataUriImage(String dataUri) {
+  final cached = _dataUriAvatarCache[dataUri];
+  if (cached != null) return cached;
+  final comma = dataUri.indexOf(',');
+  if (comma < 0) return null;
+  try {
+    final decoded = base64Decode(dataUri.substring(comma + 1));
+    if (decoded.isEmpty) return null;
+    if (_dataUriAvatarCache.length > 100) {
+      _dataUriAvatarCache.clear();
+    }
+    _dataUriAvatarCache[dataUri] = decoded;
+    return decoded;
+  } catch (_) {
+    return null;
   }
 }
 
@@ -89,8 +111,22 @@ class CircleAvatarWidget extends StatelessWidget {
       ),
     );
 
-    if (resolved.isEmpty || resolved.startsWith('data:')) {
+    if (resolved.isEmpty) {
       return fallback();
+    }
+
+    if (resolved.startsWith('data:')) {
+      final bytes = _decodeDataUriImage(resolved);
+      if (bytes == null) return fallback();
+      return ClipOval(
+        child: Image.memory(
+          bytes,
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => fallback(),
+        ),
+      );
     }
 
     return ClipOval(

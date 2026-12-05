@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -6,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../data/models/chat_models.dart';
 import '../../data/services/chat_service.dart';
+import 'commerce_event_widgets.dart';
 
 class FlutterCallsHistoryAndLinksSection extends StatefulWidget {
   final ChatService chat;
@@ -290,19 +292,26 @@ class _FlutterAvatarDpCardState extends State<FlutterAvatarDpCard> {
   Future<void> _pickAndUploadDp() async {
     final picked = await ImagePicker().pickImage(
       source: ImageSource.gallery,
-      imageQuality: 85,
+      maxWidth: 256,
+      maxHeight: 256,
+      imageQuality: 78,
     );
     if (picked == null || !mounted) return;
     setState(() => _uploading = true);
     try {
       final bytes = await picked.readAsBytes();
-      final uploaded = await widget.chat.uploadAttachmentBytes(
-        bytes: bytes,
-        fileName: picked.name.isNotEmpty ? picked.name : 'avatar.jpg',
-      );
-      final url = uploaded?['fileUrl']?.toString();
-      if (url != null) {
-        await widget.chat.updateCircleProfile(avatarUrl: url);
+      final base64Uri = 'data:image/jpeg;base64,${base64Encode(bytes)}';
+      if (base64Uri.length <= 135000) {
+        await widget.chat.updateCircleProfile(avatarUrl: base64Uri);
+      } else {
+        final uploaded = await widget.chat.uploadAttachmentBytes(
+          bytes: bytes,
+          fileName: picked.name.isNotEmpty ? picked.name : 'avatar.jpg',
+        );
+        final url = uploaded?['fileUrl']?.toString();
+        if (url != null) {
+          await widget.chat.updateCircleProfile(avatarUrl: url);
+        }
       }
     } finally {
       if (mounted) setState(() => _uploading = false);
@@ -312,10 +321,6 @@ class _FlutterAvatarDpCardState extends State<FlutterAvatarDpCard> {
   @override
   Widget build(BuildContext context) {
     final me = widget.chat.circleMe;
-    final avatarUrl = widget.chat.resolveMediaUrl(me?.avatarUrl);
-    final initials = (me?.fullName ?? 'ME').trim().isNotEmpty
-        ? (me?.fullName ?? 'ME').trim().substring(0, 1).toUpperCase()
-        : 'M';
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -327,21 +332,10 @@ class _FlutterAvatarDpCardState extends State<FlutterAvatarDpCard> {
       ),
       child: Row(
         children: [
-          CircleAvatar(
-            radius: 26,
-            backgroundColor: AppColors.accentEmerald,
-            backgroundImage:
-                avatarUrl != null && avatarUrl.isNotEmpty ? NetworkImage(avatarUrl) : null,
-            child: avatarUrl == null || avatarUrl.isEmpty
-                ? Text(
-                    initials,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 18,
-                    ),
-                  )
-                : null,
+          CircleAvatarWidget(
+            avatarUrl: me?.avatarUrl,
+            name: me?.fullName ?? 'Me',
+            size: 52,
           ),
           const SizedBox(width: 14),
           Expanded(
