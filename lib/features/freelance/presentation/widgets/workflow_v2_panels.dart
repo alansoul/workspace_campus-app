@@ -24,12 +24,18 @@ class _NorthstarWorkflowV2PanelState
   static const _emeraldSoft = Color(0xFFEDF8EB);
   static const _categories = [
     'All',
-    'Development',
-    'Design',
-    'AI & Automation',
-    'Writing',
-    'Video & Animation',
-    'Consulting',
+    'Software & Web Development',
+    'Mobile & Cross-Platform',
+    'AI, Data Science & Analytics',
+    'Design, UI/UX & Branding',
+    'Video Editing, Motion & Photography',
+    'Writing, Copywriting & Translation',
+    'Digital Marketing, SEO & Social Media',
+    'Tutoring, Research & Academic Help',
+    'Finance, Accounting & Legal Docs',
+    'Business Ops, VA & Data Entry',
+    'CAD, 3D & Hardware Engineering',
+    'Events, Campus Logistics & General Work',
   ];
 
   int _subTab = 0; // 0: Services, 1: Orders, 2: Portfolio & Level, 3: AI Copilot
@@ -133,7 +139,8 @@ class _NorthstarWorkflowV2PanelState
     final basicCtrl = TextEditingController(text: '999');
     final stdCtrl = TextEditingController(text: '2999');
     final premCtrl = TextEditingController(text: '6999');
-    String cat = 'Development';
+    final customCatCtrl = TextEditingController();
+    String cat = _categories[1];
     bool saving = false;
 
     await showDialog<void>(
@@ -149,25 +156,35 @@ class _NorthstarWorkflowV2PanelState
                   controller: titleCtrl,
                   decoration: const InputDecoration(
                     labelText: 'Service Title',
-                    hintText: 'I will build a Flutter or Next.js app',
+                    hintText: 'e.g. I will edit your video, design UI, or build an app',
                   ),
                 ),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
                   initialValue: cat,
-                  items: const [
-                    'Development',
-                    'Design',
-                    'AI & Automation',
-                    'Writing',
-                    'Video & Animation',
-                    'Consulting',
-                  ]
-                      .map((c) => DropdownMenuItem(value: c, child: Text(c)))
-                      .toList(),
-                  onChanged: (v) => setDlg(() => cat = v ?? 'Development'),
-                  decoration: const InputDecoration(labelText: 'Category'),
+                  isExpanded: true,
+                  items: [
+                    ..._categories
+                        .where((c) => c != 'All')
+                        .map((c) => DropdownMenuItem(value: c, child: Text(c, overflow: TextOverflow.ellipsis))),
+                    const DropdownMenuItem(
+                      value: '__CUSTOM__',
+                      child: Text('Other (Enter custom work type)'),
+                    ),
+                  ],
+                  onChanged: (v) => setDlg(() => cat = v ?? _categories[1]),
+                  decoration: const InputDecoration(labelText: 'Category (any work type)'),
                 ),
+                if (cat == '__CUSTOM__') ...[
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: customCatCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Custom category',
+                      hintText: 'e.g. Tax Filing, Podcast Editing, CAD',
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 8),
                 TextField(
                   controller: descCtrl,
@@ -227,11 +244,16 @@ class _NorthstarWorkflowV2PanelState
                         final b = (int.tryParse(basicCtrl.text) ?? 999) * 100;
                         final s = (int.tryParse(stdCtrl.text) ?? 2999) * 100;
                         final p = (int.tryParse(premCtrl.text) ?? 6999) * 100;
+                        final resolvedCategory = cat == '__CUSTOM__'
+                            ? (customCatCtrl.text.trim().isEmpty
+                                ? 'Events, Campus Logistics & General Work'
+                                : customCatCtrl.text.trim())
+                            : cat;
                         await dio.post<dynamic>(
                           '/freelance/services',
                           data: {
                             'title': titleCtrl.text.trim(),
-                            'category': cat,
+                            'category': resolvedCategory,
                             'description': descCtrl.text.trim(),
                             'packages': [
                               {
