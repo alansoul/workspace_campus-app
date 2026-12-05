@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../data/models/chat_models.dart';
 import '../../data/services/chat_service.dart';
+import 'commerce_event_widgets.dart';
 
 Future<void> showAttachmentTraySheet({
   required BuildContext context,
@@ -129,6 +130,30 @@ Future<void> showAttachmentTraySheet({
                   onTap: () async {
                     Navigator.of(sheetCtx).pop();
                     await _showPollSheet(context: context, chat: chat);
+                  },
+                ),
+                _TrayOption(
+                  icon: Icons.currency_rupee_rounded,
+                  label: 'Payment',
+                  color: const Color(0xFF008069),
+                  onTap: () async {
+                    Navigator.of(sheetCtx).pop();
+                    await showPaymentRequestDialog(
+                      context: context,
+                      chat: chat,
+                    );
+                  },
+                ),
+                _TrayOption(
+                  icon: Icons.event_rounded,
+                  label: 'Event',
+                  color: const Color(0xFF4F46E5),
+                  onTap: () async {
+                    Navigator.of(sheetCtx).pop();
+                    await showCreateEventDialog(
+                      context: context,
+                      chat: chat,
+                    );
                   },
                 ),
                 _TrayOption(
@@ -974,6 +999,8 @@ class RichMessageCardWidget extends StatelessWidget {
     'LOCATION',
     'CONTACT',
     'POLL',
+    'PAYMENT_REQUEST',
+    'EVENT',
   }.contains(msg.messageType.toUpperCase());
 
   @override
@@ -981,6 +1008,19 @@ class RichMessageCardWidget extends StatelessWidget {
     final type = msg.messageType.toUpperCase();
     final meta = msg.metadata ?? const <String, dynamic>{};
 
+    if (type == 'PAYMENT_REQUEST' && msg.paymentRequest != null) {
+      return FlutterPaymentRequestCard(
+        chat: chat,
+        payment: msg.paymentRequest!,
+        isMe: isMe,
+      );
+    }
+    if (type == 'EVENT' && msg.eventCard != null) {
+      return FlutterEventCardWidget(
+        chat: chat,
+        event: msg.eventCard!,
+      );
+    }
     if (type == 'POLL' && msg.poll != null) {
       return _buildPollCard(context, msg.poll!);
     }

@@ -12,6 +12,7 @@ import 'package:campus_mobile/features/chat/data/services/chat_service.dart';
 import 'package:campus_mobile/features/chat/presentation/screens/campus_chat_screen.dart';
 import 'package:campus_mobile/features/chat/presentation/widgets/adaptive_video_call_sheet.dart';
 import 'package:campus_mobile/features/chat/presentation/widgets/calls_and_status_widgets.dart';
+import 'package:campus_mobile/features/chat/presentation/widgets/commerce_event_widgets.dart';
 import 'package:campus_mobile/features/chat/presentation/widgets/rich_media_sheets.dart';
 import 'package:campus_mobile/features/chat/presentation/widgets/whatsapp_emoji_picker.dart';
 
@@ -1200,6 +1201,122 @@ void main() {
       expect(find.text('Display Picture (DP)'), findsOneWidget);
       expect(find.text('24h Status Updates'), findsOneWidget);
       expect(find.text('Add Status'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Phase 6 & 7 Flutter UPI Payment/Event cards, org filters, themes, and universal DP avatars render cleanly',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1440, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final parsedPayMsg = ChatMessageModel.fromJson({
+        'id': 'msg-pay-1',
+        'channelId': 'dm-1',
+        'senderId': 'u-2',
+        'senderName': 'Priya Nair',
+        'senderAvatarUrl': null,
+        'content': '₹499.00 UPI payment request',
+        'messageType': 'PAYMENT_REQUEST',
+        'createdAt': DateTime.now().toIso8601String(),
+        'paymentRequest': {
+          'id': 'pay-1',
+          'channelId': 'dm-1',
+          'messageId': 'msg-pay-1',
+          'requesterId': 'u-2',
+          'upiId': 'priya@okaxis',
+          'payeeName': 'Priya Nair',
+          'amountPaise': 49900,
+          'amountRupees': '499.00',
+          'note': 'Lab Kit Split',
+          'escrowContractId': 'escrow-99',
+          'status': 'PENDING',
+          'upiUri': 'upi://pay?pa=priya%40okaxis&pn=Priya+Nair&am=499.00&cu=INR',
+        },
+      });
+      expect(parsedPayMsg.paymentRequest?.amountRupees, '499.00');
+
+      final parsedEventMsg = ChatMessageModel.fromJson({
+        'id': 'msg-evt-1',
+        'channelId': 'dm-1',
+        'senderId': 'u-1',
+        'senderName': 'Jason',
+        'content': '📅 Event: Pitch Night',
+        'messageType': 'EVENT',
+        'createdAt': DateTime.now().toIso8601String(),
+        'eventCard': {
+          'id': 'evt-1',
+          'channelId': 'dm-1',
+          'messageId': 'msg-evt-1',
+          'creatorId': 'u-1',
+          'title': 'Hackathon Pitch Night',
+          'location': 'Main Auditorium',
+          'startsAt': '2026-12-10T18:00:00.000Z',
+          'goingCount': 3,
+          'maybeCount': 1,
+          'declinedCount': 0,
+          'myResponse': 'GOING',
+        },
+      });
+      expect(parsedEventMsg.eventCard?.goingCount, 3);
+
+      final service = ChatService(
+        dio: Dio(),
+        storage: SecureStorageService(const FlutterSecureStorage()),
+        autoInit: false,
+      );
+      const dm = ChatChannelModel(
+        id: 'dm-1',
+        name: 'dm:u1:u2',
+        isDirect: true,
+        unreadCount: 2,
+        userState: ConversationUserStateModel(
+          isPinned: true,
+          isFavorite: true,
+          chatTheme: 'emerald',
+        ),
+        friend: ChatSenderModel(
+          id: 'u-2',
+          fullName: 'Priya Nair',
+          username: 'priya',
+          role: 'STUDENT',
+        ),
+      );
+      const archivedCh = ChatChannelModel(
+        id: 'ch-arch',
+        name: 'old-archive',
+        userState: ConversationUserStateModel(isArchived: true),
+      );
+      service.channels = const [archivedCh];
+      service.directChats = const [dm];
+      service.currentChannel = dm;
+      service.messages = [parsedPayMsg, parsedEventMsg];
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authRepositoryProvider.overrideWithValue(_StubAuthRepository()),
+            chatServiceProvider.overrideWith((ref) => service),
+          ],
+          child: const MaterialApp(home: CampusChatScreen()),
+        ),
+      );
+      await tester.pump();
+
+      // Payment & Event cards + Universal DP widgets + Wallpaper button
+      expect(find.text('₹499.00'), findsOneWidget);
+      expect(find.text('Escrow Ref: escrow-99'), findsOneWidget);
+      expect(find.text('Hackathon Pitch Night'), findsOneWidget);
+      expect(find.text('Going (3)'), findsOneWidget);
+      expect(find.byType(CircleAvatarWidget), findsWidgets);
+      expect(find.byTooltip('Chat wallpaper theme'), findsOneWidget);
+
+      // Archived channel hidden by default, shown under Archived filter
+      expect(find.text('old-archive'), findsNothing);
+      await tester.tap(find.text('Archived'));
+      await tester.pump();
+      expect(find.text('old-archive'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
