@@ -7,8 +7,21 @@ import '../storage/secure_storage_service.dart';
 class AuthInterceptor extends QueuedInterceptor {
   final SecureStorageService _storage;
   final Dio _dio;
+  late final Dio _refreshDio;
 
-  AuthInterceptor(this._storage, this._dio);
+  AuthInterceptor(this._storage, this._dio) {
+    // Dedicated bare Dio instance without AuthInterceptor so token refresh
+    // NEVER deadlocks QueuedInterceptor or recurses into infinite 401 loops.
+    _refreshDio = Dio(
+      BaseOptions(
+        baseUrl: _dio.options.baseUrl,
+        connectTimeout: const Duration(seconds: 25),
+        receiveTimeout: const Duration(seconds: 25),
+        contentType: 'application/json',
+        responseType: ResponseType.json,
+      ),
+    );
+  }
 
   @override
   Future<void> onRequest(RequestOptions options, RequestInterceptorHandler handler) async {
@@ -49,33 +62,44 @@ class AuthInterceptor extends QueuedInterceptor {
 
   @override
   Future<void> onError(DioException err, ErrorInterceptorHandler handler) async {
+    final alreadyRetried = err.requestOptions.extra['_authRetried'] == true;
     if (err.response?.statusCode == 401 &&
+        !alreadyRetried &&
         !err.requestOptions.path.contains(ApiEndpoints.login) &&
         !err.requestOptions.path.contains(ApiEndpoints.refresh)) {
       final refreshToken = await _storage.getRefreshToken();
       if (refreshToken != null && refreshToken.isNotEmpty) {
         try {
-          final refreshResponse = await _dio.post(
+          final refreshResponse = await _refreshDio.post<dynamic>(
             ApiEndpoints.refresh,
             options: Options(headers: {'x-refresh-token': refreshToken}),
           );
 
           if (refreshResponse.statusCode == 200) {
-            final bodyToken = refreshResponse.data is Map
-                ? (refreshResponse.data as Map)['accessToken']
+            final bodyMap = refreshResponse.data is Map
+                ? (refreshResponse.data as Map)
                 : null;
+            final bodyToken = bodyMap?['accessToken'] ?? bodyMap?['token'];
+            final bodyRefresh = bodyMap?['refreshToken'];
             final newAccessToken =
                 (bodyToken is String && bodyToken.isNotEmpty)
                     ? bodyToken
                     : await _storage.getAccessToken();
             if (newAccessToken != null && newAccessToken.isNotEmpty) {
-              await _storage.saveTokens(accessToken: newAccessToken);
+              await _storage.saveTokens(
+                accessToken: newAccessToken,
+                refreshToken: bodyRefresh is String && bodyRefresh.isNotEmpty
+                    ? bodyRefresh
+                    : null,
+              );
               final retryOptions = err.requestOptions;
+              retryOptions.extra['_authRetried'] = true;
               retryOptions.headers['Authorization'] = 'Bearer $newAccessToken';
-              final response = await _dio.fetch(retryOptions);
+              final response = await _refreshDio.fetch<dynamic>(retryOptions);
               return handler.resolve(response);
             }
           }
+          await _storage.clearAll();
         } catch (_) {
           await _storage.clearAll();
         }
