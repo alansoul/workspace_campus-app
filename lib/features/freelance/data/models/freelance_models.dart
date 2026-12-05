@@ -609,6 +609,9 @@ class RoleAnalyticsModel {
   final int loggedMinutes;
   final double averageRating;
   final int totalReviewsReceived;
+  final Map<String, int> clientMilestoneBreakdown;
+  final Map<String, int> freelancerMilestoneBreakdown;
+  final List<Map<String, dynamic>> monthlySeries;
 
   const RoleAnalyticsModel({
     this.jobsPosted = 0,
@@ -625,11 +628,31 @@ class RoleAnalyticsModel {
     this.loggedMinutes = 0,
     this.averageRating = 0,
     this.totalReviewsReceived = 0,
+    this.clientMilestoneBreakdown = const {},
+    this.freelancerMilestoneBreakdown = const {},
+    this.monthlySeries = const [],
   });
 
   factory RoleAnalyticsModel.fromJson(Map<String, dynamic> json) {
     final c = (json['client'] as Map<String, dynamic>?) ?? const {};
     final f = (json['freelancer'] as Map<String, dynamic>?) ?? const {};
+    Map<String, int> parseBreakdown(dynamic raw) {
+      if (raw is! Map) return const {};
+      return {
+        'funded': (raw['funded'] as num?)?.toInt() ?? 0,
+        'submitted': (raw['submitted'] as num?)?.toInt() ?? 0,
+        'settled': (raw['settled'] as num?)?.toInt() ?? 0,
+        'pending': (raw['pending'] as num?)?.toInt() ?? 0,
+      };
+    }
+
+    final rawSeries = json['monthlySeries'] is List
+        ? (json['monthlySeries'] as List)
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList()
+        : const <Map<String, dynamic>>[];
+
     return RoleAnalyticsModel(
       jobsPosted: (c['jobsPosted'] as num?)?.toInt() ?? 0,
       openJobs: (c['openJobs'] as num?)?.toInt() ?? 0,
@@ -645,6 +668,9 @@ class RoleAnalyticsModel {
       loggedMinutes: (f['loggedMinutes'] as num?)?.toInt() ?? 0,
       averageRating: (f['averageRating'] as num?)?.toDouble() ?? 0.0,
       totalReviewsReceived: (f['totalReviewsReceived'] as num?)?.toInt() ?? 0,
+      clientMilestoneBreakdown: parseBreakdown(c['milestoneBreakdown']),
+      freelancerMilestoneBreakdown: parseBreakdown(f['milestoneBreakdown']),
+      monthlySeries: rawSeries,
     );
   }
 }

@@ -1045,6 +1045,34 @@ class _NorthstarInsightsProfilePanelState
                   ),
                 ],
               ),
+              const SizedBox(height: 14),
+              Text(
+                'Monthly Cashflow Trend (6 Months)',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: textMain,
+                ),
+              ),
+              const SizedBox(height: 8),
+              _MonthlyBarChart(series: a.monthlySeries),
+              const SizedBox(height: 14),
+              _MilestoneBreakdownStrip(
+                breakdown: a.freelancerMilestoneBreakdown,
+                label: 'Escrow Milestone Status',
+              ),
+              const SizedBox(height: 12),
+              _RateBarRow(
+                label: 'Proposal Win Rate',
+                pct: a.winRatePct,
+                color: const Color(0xFF14A800),
+              ),
+              const SizedBox(height: 6),
+              _RateBarRow(
+                label: 'Client Hire Conversion',
+                pct: a.clientConversionPct,
+                color: const Color(0xFF0F6E00),
+              ),
             ],
           ),
         ),
@@ -1224,6 +1252,260 @@ class _MetricMini extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _MonthlyBarChart extends StatelessWidget {
+  const _MonthlyBarChart({required this.series});
+  final List<Map<String, dynamic>> series;
+
+  @override
+  Widget build(BuildContext context) {
+    final points = series.isNotEmpty
+        ? series
+        : const [
+            {'month': 'M-5', 'earnedMinor': 0, 'spentMinor': 0},
+            {'month': 'M-4', 'earnedMinor': 0, 'spentMinor': 0},
+            {'month': 'M-3', 'earnedMinor': 0, 'spentMinor': 0},
+            {'month': 'M-2', 'earnedMinor': 0, 'spentMinor': 0},
+            {'month': 'M-1', 'earnedMinor': 0, 'spentMinor': 0},
+            {'month': 'Now', 'earnedMinor': 0, 'spentMinor': 0},
+          ];
+
+    int maxVal = 1;
+    for (final p in points) {
+      final e = (p['earnedMinor'] as num?)?.toInt() ?? 0;
+      final s = (p['spentMinor'] as num?)?.toInt() ?? 0;
+      final sum = e > s ? e : s;
+      if (sum > maxVal) maxVal = sum;
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+      decoration: BoxDecoration(
+        color: AppColors.bg(context),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.cardBorder(context)),
+      ),
+      child: Column(
+        children: [
+          SizedBox(
+            height: 82,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: points.map((p) {
+                final earned = (p['earnedMinor'] as num?)?.toInt() ?? 0;
+                final spent = (p['spentMinor'] as num?)?.toInt() ?? 0;
+                final eRatio = earned / maxVal;
+                final sRatio = spent / maxVal;
+                final eHeight = earned > 0 ? (eRatio * 56).clamp(6.0, 56.0) : 3.0;
+                final sHeight = spent > 0 ? (sRatio * 56).clamp(6.0, 56.0) : 3.0;
+                final monthLabel = (p['month'] ?? '').toString();
+                return Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Container(
+                            width: 8,
+                            height: eHeight,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF14A800),
+                              borderRadius: BorderRadius.circular(3),
+                            ),
+                          ),
+                          const SizedBox(width: 2),
+                          Container(
+                            width: 8,
+                            height: sHeight,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF94A3B8),
+                              borderRadius: BorderRadius.circular(3),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        monthLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 9.5,
+                          color: AppColors.textMuted(context),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF14A800),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              const SizedBox(width: 4),
+              Text(
+                'Earned',
+                style: TextStyle(fontSize: 10, color: AppColors.textMuted(context)),
+              ),
+              const SizedBox(width: 12),
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF94A3B8),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              const SizedBox(width: 4),
+              Text(
+                'Spent',
+                style: TextStyle(fontSize: 10, color: AppColors.textMuted(context)),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MilestoneBreakdownStrip extends StatelessWidget {
+  const _MilestoneBreakdownStrip({
+    required this.breakdown,
+    required this.label,
+  });
+  final Map<String, int> breakdown;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final funded = breakdown['funded'] ?? 0;
+    final submitted = breakdown['submitted'] ?? 0;
+    final settled = breakdown['settled'] ?? 0;
+    final pending = breakdown['pending'] ?? 0;
+    final total = funded + submitted + settled + pending;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textMain(context),
+              ),
+            ),
+            Text(
+              '$total milestones',
+              style: TextStyle(fontSize: 11, color: AppColors.textMuted(context)),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(999),
+          child: SizedBox(
+            height: 8,
+            child: total == 0
+                ? Container(color: AppColors.cardBorder(context))
+                : Row(
+                    children: [
+                      if (settled > 0)
+                        Expanded(
+                          flex: settled,
+                          child: Container(color: const Color(0xFF14A800)),
+                        ),
+                      if (funded > 0)
+                        Expanded(
+                          flex: funded,
+                          child: Container(color: const Color(0xFF0EA5E9)),
+                        ),
+                      if (submitted > 0)
+                        Expanded(
+                          flex: submitted,
+                          child: Container(color: const Color(0xFFF59E0B)),
+                        ),
+                      if (pending > 0)
+                        Expanded(
+                          flex: pending,
+                          child: Container(color: const Color(0xFFCBD5E1)),
+                        ),
+                    ],
+                  ),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Settled $settled · Funded $funded · Review $submitted · Pending $pending',
+          style: TextStyle(fontSize: 10.5, color: AppColors.textMuted(context)),
+        ),
+      ],
+    );
+  }
+}
+
+class _RateBarRow extends StatelessWidget {
+  const _RateBarRow({
+    required this.label,
+    required this.pct,
+    required this.color,
+  });
+  final String label;
+  final int pct;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final safePct = pct.clamp(0, 100);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              label,
+              style: TextStyle(fontSize: 11.5, color: AppColors.textMuted(context)),
+            ),
+            Text(
+              '$safePct%',
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w800,
+                color: AppColors.textMain(context),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(999),
+          child: LinearProgressIndicator(
+            value: safePct / 100.0,
+            minHeight: 7,
+            backgroundColor: AppColors.cardBorder(context),
+            valueColor: AlwaysStoppedAnimation<Color>(color),
+          ),
+        ),
+      ],
     );
   }
 }

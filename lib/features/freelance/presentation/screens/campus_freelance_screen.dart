@@ -51,6 +51,17 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
     'Mobile App',
     'Smart Contract',
     'Code Bounty',
+    'Software & Web Development',
+    'AI, Data Science & Analytics',
+    'Design, UI/UX & Branding',
+    'Video Editing, Motion & Photography',
+    'Writing, Copywriting & Translation',
+    'Digital Marketing, SEO & Social Media',
+    'Tutoring, Research & Academic Help',
+    'Finance, Accounting & Legal Docs',
+    'Business Ops, VA & Data Entry',
+    'CAD, 3D & Hardware Engineering',
+    'Events, Campus Logistics & General Work',
   ];
 
   final TextEditingController _searchController = TextEditingController();
@@ -69,6 +80,7 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
     final titleCtrl = TextEditingController();
     final descCtrl = TextEditingController();
     final budgetCtrl = TextEditingController(text: '3500');
+    final customCatCtrl = TextEditingController();
     String category = 'Fullstack';
     String? err;
     bool saving = false;
@@ -90,21 +102,37 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
                   controller: titleCtrl,
                   decoration: const InputDecoration(
                     labelText: 'Gig title',
-                    hintText: 'e.g. Hostel Mess Feedback App',
+                    hintText: 'e.g. Video Edit, Poster Design, or Flutter App',
                   ),
                 ),
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
                   initialValue: category,
-                  items: _categories
-                      .where((c) => c != 'All')
-                      .map((c) => DropdownMenuItem(value: c, child: Text(c)))
-                      .toList(),
+                  isExpanded: true,
+                  items: [
+                    ..._categories
+                        .where((c) => c != 'All')
+                        .map((c) => DropdownMenuItem(value: c, child: Text(c, overflow: TextOverflow.ellipsis))),
+                    const DropdownMenuItem(
+                      value: '__CUSTOM__',
+                      child: Text('Other (Enter custom work type)'),
+                    ),
+                  ],
                   onChanged: (v) {
                     if (v != null) setDialogState(() => category = v);
                   },
-                  decoration: const InputDecoration(labelText: 'Category'),
+                  decoration: const InputDecoration(labelText: 'Category (any work type)'),
                 ),
+                if (category == '__CUSTOM__') ...[
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: customCatCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Custom work category',
+                      hintText: 'e.g. Photography, Accounting, CAD Drafting',
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 10),
                 TextField(
                   controller: budgetCtrl,
@@ -155,11 +183,16 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
                         saving = true;
                         err = null;
                       });
+                      final resolvedCategory = category == '__CUSTOM__'
+                          ? (customCatCtrl.text.trim().isEmpty
+                              ? 'Events, Campus Logistics & General Work'
+                              : customCatCtrl.text.trim())
+                          : category;
                       final error = await service.postGig(
                         title: titleCtrl.text,
                         description: descCtrl.text,
                         budget: budget,
-                        category: category,
+                        category: resolvedCategory,
                       );
                       if (!ctx.mounted) return;
                       if (error == null) {
@@ -201,6 +234,7 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
     final budgetCtrl = TextEditingController(
       text: (prefillBudget ?? 6000).toString(),
     );
+    final customCatCtrl = TextEditingController();
     String category = _categories.contains(prefillCategory) && prefillCategory != 'All'
         ? prefillCategory!
         : 'Fullstack';
@@ -227,15 +261,31 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
                   initialValue: category,
-                  items: _categories
-                      .where((c) => c != 'All')
-                      .map((c) => DropdownMenuItem(value: c, child: Text(c)))
-                      .toList(),
+                  isExpanded: true,
+                  items: [
+                    ..._categories
+                        .where((c) => c != 'All')
+                        .map((c) => DropdownMenuItem(value: c, child: Text(c, overflow: TextOverflow.ellipsis))),
+                    const DropdownMenuItem(
+                      value: '__CUSTOM__',
+                      child: Text('Other (Enter custom work type)'),
+                    ),
+                  ],
                   onChanged: (v) {
                     if (v != null) setDialogState(() => category = v);
                   },
-                  decoration: const InputDecoration(labelText: 'Category'),
+                  decoration: const InputDecoration(labelText: 'Category (any work type)'),
                 ),
+                if (category == '__CUSTOM__') ...[
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: customCatCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Custom work category',
+                      hintText: 'e.g. Voiceover, Legal Review, Interior 3D',
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 10),
                 TextField(
                   controller: budgetCtrl,
@@ -272,11 +322,16 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
                   );
                   return;
                 }
+                final resolvedCategory = category == '__CUSTOM__'
+                    ? (customCatCtrl.text.trim().isEmpty
+                        ? 'Events, Campus Logistics & General Work'
+                        : customCatCtrl.text.trim())
+                    : category;
                 final budget = int.tryParse(budgetCtrl.text.trim()) ?? 6000;
                 final err = await service.publishMarketplaceJob(
                   title: titleText,
                   description: descText,
-                  category: category,
+                  category: resolvedCategory,
                   budgetMinRupees: budget,
                   budgetMaxRupees: budget,
                 );
