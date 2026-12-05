@@ -806,7 +806,14 @@ class ChatService extends ChangeNotifier {
       _socket?.emit('leaveChannel', prev.id);
     }
 
-    currentChannel = channel;
+    currentChannel = channel.copyWith(unreadCount: 0);
+    // Optimistically clear unread badge locally for instant cross-platform feedback
+    channels = channels
+        .map((c) => c.id == channel.id ? c.copyWith(unreadCount: 0) : c)
+        .toList();
+    directChats = directChats
+        .map((c) => c.id == channel.id ? c.copyWith(unreadCount: 0) : c)
+        .toList();
     isLoadingMessages = !_isDetachedTestClient;
     activeThread = null;
     currentChannelPermissions = channel.effectivePermissions;
@@ -868,6 +875,10 @@ class ChatService extends ChangeNotifier {
       }
     } finally {
       isLoadingMessages = false;
+      // Advance cross-device MongoDB/SQL read pointer to the newest loaded message
+      if (messages.isNotEmpty && currentChannel?.id == channel.id) {
+        markRead(messages.last.id);
+      }
       _safeNotify();
     }
 
