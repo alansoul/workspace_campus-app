@@ -7,7 +7,8 @@ import 'package:campus_mobile/features/academics/presentation/screens/campus_aca
 import 'package:campus_mobile/features/academics/presentation/widgets/academics_dialogs.dart';
 import 'package:campus_mobile/features/admin/presentation/views/admin_console_view.dart';
 import 'package:campus_mobile/features/auth/presentation/controllers/auth_controller.dart';
-import 'package:campus_mobile/features/chat/presentation/widgets/commerce_event_widgets.dart';
+import 'package:campus_mobile/features/chat/presentation/widgets/commerce_event_widgets.dart'
+    show CircleAvatarWidget;
 import 'package:campus_mobile/features/copilot/presentation/screens/mochi_copilot_sheet.dart';
 import 'package:campus_mobile/features/settings/presentation/screens/mochi_settings_screen.dart';
 import 'package:campus_mobile/shared/widgets/northstar_logo.dart';
@@ -508,6 +509,7 @@ class _ProfileView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     if (user == null) return const SizedBox.shrink();
 
+    final isDark = AppColors.isDark(context);
     final card = AppColors.card(context);
     final border = AppColors.cardBorder(context);
     final textMain = AppColors.textMain(context);

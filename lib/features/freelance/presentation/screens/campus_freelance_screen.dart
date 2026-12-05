@@ -8,6 +8,7 @@ import '../../data/models/freelance_models.dart';
 import '../../data/services/freelance_service.dart';
 import '../widgets/northstar_contract_room_sheet.dart';
 import '../widgets/northstar_role_panels.dart';
+import '../widgets/workflow_v2_panels.dart';
 
 class CampusFreelanceScreen extends ConsumerStatefulWidget {
   const CampusFreelanceScreen({
@@ -536,6 +537,7 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
         Icons.apartment_rounded,
       ),
       const _NavTabSpec(7, 'Insights & Profile', Icons.analytics_outlined),
+      const _NavTabSpec(9, 'Services & AI', Icons.storefront_outlined),
       if (isAdmin)
         const _NavTabSpec(8, 'Admin', Icons.admin_panel_settings_outlined),
     ];
@@ -1400,6 +1402,8 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
         return const [NorthstarAgencyPanel()];
       case 7:
         return const [NorthstarInsightsProfilePanel()];
+      case 9:
+        return const [NorthstarWorkflowV2Panel()];
       default:
         return const [];
     }
