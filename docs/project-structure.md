@@ -105,7 +105,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │           ├── commerce_event_widgets.dart    # 🎨 UI widget [Edited]
 │   │   │           ├── northstar_circle_panels.dart   # 🎨 UI widget
 │   │   │           ├── northstar_communities_workbench.dart   # 🎨 UI widget
-│   │   │           ├── rich_media_sheets.dart         # 🎨 UI widget [Edited]
+│   │   │           ├── rich_media_sheets.dart         # 🎨 UI widget
 │   │   │           ├── voice_note_widgets.dart        # 🎨 UI widget (FlutterVoiceRecorderBar) [Edited]
 │   │   │           └── whatsapp_emoji_picker.dart     # 🎨 UI widget (_EmojiItem)
 │   │   ├── copilot/                                   # Feature module folder
