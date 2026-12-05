@@ -7,18 +7,18 @@
 
 | Status | File | What It Is For |
 | :--- | :--- | :--- |
+| `✏️ Edited` | [`lib/features/auth/data/models/user_model.dart`](../lib/features/auth/data/models/user_model.dart) | ✅ Campus UserModel (role, university, profile) |
+| `✏️ Edited` | [`lib/features/auth/presentation/controllers/auth_controller.dart`](../lib/features/auth/presentation/controllers/auth_controller.dart) | ✅ Multi-step AuthController & AuthFlowController |
+| `✏️ Edited` | [`lib/features/chat/presentation/widgets/calls_and_status_widgets.dart`](../lib/features/chat/presentation/widgets/calls_and_status_widgets.dart) | 🎨 UI widget (FlutterCallsHistoryAndLinksSection) |
+| `✏️ Edited` | [`lib/features/chat/presentation/widgets/commerce_event_widgets.dart`](../lib/features/chat/presentation/widgets/commerce_event_widgets.dart) | 🎨 UI widget |
+| `✏️ Edited` | [`lib/features/dashboard/presentation/screens/dashboard_shell.dart`](../lib/features/dashboard/presentation/screens/dashboard_shell.dart) | 🎨 Top AppBar, Home/Admin/Profile tabs & Copilot sheet |
 | `✏️ Edited` | [`lib/core/constants/api_endpoints.dart`](../lib/core/constants/api_endpoints.dart) | ✅ Backend base URL & auth/university API routes |
 | `✏️ Edited` | [`lib/features/chat/data/models/chat_models.dart`](../lib/features/chat/data/models/chat_models.dart) | ✅ Model (ChatSenderModel) |
 | `✏️ Edited` | [`lib/features/chat/data/services/chat_service.dart`](../lib/features/chat/data/services/chat_service.dart) | ✅ Service (ChatService) |
 | `✏️ Edited` | [`lib/features/chat/presentation/screens/campus_chat_screen.dart`](../lib/features/chat/presentation/screens/campus_chat_screen.dart) | 🎨 Screen UI (CampusChatScreen) |
-| `✏️ Edited` | [`lib/features/chat/presentation/widgets/commerce_event_widgets.dart`](../lib/features/chat/presentation/widgets/commerce_event_widgets.dart) | 🎨 UI widget (CircleAvatarWidget) |
 | `🆕 New` | [`lib/features/chat/presentation/widgets/voice_note_widgets.dart`](../lib/features/chat/presentation/widgets/voice_note_widgets.dart) | 🎨 UI widget (FlutterVoiceRecorderBar) |
 | `✏️ Edited` | [`pubspec.lock`](../pubspec.lock) | Project file |
 | `✏️ Edited` | [`pubspec.yaml`](../pubspec.yaml) | Dependencies, SDK version & bundled asset paths |
-| `✏️ Edited` | [`test/chat_screen_test.dart`](../test/chat_screen_test.dart) | 🧪 Tests (_StubAuthRepository) |
-| `✏️ Edited` | [`lib/features/chat/presentation/widgets/rich_media_sheets.dart`](../lib/features/chat/presentation/widgets/rich_media_sheets.dart) | 🎨 UI widget |
-| `🆕 New` | [`lib/features/chat/presentation/widgets/calls_and_status_widgets.dart`](../lib/features/chat/presentation/widgets/calls_and_status_widgets.dart) | 🎨 UI widget (FlutterCallsHistoryAndLinksSection) |
-| `✏️ Edited` | [`lib/features/chat/presentation/widgets/northstar_circle_panels.dart`](../lib/features/chat/presentation/widgets/northstar_circle_panels.dart) | 🎨 UI widget |
 
 ---
 
@@ -68,7 +68,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │   ├── data/                                  # Auth API calls, models & token repository
 │   │   │   │   ├── models/                            # Auth & user data models
 │   │   │   │   │   ├── auth_models.dart               # ✅ Domain resolution, OTP & onboarding payloads
-│   │   │   │   │   └── user_model.dart                # ✅ Campus UserModel (role, university, profile)
+│   │   │   │   │   └── user_model.dart                # ✅ Campus UserModel (role, university, profile) [Edited]
 │   │   │   │   ├── services/                          # REST auth service & platform-safe Google OAuth
 │   │   │   │   │   ├── auth_api_service.dart          # ✅ Login, register, OTP, password reset & domain check calls
 │   │   │   │   │   ├── google_oauth_service_io.dart   # ✅ Android deep-link & Windows loopback Google OAuth
@@ -77,7 +77,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │   │   └── auth_repository.dart               # ✅ Connects Auth API endpoints to secure storage
 │   │   │   └── presentation/                          # Auth controllers, screen & UI widgets
 │   │   │       ├── controllers/                       # Riverpod auth state management
-│   │   │       │   └── auth_controller.dart           # ✅ Multi-step AuthController & AuthFlowController
+│   │   │       │   └── auth_controller.dart           # ✅ Multi-step AuthController & AuthFlowController [Edited]
 │   │   │       ├── screens/                           # Auth screens
 │   │   │       │   └── login_screen.dart              # 🎨 Main Auth card, OTP/Reset views & Desktop split showcase
 │   │   │       └── widgets/                           # Auth UI components
@@ -101,13 +101,13 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │       │   └── campus_chat_screen.dart        # 🎨 Screen UI (CampusChatScreen) [Edited]
 │   │   │       └── widgets/                           # 🎨 Reusable UI widgets
 │   │   │           ├── adaptive_video_call_sheet.dart   # 🎨 UI widget
-│   │   │           ├── calls_and_status_widgets.dart  # 🎨 UI widget (FlutterCallsHistoryAndLinksSection) [New]
-│   │   │           ├── commerce_event_widgets.dart    # 🎨 UI widget (CircleAvatarWidget) [Edited]
+│   │   │           ├── calls_and_status_widgets.dart  # 🎨 UI widget (FlutterCallsHistoryAndLinksSection) [Edited]
+│   │   │           ├── commerce_event_widgets.dart    # 🎨 UI widget [Edited]
 │   │   │           ├── northstar_circle_panels.dart   # 🎨 UI widget [Edited]
 │   │   │           ├── northstar_communities_workbench.dart   # 🎨 UI widget
 │   │   │           ├── rich_media_sheets.dart         # 🎨 UI widget [Edited]
 │   │   │           ├── voice_note_widgets.dart        # 🎨 UI widget (FlutterVoiceRecorderBar) [New]
-│   │   │           └── whatsapp_emoji_picker.dart     # 🎨 UI widget (_EmojiItem) [Edited]
+│   │   │           └── whatsapp_emoji_picker.dart     # 🎨 UI widget (_EmojiItem)
 │   │   ├── copilot/                                   # Feature module folder
 │   │   │   ├── data/                                  # Data layer
 │   │   │   │   └── models/                            # Data models
@@ -124,7 +124,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   ├── dashboard/                                 # ✅ Post-login Home Hub, Bottom Nav, Cards & Starter Modules
 │   │   │   └── presentation/                          # Dashboard screens & cards
 │   │   │       ├── screens/                           # Dashboard pages
-│   │   │       │   ├── dashboard_shell.dart           # 🎨 Top AppBar, Home/Admin/Profile tabs & Copilot sheet
+│   │   │       │   ├── dashboard_shell.dart           # 🎨 Top AppBar, Home/Admin/Profile tabs & Copilot sheet [Edited]
 │   │   │       │   └── module_screens.dart            # 🎨 Starter screens for Academics, Channels & Freelance
 │   │   │       └── widgets/                           # Dashboard cards & overlays
 │   │   │           ├── capsule_card.dart              # 🎨 Feature launcher gradient cards
