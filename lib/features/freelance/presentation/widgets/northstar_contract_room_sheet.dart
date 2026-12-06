@@ -279,11 +279,17 @@ class _NorthstarContractRoomPanelState
                 icon: const Icon(Icons.forum_outlined, size: 16),
                 label: const Text('Open Contract Chat'),
               ),
-              OutlinedButton.icon(
-                onPressed: () => _openDisputeDialog(service, contract),
-                icon: const Icon(Icons.gavel_rounded, size: 15),
-                label: const Text('Dispute'),
-              ),
+              if (contract.status == 'COMPLETED')
+                const Chip(
+                  avatar: Icon(Icons.check_circle_rounded, size: 16, color: AppColors.success),
+                  label: Text('Settled & Completed', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                )
+              else if (contract.status != 'CANCELLED')
+                OutlinedButton.icon(
+                  onPressed: () => _openDisputeDialog(service, contract),
+                  icon: const Icon(Icons.gavel_rounded, size: 15),
+                  label: const Text('Dispute'),
+                ),
             ],
           ),
           const SizedBox(height: 14),
@@ -444,31 +450,37 @@ class _NorthstarContractRoomPanelState
               );
             }),
           ] else if (_selectedTab == 'tasks') ...[
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _taskCtrl,
-                    decoration: const InputDecoration(
-                      isDense: true,
-                      hintText: 'Add sprint task...',
-                      border: OutlineInputBorder(),
+            if (contract.status != 'COMPLETED' && contract.status != 'CANCELLED')
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _taskCtrl,
+                      decoration: const InputDecoration(
+                        isDense: true,
+                        hintText: 'Add sprint task...',
+                        border: OutlineInputBorder(),
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                FilledButton(
-                  onPressed: () async {
-                    if (_taskCtrl.text.trim().isEmpty) return;
-                    final title = _taskCtrl.text;
-                    _taskCtrl.clear();
-                    final err = await service.createContractTask(contract.id, title);
-                    _showSnack(err ?? 'Sprint task created.');
-                  },
-                  child: const Text('Add'),
-                ),
-              ],
-            ),
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    onPressed: () async {
+                      if (_taskCtrl.text.trim().isEmpty) return;
+                      final title = _taskCtrl.text;
+                      _taskCtrl.clear();
+                      final err = await service.createContractTask(contract.id, title);
+                      _showSnack(err ?? 'Sprint task created.');
+                    },
+                    child: const Text('Add'),
+                  ),
+                ],
+              )
+            else
+              Text(
+                'Contract completed — sprint tasks are archived.',
+                style: TextStyle(fontSize: 12.5, color: textMuted),
+              ),
             const SizedBox(height: 12),
             if (contract.tasks.isEmpty)
               Text(
@@ -524,48 +536,54 @@ class _NorthstarContractRoomPanelState
               );
             }),
           ] else if (_selectedTab == 'time') ...[
-            Row(
-              children: [
-                SizedBox(
-                  width: 90,
-                  child: TextField(
-                    controller: _timeMinutesCtrl,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      isDense: true,
-                      labelText: 'Mins',
-                      border: OutlineInputBorder(),
+            if (contract.status != 'COMPLETED' && contract.status != 'CANCELLED')
+              Row(
+                children: [
+                  SizedBox(
+                    width: 90,
+                    child: TextField(
+                      controller: _timeMinutesCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        isDense: true,
+                        labelText: 'Mins',
+                        border: OutlineInputBorder(),
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: TextField(
-                    controller: _timeNoteCtrl,
-                    decoration: const InputDecoration(
-                      isDense: true,
-                      labelText: 'Session summary',
-                      border: OutlineInputBorder(),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      controller: _timeNoteCtrl,
+                      decoration: const InputDecoration(
+                        isDense: true,
+                        labelText: 'Session summary',
+                        border: OutlineInputBorder(),
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                FilledButton(
-                  onPressed: () async {
-                    final mins = int.tryParse(_timeMinutesCtrl.text.trim()) ?? 60;
-                    final note = _timeNoteCtrl.text;
-                    _timeNoteCtrl.clear();
-                    final err = await service.logContractTime(
-                      contract.id,
-                      mins.clamp(1, 1440),
-                      note,
-                    );
-                    _showSnack(err ?? 'Logged $mins mins.');
-                  },
-                  child: const Text('Log'),
-                ),
-              ],
-            ),
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    onPressed: () async {
+                      final mins = int.tryParse(_timeMinutesCtrl.text.trim()) ?? 60;
+                      final note = _timeNoteCtrl.text;
+                      _timeNoteCtrl.clear();
+                      final err = await service.logContractTime(
+                        contract.id,
+                        mins.clamp(1, 1440),
+                        note,
+                      );
+                      _showSnack(err ?? 'Logged $mins mins.');
+                    },
+                    child: const Text('Log'),
+                  ),
+                ],
+              )
+            else
+              Text(
+                'Contract completed — time tracking is archived.',
+                style: TextStyle(fontSize: 12.5, color: textMuted),
+              ),
             const SizedBox(height: 12),
             if (contract.timeEntries.isEmpty)
               Text(
@@ -619,11 +637,14 @@ class _NorthstarContractRoomPanelState
             const SizedBox(height: 10),
             FilledButton(
               onPressed: () async {
-                if (_reviewCtrl.text.trim().length < 4) {
-                  _showSnack('Enter review comment first.');
+                final trimmed = _reviewCtrl.text.trim();
+                if (trimmed.isNotEmpty && trimmed.length < 5) {
+                  _showSnack('Write at least 5 characters or leave blank to submit stars.');
                   return;
                 }
-                final comment = _reviewCtrl.text;
+                final comment = trimmed.length >= 5
+                    ? trimmed
+                    : 'Rated $_reviewRating/5 stars for verified contract delivery.';
                 _reviewCtrl.clear();
                 final err = await service.submitContractReview(
                   contract.id,

@@ -418,7 +418,13 @@ void main() {
 
     await tester.tap(find.text('Wallet'));
     await tester.pumpAndSettle();
+    expect(find.text('Earnings & 90/10 Commission Breakdown'), findsOneWidget);
+    await tester.tap(find.text('Transactions & GST (1)'));
+    await tester.pumpAndSettle();
     expect(find.text('INV-2026-001 · Tax ₹2700'), findsOneWidget);
+    await tester.tap(find.text('Payouts & Withdraw'));
+    await tester.pumpAndSettle();
+    expect(find.text('Payout Accounts & Bank / UPI Withdrawals'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await tester.tap(find.text('Admin').last);
