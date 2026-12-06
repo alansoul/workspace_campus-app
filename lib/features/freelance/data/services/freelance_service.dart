@@ -58,10 +58,14 @@ class FreelanceService extends ChangeNotifier {
     }
   }
 
-  Future<void> fetchGigs() async {
-    isLoadingGigs = true;
-    errorMessage = null;
-    _safeNotify();
+  Future<void> refreshSilently() => fetchGigs(silent: true);
+
+  Future<void> fetchGigs({bool silent = false}) async {
+    if (!silent) {
+      isLoadingGigs = true;
+      errorMessage = null;
+      _safeNotify();
+    }
 
     try {
       Response<dynamic> safeResponse() => Response<dynamic>(requestOptions: RequestOptions());
