@@ -2103,7 +2103,20 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
           g.clientName.toLowerCase().contains(q);
     }).toList();
 
+    final authUserId = authUser?.id as String?;
     final visibleContracts = service.contracts.where((c) {
+      if (service.activeWorkspaceMode == 'CLIENT' &&
+          authUserId != null &&
+          c.clientId != null &&
+          c.clientId != authUserId) {
+        return false;
+      }
+      if (service.activeWorkspaceMode == 'FREELANCER' &&
+          authUserId != null &&
+          c.freelancerId != null &&
+          c.freelancerId != authUserId) {
+        return false;
+      }
       if (_selectedCategory != 'All' && c.category != _selectedCategory) {
         return false;
       }

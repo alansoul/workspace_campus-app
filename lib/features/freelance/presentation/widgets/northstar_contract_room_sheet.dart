@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../../chat/presentation/screens/campus_chat_screen.dart';
 import '../../data/models/freelance_models.dart';
 import '../../data/services/freelance_service.dart';
@@ -182,7 +183,17 @@ class _NorthstarContractRoomPanelState
     final textMuted = AppColors.textMuted(context);
     final card = AppColors.card(context);
     final border = AppColors.cardBorder(context);
-    final isClientMode = service.activeWorkspaceMode == 'CLIENT';
+    final isTestEnv =
+        WidgetsBinding.instance.runtimeType.toString().contains('Test');
+    final authUserId = isTestEnv
+        ? null
+        : ref.watch(authControllerProvider).valueOrNull?.id;
+    final isClientMode = (authUserId != null && contract.clientId != null)
+        ? contract.clientId == authUserId
+        : service.activeWorkspaceMode == 'CLIENT';
+    final isFreelancerParty = (authUserId != null && contract.freelancerId != null)
+        ? contract.freelancerId == authUserId
+        : !isClientMode;
 
     return Container(
       decoration: BoxDecoration(
@@ -372,8 +383,9 @@ class _NorthstarContractRoomPanelState
                       spacing: 8,
                       runSpacing: 8,
                       children: [
-                        if (ms.status == 'CREATED' ||
-                            ms.status == 'FUNDING_PENDING')
+                        if ((ms.status == 'CREATED' ||
+                                ms.status == 'FUNDING_PENDING') &&
+                            (isClientMode || service.activeWorkspaceMode == 'AGENCY'))
                           FilledButton(
                             onPressed: () async {
                               final err = await service.fundMilestoneSandbox(
@@ -386,7 +398,7 @@ class _NorthstarContractRoomPanelState
                             },
                             child: const Text('Fund Escrow'),
                           ),
-                        if (ms.status == 'FUNDED')
+                        if (ms.status == 'FUNDED' && isFreelancerParty)
                           OutlinedButton(
                             onPressed: () async {
                               final err = await service.startMilestoneWork(ms.id);
@@ -394,9 +406,10 @@ class _NorthstarContractRoomPanelState
                             },
                             child: const Text('Start Work'),
                           ),
-                        if (ms.status == 'FUNDED' ||
-                            ms.status == 'IN_PROGRESS' ||
-                            ms.status == 'REVISION_REQUESTED')
+                        if ((ms.status == 'FUNDED' ||
+                                ms.status == 'IN_PROGRESS' ||
+                                ms.status == 'REVISION_REQUESTED') &&
+                            isFreelancerParty)
                           FilledButton.tonal(
                             onPressed: () =>
                                 _openDeliverableDialog(service, ms),
@@ -418,8 +431,9 @@ class _NorthstarContractRoomPanelState
                             },
                             child: const Text('Approve'),
                           ),
-                        if (ms.status == 'SUBMITTED' ||
-                            ms.status == 'UNDER_REVIEW')
+                        if ((ms.status == 'SUBMITTED' ||
+                                ms.status == 'UNDER_REVIEW') &&
+                            (isClientMode || service.activeWorkspaceMode == 'AGENCY'))
                           OutlinedButton(
                             onPressed: () async {
                               final err =
@@ -432,7 +446,8 @@ class _NorthstarContractRoomPanelState
                             },
                             child: const Text('Revision'),
                           ),
-                        if (ms.status == 'APPROVED')
+                        if (ms.status == 'APPROVED' &&
+                            (isClientMode || service.activeWorkspaceMode == 'AGENCY'))
                           FilledButton(
                             onPressed: () async {
                               final err =

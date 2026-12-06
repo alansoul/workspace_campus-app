@@ -159,6 +159,8 @@ class EscrowMilestoneModel {
 class EscrowContractModel {
   final String id;
   final String title;
+  final String? clientId;
+  final String? freelancerId;
   final String clientName;
   final String freelancerName;
   final String category;
@@ -176,6 +178,8 @@ class EscrowContractModel {
   const EscrowContractModel({
     required this.id,
     required this.title,
+    this.clientId,
+    this.freelancerId,
     required this.clientName,
     this.freelancerName = 'Specialist',
     required this.category,
@@ -240,6 +244,8 @@ class EscrowContractModel {
       return EscrowContractModel(
         id: (json['id'] as String?) ?? '',
         title: (json['title'] as String?) ?? 'Marketplace Contract',
+        clientId: clientMap['id'] as String?,
+        freelancerId: freelancerMap['id'] as String?,
         clientName: (clientMap['fullName'] as String?) ?? 'Client',
         freelancerName:
             (freelancerMap['fullName'] as String?) ?? 'Specialist',
