@@ -29,6 +29,7 @@ class CampusFreelanceScreen extends ConsumerStatefulWidget {
 class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
     with WidgetsBindingObserver {
   Timer? _autoRefreshTimer;
+  int _walletSubTab = 0;
 
   static bool _isTestBinding() =>
       WidgetsBinding.instance.runtimeType.toString().contains('Test');
@@ -1335,84 +1336,150 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
   ) {
     final earnedRupees = service.analytics.totalEarnedMinor ~/ 100;
     final spentRupees = service.analytics.totalSpentMinor ~/ 100;
+    final totalGrossMinor = service.invoices.fold<int>(
+      0,
+      (sum, inv) =>
+          sum +
+          ((inv['totalMinor'] as num?)?.toInt() ??
+              (inv['totalAmountMinor'] as num?)?.toInt() ??
+              0),
+    );
+    final totalFeeMinor = service.invoices.fold<int>(
+      0,
+      (sum, inv) => sum + ((inv['platformFeeMinor'] as num?)?.toInt() ?? 0),
+    );
+    final totalNetMinor =
+        totalGrossMinor > totalFeeMinor ? totalGrossMinor - totalFeeMinor : 0;
 
     return [
-      Container(
-        padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(
-          color: AppColors.card(context),
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(color: AppColors.cardBorder(context)),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Ledger Wallet & Payouts',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 10),
-            Text('Available Balance: ₹${service.financeSummary.availableRupees}'),
-            Text('Withdrawn Total: ₹${service.financeSummary.withdrawnRupees}'),
-            Text(
-              'Linked Payout Accounts: ${service.financeSummary.providerAccountCount}',
-            ),
-            Text('Invoices Generated: ${service.financeSummary.invoiceCount}'),
-            if (earnedRupees > 0 || spentRupees > 0) ...[
-              const SizedBox(height: 8),
-              Text(
-                'Lifetime Earned: ₹$earnedRupees · Client Spend: ₹$spentRupees',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: AppColors.textMuted(context),
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                OutlinedButton(
-                  onPressed: () async {
-                    final err = await service.registerSandboxPayoutAccount(
-                      'acc_mobile_${DateTime.now().millisecondsSinceEpoch}',
-                    );
-                    if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content:
-                            Text(err ?? 'Sandbox payout account linked.'),
-                      ),
-                    );
-                  },
-                  child: const Text('Link Sandbox Bank'),
-                ),
-                FilledButton(
-                  onPressed: service.financeSummary.availableRupees > 0
-                      ? () async {
-                          final err = await service.requestWithdrawal(
-                            service.financeSummary.availableRupees,
-                          );
-                          if (!context.mounted) return;
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                err ?? 'Withdrawal submitted to ledger.',
-                              ),
-                            ),
-                          );
-                        }
-                      : null,
-                  child: const Text('Withdraw Available'),
-                ),
-              ],
-            ),
-          ],
-        ),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          ChoiceChip(
+            label: const Text('Earnings & 10% Split'),
+            selected: _walletSubTab == 0,
+            onSelected: (_) => setState(() => _walletSubTab = 0),
+          ),
+          ChoiceChip(
+            label: Text('Transactions & GST (${service.invoices.length})'),
+            selected: _walletSubTab == 1,
+            onSelected: (_) => setState(() => _walletSubTab = 1),
+          ),
+          ChoiceChip(
+            label: const Text('Payouts & Withdraw'),
+            selected: _walletSubTab == 2,
+            onSelected: (_) => setState(() => _walletSubTab = 2),
+          ),
+        ],
       ),
       const SizedBox(height: 12),
+      if (_walletSubTab == 0) ...[
+        Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: AppColors.card(context),
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: AppColors.cardBorder(context)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Earnings & 90/10 Commission Breakdown',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 10),
+              Text('Gross Settled: ₹${totalGrossMinor ~/ 100}'),
+              Text('Platform Commission (10%): ₹${totalFeeMinor ~/ 100}'),
+              Text('Net Specialist Settlement (90%): ₹${totalNetMinor ~/ 100}'),
+              const SizedBox(height: 6),
+              Text(
+                'Available Balance: ₹${service.financeSummary.availableRupees} · Withdrawn: ₹${service.financeSummary.withdrawnRupees}',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  color: _nsEmeraldDeep,
+                ),
+              ),
+              if (earnedRupees > 0 || spentRupees > 0) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Lifetime Earned: ₹$earnedRupees · Client Spend: ₹$spentRupees',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textMuted(context),
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ] else if (_walletSubTab == 2) ...[
+        Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: AppColors.card(context),
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: AppColors.cardBorder(context)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Payout Accounts & Bank / UPI Withdrawals',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 10),
+              Text('Available Balance: ₹${service.financeSummary.availableRupees}'),
+              Text('Withdrawn Total: ₹${service.financeSummary.withdrawnRupees}'),
+              Text(
+                'Linked Payout Accounts: ${service.financeSummary.providerAccountCount}',
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton(
+                    onPressed: () async {
+                      final err = await service.registerSandboxPayoutAccount(
+                        'acc_mobile_${DateTime.now().millisecondsSinceEpoch}',
+                      );
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content:
+                              Text(err ?? 'Sandbox payout account linked.'),
+                        ),
+                      );
+                    },
+                    child: const Text('Link Sandbox Bank'),
+                  ),
+                  FilledButton(
+                    onPressed: service.financeSummary.availableRupees > 0
+                        ? () async {
+                            final err = await service.requestWithdrawal(
+                              service.financeSummary.availableRupees,
+                            );
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  err ?? 'Withdrawal submitted to ledger.',
+                                ),
+                              ),
+                            );
+                          }
+                        : null,
+                    child: const Text('Withdraw Available'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ] else ...[
       Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
@@ -1523,6 +1590,7 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
           ],
         ),
       ),
+      ],
     ];
   }
 
