@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
@@ -25,7 +26,31 @@ class CampusFreelanceScreen extends ConsumerStatefulWidget {
       _CampusFreelanceScreenState();
 }
 
-class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
+class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
+    with WidgetsBindingObserver {
+  Timer? _autoRefreshTimer;
+
+  static bool _isTestBinding() =>
+      WidgetsBinding.instance.runtimeType.toString().contains('Test');
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    if (!_isTestBinding()) {
+      _autoRefreshTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+        if (!mounted) return;
+        ref.read(freelanceServiceProvider).refreshSilently();
+      });
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && !_isTestBinding() && mounted) {
+      ref.read(freelanceServiceProvider).refreshSilently();
+    }
+  }
   static const _nsEmerald = Color(0xFF14A800);
   static const _nsEmeraldDeep = Color(0xFF0F6E00);
 
@@ -72,6 +97,8 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
 
   @override
   void dispose() {
+    _autoRefreshTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     _searchController.dispose();
     super.dispose();
   }
@@ -1461,17 +1488,25 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen> {
             else
               ...service.invoices.map((inv) {
                 final numStr = (inv['invoiceNumber'] ?? inv['id'] ?? 'INV').toString();
-                final totalMinor = (inv['totalAmountMinor'] as num?)?.toInt() ??
+                final totalMinor = (inv['totalMinor'] as num?)?.toInt() ??
+                    (inv['totalAmountMinor'] as num?)?.toInt() ??
                     (inv['amountMinor'] as num?)?.toInt() ??
                     0;
-                final taxMinor = (inv['taxAmountMinor'] as num?)?.toInt() ?? 0;
+                final feeMinor = (inv['platformFeeMinor'] as num?)?.toInt() ?? 0;
+                final taxMinor = (inv['taxMinor'] as num?)?.toInt() ??
+                    (inv['taxAmountMinor'] as num?)?.toInt() ??
+                    0;
+                final netMinor = totalMinor > feeMinor ? totalMinor - feeMinor : 0;
+                final subtitle = feeMinor > 0
+                    ? '$numStr · Fee ₹${feeMinor ~/ 100} · Net ₹${netMinor ~/ 100}'
+                    : '$numStr · Tax ₹${taxMinor ~/ 100}';
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Row(
                     children: [
                       Expanded(
                         child: Text(
-                          '$numStr · Tax ₹${taxMinor ~/ 100}',
+                          subtitle,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),

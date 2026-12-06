@@ -7,13 +7,13 @@
 
 | Status | File | What It Is For |
 | :--- | :--- | :--- |
-| `✏️ Edited` | [`lib/features/freelance/data/models/freelance_models.dart`](../lib/features/freelance/data/models/freelance_models.dart) | ✅ Model (GigProposalModel) |
+| `✏️ Edited` | [`lib/features/freelance/data/services/freelance_service.dart`](../lib/features/freelance/data/services/freelance_service.dart) | ✅ Service (FreelanceService) |
 | `✏️ Edited` | [`lib/features/freelance/presentation/screens/campus_freelance_screen.dart`](../lib/features/freelance/presentation/screens/campus_freelance_screen.dart) | 🎨 Screen UI (CampusFreelanceScreen) |
+| `✏️ Edited` | [`lib/features/freelance/data/models/freelance_models.dart`](../lib/features/freelance/data/models/freelance_models.dart) | ✅ Model (GigProposalModel) |
 | `✏️ Edited` | [`lib/core/network/auth_interceptor.dart`](../lib/core/network/auth_interceptor.dart) | ✅ Auto Bearer token attach, cookies & 401 refresh |
 | `✏️ Edited` | [`lib/features/auth/data/auth_repository.dart`](../lib/features/auth/data/auth_repository.dart) | ✅ Connects Auth API endpoints to secure storage |
 | `✏️ Edited` | [`lib/features/freelance/presentation/widgets/northstar_role_panels.dart`](../lib/features/freelance/presentation/widgets/northstar_role_panels.dart) | 🎨 UI widget (NorthstarClientPanel) |
 | `✏️ Edited` | [`lib/features/freelance/presentation/widgets/workflow_v2_panels.dart`](../lib/features/freelance/presentation/widgets/workflow_v2_panels.dart) | 🎨 Unified Upwork × Fiverr Mobile V2 Panel: |
-| `✏️ Edited` | [`lib/features/chat/data/services/chat_service.dart`](../lib/features/chat/data/services/chat_service.dart) | ✅ Service (ChatService) |
 
 ---
 
@@ -90,7 +90,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │   │   ├── models/                            # Data models
 │   │   │   │   │   └── chat_models.dart               # ✅ Model (ChatSenderModel)
 │   │   │   │   └── services/                          # API & platform services
-│   │   │   │       └── chat_service.dart              # ✅ Service (ChatService) [Edited]
+│   │   │   │       └── chat_service.dart              # ✅ Service (ChatService)
 │   │   │   └── presentation/                          # UI presentation layer
 │   │   │       ├── screens/                           # 🎨 Screen UI pages
 │   │   │       │   └── campus_chat_screen.dart        # 🎨 Screen UI (CampusChatScreen)
@@ -131,7 +131,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │   │   ├── models/                            # Data models
 │   │   │   │   │   └── freelance_models.dart          # ✅ Model (GigProposalModel) [Edited]
 │   │   │   │   └── services/                          # API & platform services
-│   │   │   │       └── freelance_service.dart         # ✅ Service (FreelanceService)
+│   │   │   │       └── freelance_service.dart         # ✅ Service (FreelanceService) [Edited]
 │   │   │   └── presentation/                          # UI presentation layer
 │   │   │       ├── screens/                           # 🎨 Screen UI pages
 │   │   │       │   └── campus_freelance_screen.dart   # 🎨 Screen UI (CampusFreelanceScreen) [Edited]
