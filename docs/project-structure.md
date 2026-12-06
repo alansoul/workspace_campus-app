@@ -7,8 +7,10 @@
 
 | Status | File | What It Is For |
 | :--- | :--- | :--- |
-| `✏️ Edited` | [`lib/features/freelance/data/services/freelance_service.dart`](../lib/features/freelance/data/services/freelance_service.dart) | ✅ Service (FreelanceService) |
 | `✏️ Edited` | [`lib/features/freelance/presentation/screens/campus_freelance_screen.dart`](../lib/features/freelance/presentation/screens/campus_freelance_screen.dart) | 🎨 Screen UI (CampusFreelanceScreen) |
+| `✏️ Edited` | [`lib/features/freelance/presentation/widgets/northstar_contract_room_sheet.dart`](../lib/features/freelance/presentation/widgets/northstar_contract_room_sheet.dart) | 🎨 UI widget (NorthstarContractRoomPanel) |
+| `✏️ Edited` | [`test/freelance_screen_test.dart`](../test/freelance_screen_test.dart) | 🧪 Tests |
+| `✏️ Edited` | [`lib/features/freelance/data/services/freelance_service.dart`](../lib/features/freelance/data/services/freelance_service.dart) | ✅ Service (FreelanceService) |
 | `✏️ Edited` | [`lib/features/freelance/data/models/freelance_models.dart`](../lib/features/freelance/data/models/freelance_models.dart) | ✅ Model (GigProposalModel) |
 | `✏️ Edited` | [`lib/core/network/auth_interceptor.dart`](../lib/core/network/auth_interceptor.dart) | ✅ Auto Bearer token attach, cookies & 401 refresh |
 | `✏️ Edited` | [`lib/features/auth/data/auth_repository.dart`](../lib/features/auth/data/auth_repository.dart) | ✅ Connects Auth API endpoints to secure storage |
@@ -136,7 +138,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │       ├── screens/                           # 🎨 Screen UI pages
 │   │   │       │   └── campus_freelance_screen.dart   # 🎨 Screen UI (CampusFreelanceScreen) [Edited]
 │   │   │       └── widgets/                           # 🎨 Reusable UI widgets
-│   │   │           ├── northstar_contract_room_sheet.dart   # 🎨 UI widget (NorthstarContractRoomPanel)
+│   │   │           ├── northstar_contract_room_sheet.dart   # 🎨 UI widget (NorthstarContractRoomPanel) [Edited]
 │   │   │           ├── northstar_role_panels.dart     # 🎨 UI widget (NorthstarClientPanel) [Edited]
 │   │   │           └── workflow_v2_panels.dart        # 🎨 Unified Upwork × Fiverr Mobile V2 Panel: [Edited]
 │   │   └── settings/                                  # Feature module folder
@@ -162,7 +164,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   ├── chat_screen_test.dart                          # 🧪 Tests (_StubAuthRepository)
 │   ├── desktop_performance_test.dart                  # 🧪 Tests (_SignedInDesktopUserRepo)
 │   ├── desktop_theme_test.dart                        # 🧪 Tests (_SignedInFakeAuthRepository)
-│   ├── freelance_screen_test.dart                     # 🧪 Tests
+│   ├── freelance_screen_test.dart                     # 🧪 Tests [Edited]
 │   ├── mochi_settings_test.dart                       # 🧪 Tests
 │   ├── university_pastel_test.dart                    # 🧪 Tests (_StudentFakeAuthRepo)
 │   └── widget_test.dart                               # 🧪 App boot & login screen smoke tests
