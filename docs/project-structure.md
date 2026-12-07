@@ -7,6 +7,7 @@
 
 | Status | File | What It Is For |
 | :--- | :--- | :--- |
+| `✏️ Edited` | [`.github/workflows/build-flutter.yml`](../.github/workflows/build-flutter.yml) | ⚙️ Cloud build Android .apk & Windows .exe |
 | `✏️ Edited` | [`lib/core/constants/api_endpoints.dart`](../lib/core/constants/api_endpoints.dart) | ✅ Backend base URL & auth/university API routes |
 | `✏️ Edited` | [`lib/features/admin/data/services/admin_service.dart`](../lib/features/admin/data/services/admin_service.dart) | ✅ Service (AdminUserRow) |
 | `✏️ Edited` | [`lib/features/admin/presentation/views/admin_console_view.dart`](../lib/features/admin/presentation/views/admin_console_view.dart) | 🎨 Widget (AdminConsoleView) |
@@ -18,7 +19,6 @@
 | `✏️ Edited` | [`lib/features/auth/data/models/user_model.dart`](../lib/features/auth/data/models/user_model.dart) | ✅ Campus UserModel (role, university, profile) |
 | `✏️ Edited` | [`lib/features/dashboard/presentation/screens/dashboard_shell.dart`](../lib/features/dashboard/presentation/screens/dashboard_shell.dart) | 🎨 Top AppBar, Home/Admin/Profile tabs & Copilot sheet |
 | `✏️ Edited` | [`lib/features/dashboard/presentation/widgets/desktop_bento_dashboard.dart`](../lib/features/dashboard/presentation/widgets/desktop_bento_dashboard.dart) | 🎨 UI widget (DesktopBentoDashboard) |
-| `✏️ Edited` | [`lib/features/freelance/presentation/screens/campus_freelance_screen.dart`](../lib/features/freelance/presentation/screens/campus_freelance_screen.dart) | 🎨 Screen UI (CampusFreelanceScreen) |
 
 ---
 
@@ -195,7 +195,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   ├── install_hooks.mjs                              # ⚙️ Installs pre-commit / post-checkout / post-merge git hooks
 │   └── update_project_structure.mjs                   # ⚙️ Auto-updates & watches this filtered project map
 ├── .github/workflows/                                 # ⚙️ Cloud CI, security & APK/EXE build pipelines
-│   ├── build-flutter.yml                              # ⚙️ Cloud build Android .apk & Windows .exe
+│   ├── build-flutter.yml                              # ⚙️ Cloud build Android .apk & Windows .exe [Edited]
 │   ├── ci.yml                                         # ⚙️ PR validation (analyze, test, web build)
 │   ├── label-pr.yml                                   # ⚙️ Auto-labels PRs
 │   ├── release.yml                                    # ⚙️ GitHub Release binaries on tags
