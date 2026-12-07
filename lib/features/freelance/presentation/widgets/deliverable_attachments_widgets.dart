@@ -263,7 +263,7 @@ class _DeliverableAttachmentViewerState
       case 'pdf':
         return const Color(0xFFEF4444);
       case 'document':
-        return const Color(0xFF10B981);
+        return const Color(0xFF238A69);
       case 'archive':
       case 'folder':
         return const Color(0xFFF59E0B);

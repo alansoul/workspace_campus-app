@@ -8,8 +8,10 @@ import '../../../admin/presentation/views/admin_console_view.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../data/models/freelance_models.dart';
 import '../../data/services/freelance_service.dart';
+import '../theme/orbit_theme.dart';
 import '../widgets/northstar_contract_room_sheet.dart';
 import '../widgets/northstar_role_panels.dart';
+import '../widgets/orbit_widgets.dart';
 import '../widgets/workflow_v2_panels.dart';
 
 class CampusFreelanceScreen extends ConsumerStatefulWidget {
@@ -54,25 +56,18 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
       ref.read(freelanceServiceProvider).refreshSilently();
     }
   }
-  static const _nsEmerald = Color(0xFF14A800);
-  static const _nsEmeraldDeep = Color(0xFF0F6E00);
+  static const _nsEmerald = OrbitPalette.indigo;
+  static const _nsEmeraldDeep = OrbitPalette.indigo;
 
-  Color _nsCanvas(BuildContext ctx) =>
-      AppColors.isDark(ctx) ? const Color(0xFF090E1A) : const Color(0xFFF6F7FA);
+  Color _nsCanvas(BuildContext ctx) => OrbitPalette.bg(ctx);
 
-  Color _nsCard(BuildContext ctx) =>
-      AppColors.isDark(ctx) ? const Color(0xFF111827) : Colors.white;
+  Color _nsCard(BuildContext ctx) => OrbitPalette.surface(ctx);
 
-  Color _nsBorder(BuildContext ctx) =>
-      AppColors.isDark(ctx)
-          ? Colors.white.withValues(alpha: 0.10)
-          : const Color(0xFFE4E4E7);
+  Color _nsBorder(BuildContext ctx) => OrbitPalette.border(ctx);
 
-  Color _nsEmeraldSoft(BuildContext ctx) =>
-      AppColors.isDark(ctx) ? const Color(0xFF122C16) : const Color(0xFFEDF8EB);
+  Color _nsEmeraldSoft(BuildContext ctx) => OrbitPalette.primarySoft(ctx);
 
-  Color _nsChipBg(BuildContext ctx) =>
-      AppColors.isDark(ctx) ? const Color(0xFF1E293B) : const Color(0xFFF4F4F5);
+  Color _nsChipBg(BuildContext ctx) => OrbitPalette.surface2(ctx);
 
   static const _categories = [
     'All',
@@ -684,12 +679,12 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
                     color: _nsEmeraldSoft(context),
                     borderRadius: BorderRadius.circular(999),
                   ),
-                  child: const Text(
+                  child: Text(
                     'Milestone Escrow · 10% Platform Fee',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: _nsEmeraldDeep,
+                      color: OrbitPalette.primary(context),
                       fontSize: 11,
                       fontWeight: FontWeight.w800,
                     ),
@@ -699,8 +694,8 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
               const SizedBox(width: 8),
               OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: _nsEmeraldDeep,
-                  side: const BorderSide(color: _nsEmerald),
+                  foregroundColor: OrbitPalette.primary(context),
+                  side: BorderSide(color: OrbitPalette.primary(context)),
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                   visualDensity: VisualDensity.compact,
                 ),
@@ -1659,45 +1654,33 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
             ),
             child: Row(
               children: [
-                Container(
-                  width: 32,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    color: activeBg,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: const Icon(
-                    Icons.hub_outlined,
-                    size: 18,
-                    color: Colors.white,
-                  ),
-                ),
+                const OrbitMark(size: 34),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Northstar Workflow',
+                        'Northstar Orbit',
                         style: TextStyle(
-                          fontSize: 13,
+                          fontSize: 13.5,
                           fontWeight: FontWeight.w800,
                           color: textMain,
                         ),
                       ),
                       Container(
                         margin: const EdgeInsets.only(top: 2),
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                         decoration: BoxDecoration(
                           color: activeSoft,
                           borderRadius: BorderRadius.circular(999),
                         ),
-                        child: const Text(
+                        child: Text(
                           'Jobs + Services',
                           style: TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.w700,
-                            color: _nsEmeraldDeep,
+                            color: OrbitPalette.primary(context),
                           ),
                         ),
                       ),
@@ -2137,7 +2120,9 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
       isAdmin: isAdmin,
     );
 
-    return Scaffold(
+    return Theme(
+      data: OrbitPalette.buildLocalTheme(context),
+      child: Scaffold(
       backgroundColor: _nsCanvas(context),
       appBar: AppBar(
         backgroundColor: _nsCard(context),
@@ -2164,12 +2149,12 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
                 color: _nsEmeraldSoft(context),
                 borderRadius: BorderRadius.circular(999),
               ),
-              child: const Text(
+              child: Text(
                 'Jobs + Services',
                 style: TextStyle(
                   fontSize: 10.5,
                   fontWeight: FontWeight.w700,
-                  color: _nsEmeraldDeep,
+                  color: OrbitPalette.primary(context),
                 ),
               ),
             ),
@@ -2240,10 +2225,10 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
               valueListenable: _showNotch,
               builder: (_, visible, _) => DynamicScrollIslandBar(
                 visible: visible,
-                title: 'Northstar · ${service.activeWorkspaceMode}',
+                title: 'Northstar Orbit · ${service.activeWorkspaceMode}',
                 subtitle: '${visibleContracts.length} vaults',
                 metric: '₹${service.financeSummary.availableRupees}',
-                accentColor: const Color(0xFF34D399),
+                accentColor: OrbitPalette.indigoBright,
                 actions: [
                   ScrollIslandAction(
                     label: 'Services',
@@ -2271,6 +2256,7 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
           ],
         ),
       ),
+    ),
     );
   }
 }
@@ -2291,16 +2277,13 @@ class _HeroStat extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = AppColors.isDark(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
       decoration: BoxDecoration(
-        color: isDark
-            ? Colors.white.withValues(alpha: 0.08)
-            : const Color(0xFFF7F8FA),
+        color: OrbitPalette.surface2(context),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: isDark ? AppColors.darkBorder : const Color(0xFFE4E4E7),
+          color: OrbitPalette.border(context),
         ),
       ),
       child: Column(
@@ -2308,16 +2291,12 @@ class _HeroStat extends StatelessWidget {
         children: [
           Text(
             label,
-            style: TextStyle(color: AppColors.textMuted(context), fontSize: 10.5),
+            style: TextStyle(color: OrbitPalette.textMuted(context), fontSize: 10.5),
           ),
           const SizedBox(height: 2),
           Text(
             value,
-            style: TextStyle(
-              color: AppColors.textMain(context),
-              fontSize: 14.5,
-              fontWeight: FontWeight.w800,
-            ),
+            style: OrbitPalette.figure(context, size: 15),
           ),
         ],
       ),
@@ -2338,7 +2317,7 @@ class _ModeTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const active = Color(0xFF14A800);
+    final active = OrbitPalette.primary(context);
     return InkWell(
       borderRadius: BorderRadius.circular(999),
       onTap: onTap,
@@ -2346,10 +2325,10 @@ class _ModeTab extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: selected ? active : AppColors.card(context),
+          color: selected ? active : OrbitPalette.surface(context),
           borderRadius: BorderRadius.circular(999),
           border: Border.all(
-            color: selected ? active : const Color(0xFFE4E4E7),
+            color: selected ? active : OrbitPalette.border(context),
           ),
         ),
         child: Text(
@@ -2358,7 +2337,7 @@ class _ModeTab extends StatelessWidget {
           style: TextStyle(
             fontSize: 12.5,
             fontWeight: FontWeight.w700,
-            color: selected ? Colors.white : AppColors.textMain(context),
+            color: selected ? Colors.white : OrbitPalette.text(context),
           ),
         ),
       ),

@@ -156,7 +156,7 @@ class _AdminConsoleViewState extends ConsumerState<AdminConsoleView> {
                 subtitle: '${admin.totalNotes} PDFs · ${admin.totalGigs} bounties',
                 backgroundColor: AppColors.pastelMint(context),
                 icon: Icons.folder_special_rounded,
-                iconColor: const Color(0xFF059669),
+                iconColor: const Color(0xFF238A69),
                 actionLabel: 'Synced',
                 onTap: () {},
               ),
