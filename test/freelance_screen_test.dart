@@ -94,13 +94,15 @@ void main() {
       ),
     );
 
-    expect(find.text('Campus Freelance Hub'), findsOneWidget);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Freelancer Workspace'), findsAtLeastNWidgets(1));
+    expect(find.text('Available balance'), findsOneWidget);
+    expect(find.textContaining('Browse Jobs'), findsAtLeastNWidgets(1));
+    expect(find.text('Active Contracts'), findsAtLeastNWidgets(1));
+    expect(find.text('Earnings Overview'), findsAtLeastNWidgets(1));
+    await tester.ensureVisible(find.text('Campus Bus Tracker UI'));
     expect(find.text('Campus Bus Tracker UI'), findsOneWidget);
-    expect(find.text('Open Gigs (1)'), findsOneWidget);
-    expect(find.text('Escrow Vaults (0)'), findsOneWidget);
-    expect(find.text('Freelancer'), findsOneWidget);
-    expect(find.text('Client'), findsOneWidget);
-    expect(find.text('Wallet'), findsOneWidget);
   });
 
   test('fromApiContract treats only SETTLED milestones as completed and floors availableRupees', () {
@@ -159,9 +161,12 @@ void main() {
       ),
     );
 
-    await tester.tap(find.text('Marketplace (1)'));
     await tester.pumpAndSettle();
 
+    await tester.tap(find.text('Explore Marketplace →'));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Flutter Escrow Flow'));
     expect(find.text('Flutter Escrow Flow'), findsOneWidget);
     expect(find.text('Apply'), findsOneWidget);
   });
@@ -381,42 +386,53 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('WORKSPACE MODE'), findsOneWidget);
-    expect(find.text('Client Desk (1)'), findsOneWidget);
-    expect(find.text('Talent (1)'), findsOneWidget);
-    expect(find.text('Agency (1)'), findsOneWidget);
+    expect(find.text('Active mode'), findsOneWidget);
+    expect(find.text('FIND WORK'), findsOneWidget);
+    expect(find.text('SELLER STUDIO'), findsOneWidget);
+    expect(find.text('FINANCIAL CENTRE'), findsOneWidget);
     expect(find.text('Admin'), findsAtLeastNWidgets(1));
     expect(tester.takeException(), isNull);
 
-    // Desktop Escrow Vaults 2-pane contract room
-    await tester.tap(find.text('Escrow Vaults (1)'));
+    // Desktop Active Contracts 2-pane contract room
+    await tester.ensureVisible(find.text('Active Contracts').first);
+    await tester.tap(find.text('Active Contracts').first);
     await tester.pumpAndSettle();
     expect(find.text('Architecture & Ledger Migration'), findsOneWidget);
     expect(find.text('Open Contract Chat'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    // Switch through Client Desk, Talent Directory, Agency Studio, Insights, Wallet & Admin
-    await tester.tap(find.text('Client Desk (1)'));
+    // Switch through Client Hiring Console, Find Freelancers, Agency Studio, Profile, Financial Centre & Admin
+    await tester.ensureVisible(find.text('Client').first);
+    await tester.tap(find.text('Client').first);
     await tester.pumpAndSettle();
+    expect(find.text('HIRE TALENT'), findsOneWidget);
     expect(find.text('Client Company Profile'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    await tester.tap(find.text('Talent (1)'));
+    await tester.ensureVisible(find.text('Find Freelancers'));
+    await tester.tap(find.text('Find Freelancers'));
     await tester.pumpAndSettle();
     expect(find.text('Meera Krishnan'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    await tester.tap(find.text('Agency (1)'));
+    await tester.ensureVisible(find.text('Agency').first);
+    await tester.tap(find.text('Agency').first);
     await tester.pumpAndSettle();
     expect(find.text('Northstar Collective'), findsAtLeastNWidgets(1));
     expect(tester.takeException(), isNull);
 
-    await tester.tap(find.text('Insights & Profile'));
+    await tester.ensureVisible(find.text('Freelancer').first);
+    await tester.tap(find.text('Freelancer').first);
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('My Profile & Skills'));
+    await tester.tap(find.text('My Profile & Skills'));
     await tester.pumpAndSettle();
     expect(find.text('Save Specialist Profile'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    await tester.tap(find.text('Wallet'));
+    await tester.ensureVisible(find.text('Earnings Overview'));
+    await tester.tap(find.text('Earnings Overview'));
     await tester.pumpAndSettle();
     expect(find.text('Earnings & 90/10 Commission Breakdown'), findsOneWidget);
     await tester.tap(find.text('Transactions & GST (1)'));
@@ -427,8 +443,10 @@ void main() {
     expect(find.text('Payout Accounts & Bank / UPI Withdrawals'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
+    await tester.ensureVisible(find.text('Admin').last);
     await tester.tap(find.text('Admin').last);
     await tester.pumpAndSettle();
+    expect(find.text('Overview & Health'), findsOneWidget);
     expect(find.text('Marketplace & Escrow (1)'), findsOneWidget);
     await tester.tap(find.text('Marketplace & Escrow (1)'));
     await tester.pumpAndSettle();
@@ -458,18 +476,24 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Campus Freelance Hub'), findsOneWidget);
+    expect(find.text('Freelancer Workspace'), findsAtLeastNWidgets(1));
+    await tester.ensureVisible(find.text('AI Timetable Optimizer'));
     expect(find.text('AI Timetable Optimizer'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    await tester.ensureVisible(find.text('Marketplace (1)'));
-    await tester.tap(find.text('Marketplace (1)'));
+    await tester.ensureVisible(find.text('Explore Marketplace →'));
+    await tester.tap(find.text('Explore Marketplace →'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Realtime LiveKit Canvas Bridge'));
     expect(find.text('Realtime LiveKit Canvas Bridge'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    await tester.ensureVisible(find.text('Escrow Vaults (1)'));
-    await tester.tap(find.text('Escrow Vaults (1)'));
+    await tester.ensureVisible(find.text('Manage Work →').first);
+    await tester.tap(find.text('Manage Work →').first);
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Active Contracts').first);
+    await tester.tap(find.text('Active Contracts').first);
     await tester.pumpAndSettle();
     expect(find.text('Escrow Ledger Engine'), findsOneWidget);
     await tester.ensureVisible(find.text('Escrow Ledger Engine'));

@@ -121,7 +121,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Wallet'));
+    await tester.ensureVisible(find.text('Earnings Overview'));
+    await tester.tap(find.text('Earnings Overview'));
     await tester.pumpAndSettle();
 
     expect(find.text('Gross Settled: ₹4000'), findsOneWidget);
@@ -129,6 +130,10 @@ void main() {
 
     service.activeWorkspaceMode = 'CLIENT';
     service.notifyListeners();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Billing & Invoices').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Earnings & 10% Split'));
     await tester.pumpAndSettle();
 
     expect(find.text('Gross Settled: ₹9000'), findsOneWidget);

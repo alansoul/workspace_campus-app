@@ -11,7 +11,12 @@ import 'deliverable_attachments_widgets.dart';
 /// Explore Services (3-tier packages + instant order), Service Orders,
 /// Portfolio & Reputation Levels, Paid Consultations, Gateway Status & Workflow AI.
 class NorthstarWorkflowV2Panel extends ConsumerStatefulWidget {
-  const NorthstarWorkflowV2Panel({super.key});
+  const NorthstarWorkflowV2Panel({
+    super.key,
+    this.initialSubTab = 0,
+  });
+
+  final int initialSubTab;
 
   @override
   ConsumerState<NorthstarWorkflowV2Panel> createState() =>
@@ -20,9 +25,9 @@ class NorthstarWorkflowV2Panel extends ConsumerStatefulWidget {
 
 class _NorthstarWorkflowV2PanelState
     extends ConsumerState<NorthstarWorkflowV2Panel> {
-  static const _emerald = Color(0xFF14A800);
-  static const _emeraldDeep = Color(0xFF0F6E00);
-  static const _emeraldSoft = Color(0xFFEDF8EB);
+  static const _emerald = Color(0xFF0F9D68);
+  static const _emeraldDeep = Color(0xFF0B7A50);
+  static const _emeraldSoft = Color(0xFFDCFCE7);
   static const _categories = [
     'All',
     'Software & Web Development',
@@ -39,7 +44,15 @@ class _NorthstarWorkflowV2PanelState
     'Events, Campus Logistics & General Work',
   ];
 
-  int _subTab = 0; // 0: Services, 1: Orders, 2: Custom Offers, 3: Portfolio & Level, 4: AI Copilot
+  late int _subTab = widget.initialSubTab; // 0: Services, 1: Orders, 2: Custom Offers, 3: Portfolio & Level, 4: AI Copilot
+
+  @override
+  void didUpdateWidget(covariant NorthstarWorkflowV2Panel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialSubTab != oldWidget.initialSubTab) {
+      setState(() => _subTab = widget.initialSubTab);
+    }
+  }
   bool _loading = false;
   String _scope = 'GLOBAL';
   String _selectedCategory = 'All';

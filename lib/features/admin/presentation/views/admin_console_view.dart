@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
-import '../../../../shared/widgets/pastel_bento_widgets.dart';
 import '../../../academics/data/services/academics_service.dart';
 import '../../data/services/admin_service.dart';
 import 'admin_finance_security_tab.dart';
@@ -27,7 +26,7 @@ class AdminConsoleView extends ConsumerStatefulWidget {
 class _AdminConsoleViewState extends ConsumerState<AdminConsoleView> {
   // 0: Complaints, 1: Members, 2: Marketplace & Escrow, 3: Overview & Health,
   // 4: People & Orgs, 5: Marketplace & Work, 6: Finance Ops, 7: Security & Settings
-  int _section = 0;
+  int _section = 3;
   final _reconcileAmountCtrl = TextEditingController(text: '0');
   final _reconcileDateCtrl = TextEditingController(
     text: DateTime.now().toIso8601String().substring(0, 10),
@@ -148,10 +147,6 @@ class _AdminConsoleViewState extends ConsumerState<AdminConsoleView> {
             const SizedBox(height: 14),
             if (!isWide) ...[
               _buildCompactSectionPills(items),
-              const SizedBox(height: 14),
-            ],
-            if (_section == 0 || _section == 1 || _section == 2) ...[
-              _buildLegacyBentoQuickStrip(context, admin),
               const SizedBox(height: 14),
             ],
             if (admin.isLoading)
@@ -414,66 +409,6 @@ class _AdminConsoleViewState extends ConsumerState<AdminConsoleView> {
             )
             .toList(),
       ),
-    );
-  }
-
-  Widget _buildLegacyBentoQuickStrip(BuildContext context, AdminService admin) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final cols = constraints.maxWidth >= 780 ? 4 : 2;
-        return GridView(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: cols,
-            crossAxisSpacing: 10,
-            mainAxisSpacing: 10,
-            mainAxisExtent: 168,
-          ),
-          children: [
-            PastelBentoTile(
-              title: 'Students',
-              metric: '${admin.totalStudents}',
-              subtitle: 'Verified campus members',
-              backgroundColor: AppColors.pastelSky(context),
-              icon: Icons.people_alt_rounded,
-              iconColor: const Color(0xFF0284C7),
-              actionLabel: 'Directory',
-              onTap: () => _selectSection(1),
-            ),
-            PastelBentoTile(
-              title: 'Open Tickets',
-              metric: '${admin.pendingComplaints}',
-              subtitle: 'Hostel, Mess & Academic desk',
-              backgroundColor: AppColors.pastelBlush(context),
-              icon: Icons.support_agent_rounded,
-              iconColor: const Color(0xFFDB2777),
-              actionLabel: 'Review',
-              onTap: () => _selectSection(0),
-            ),
-            PastelBentoTile(
-              title: 'Notices & Events',
-              metric: '${admin.totalNotices + admin.totalEvents}',
-              subtitle: '${admin.totalNotices} notices · ${admin.totalEvents} events',
-              backgroundColor: AppColors.pastelApricot(context),
-              icon: Icons.campaign_rounded,
-              iconColor: const Color(0xFFD97706),
-              actionLabel: 'Telemetry',
-              onTap: () => _selectSection(3),
-            ),
-            PastelBentoTile(
-              title: 'Notes & Gigs',
-              metric: '${admin.totalNotes + admin.totalGigs}',
-              subtitle: '${admin.totalNotes} PDFs · ${admin.totalGigs} bounties',
-              backgroundColor: AppColors.pastelMint(context),
-              icon: Icons.folder_special_rounded,
-              iconColor: const Color(0xFF059669),
-              actionLabel: 'Governance',
-              onTap: () => _selectSection(2),
-            ),
-          ],
-        );
-      },
     );
   }
 

@@ -2,7 +2,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
-import '../../../../shared/widgets/pastel_bento_widgets.dart';
 import '../../../admin/data/services/admin_service.dart';
 import '../../../admin/presentation/views/admin_console_view.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
@@ -10,6 +9,7 @@ import '../../data/models/freelance_models.dart';
 import '../../data/services/freelance_service.dart';
 import '../widgets/northstar_contract_room_sheet.dart';
 import '../widgets/northstar_role_panels.dart';
+import '../widgets/northstar_web_nav.dart';
 import '../widgets/workflow_v2_panels.dart';
 
 class CampusFreelanceScreen extends ConsumerStatefulWidget {
@@ -39,6 +39,21 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    final initialMode = ref.read(freelanceServiceProvider).activeWorkspaceMode;
+    switch (initialMode) {
+      case 'CLIENT':
+        _activeTab = 4;
+        break;
+      case 'AGENCY':
+        _activeTab = 6;
+        break;
+      case 'ADMIN':
+        _activeTab = 8;
+        break;
+      default:
+        _activeTab = 0;
+        break;
+    }
     if (!_isTestBinding()) {
       _autoRefreshTimer = Timer.periodic(const Duration(seconds: 15), (_) {
         if (!mounted) return;
@@ -53,11 +68,11 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
       ref.read(freelanceServiceProvider).refreshSilently();
     }
   }
-  static const _nsEmerald = Color(0xFF14A800);
-  static const _nsEmeraldDeep = Color(0xFF0F6E00);
+  static const _nsEmerald = Color(0xFF0F9D68);
+  static const _nsEmeraldDeep = Color(0xFF0B7A50);
 
   Color _nsCanvas(BuildContext ctx) =>
-      AppColors.isDark(ctx) ? const Color(0xFF090E1A) : const Color(0xFFF6F7FA);
+      AppColors.isDark(ctx) ? const Color(0xFF090E1A) : const Color(0xFFF4F6FC);
 
   Color _nsCard(BuildContext ctx) =>
       AppColors.isDark(ctx) ? const Color(0xFF111827) : Colors.white;
@@ -65,10 +80,13 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
   Color _nsBorder(BuildContext ctx) =>
       AppColors.isDark(ctx)
           ? Colors.white.withValues(alpha: 0.10)
-          : const Color(0xFFE4E4E7);
+          : const Color(0xFFE5E7EB);
 
   Color _nsEmeraldSoft(BuildContext ctx) =>
-      AppColors.isDark(ctx) ? const Color(0xFF122C16) : const Color(0xFFEDF8EB);
+      AppColors.isDark(ctx) ? const Color(0xFF122C20) : const Color(0xFFDCFCE7);
+
+  Color _nsEmeraldText(BuildContext ctx) =>
+      AppColors.isDark(ctx) ? const Color(0xFF34D399) : _nsEmeraldDeep;
 
   Color _nsChipBg(BuildContext ctx) =>
       AppColors.isDark(ctx) ? const Color(0xFF1E293B) : const Color(0xFFF4F4F5);
@@ -94,10 +112,55 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
   ];
 
   final TextEditingController _searchController = TextEditingController();
-  int _activeTab = 0; // 0: Gigs, 1: Vaults, 2: Marketplace, 3: Wallet, 4: Client, 5: Talent, 6: Agency, 7: Insights, 8: Admin
+  int _activeTab = 0; // 0: Gigs/Dashboard, 1: Contracts, 2: Marketplace, 3: Wallet/Finance, 4: Client, 5: Talent, 6: Agency, 7: Profile/Insights, 8: Admin, 9: Services/V2
+  int _v2SubTab = 0;
+  bool _isMarketplaceView = false;
+  String _selectedNavId = 'fr_dashboard';
   String _selectedCategory = 'All';
   String? _selectedContractId;
   bool _savedJobsOnly = false;
+
+  void _syncSelectionForMode(String mode) {
+    _isMarketplaceView = false;
+    switch (mode) {
+      case 'CLIENT':
+        _activeTab = 4;
+        _selectedNavId = 'cli_dashboard';
+        break;
+      case 'AGENCY':
+        _activeTab = 6;
+        _selectedNavId = 'ag_overview';
+        break;
+      case 'ADMIN':
+        _activeTab = 8;
+        _selectedNavId = 'adm_console';
+        break;
+      default:
+        _activeTab = 0;
+        _selectedNavId = 'fr_dashboard';
+        break;
+    }
+  }
+
+  void _selectSidebarItem(FreelanceService service, NorthstarSidebarItem item) {
+    if (item.isPostProject) {
+      setState(() {
+        _isMarketplaceView = false;
+        _selectedNavId = item.id;
+        _activeTab = 4;
+      });
+      _openCreateContractDialog(service);
+      return;
+    }
+    setState(() {
+      _selectedNavId = item.id;
+      _isMarketplaceView = item.isMarketplaceView;
+      _activeTab = item.tab;
+      if (item.v2SubTab != null) _v2SubTab = item.v2SubTab!;
+      if (item.walletSubTab != null) _walletSubTab = item.walletSubTab!;
+      if (item.savedOnly != null) _savedJobsOnly = item.savedOnly!;
+    });
+  }
 
   @override
   void dispose() {
@@ -694,7 +757,7 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
 
   Future<void> _switchWorkspaceMode(FreelanceService service, String mode) async {
     if (mode == 'AGENCY' && service.organizations.isEmpty) {
-      setState(() => _activeTab = 6);
+      setState(() => _syncSelectionForMode('AGENCY'));
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -704,6 +767,11 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
           ),
         );
       }
+      return;
+    }
+    if (_isTestBinding()) {
+      service.activeWorkspaceMode = mode;
+      setState(() => _syncSelectionForMode(mode));
       return;
     }
     final err = await service.switchWorkspaceMode(mode);
@@ -731,60 +799,8 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
       return;
     }
     setState(() {
-      switch (mode) {
-        case 'CLIENT':
-          _activeTab = 4;
-          break;
-        case 'AGENCY':
-          _activeTab = 6;
-          break;
-        case 'ADMIN':
-          _activeTab = 8;
-          break;
-        default:
-          if (_activeTab >= 4) {
-            _activeTab = 0;
-          }
-          break;
-      }
+      _syncSelectionForMode(mode);
     });
-  }
-
-  List<_NavTabSpec> _buildNavTabs({
-    required FreelanceService service,
-    required int gigsCount,
-    required int contractsCount,
-    required bool isAdmin,
-  }) {
-    return [
-      _NavTabSpec(0, 'Open Gigs ($gigsCount)', Icons.bolt_rounded),
-      _NavTabSpec(1, 'Escrow Vaults ($contractsCount)', Icons.shield_outlined),
-      _NavTabSpec(
-        2,
-        'Marketplace (${service.marketplaceJobs.length})',
-        Icons.public_rounded,
-      ),
-      const _NavTabSpec(3, 'Wallet', Icons.account_balance_wallet_outlined),
-      _NavTabSpec(
-        4,
-        'Client Desk (${service.myJobs.length})',
-        Icons.assignment_ind_outlined,
-      ),
-      _NavTabSpec(
-        5,
-        'Talent (${service.publicTalent.length})',
-        Icons.people_alt_outlined,
-      ),
-      _NavTabSpec(
-        6,
-        'Agency (${service.organizations.length})',
-        Icons.apartment_rounded,
-      ),
-      const _NavTabSpec(7, 'Insights & Profile', Icons.analytics_outlined),
-      const _NavTabSpec(9, 'Services & AI', Icons.storefront_outlined),
-      if (isAdmin)
-        const _NavTabSpec(8, 'Admin', Icons.admin_panel_settings_outlined),
-    ];
   }
 
   Widget _buildHeroBanner(
@@ -793,116 +809,533 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
     FreelanceMetrics metrics,
   ) {
     final isDark = AppColors.isDark(context);
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: _nsCard(context),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: _nsBorder(context)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.03),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
+    final mode = service.activeWorkspaceMode;
+    final activeContractsCount = service.contracts
+        .where((c) => c.status != 'COMPLETED' && c.status != 'RELEASED')
+        .length;
+
+    final String studioTitle;
+    final String studioBadge;
+    final String studioSubtitle;
+    if (_isMarketplaceView) {
+      studioTitle = 'Northstar Marketplace';
+      studioBadge = 'Services · Jobs · Talent';
+      studioSubtitle =
+          'Discover 3-tier services, open project briefs, and verified specialists across your campus and globally.';
+    } else if (mode == 'CLIENT' || _activeTab == 4) {
+      studioTitle = 'Client Hiring Console';
+      studioBadge = 'Hiring & Purchases';
+      studioSubtitle =
+          'Post project briefs, buy 3-tier services, shortlist applicants, and settle escrow invoices.';
+    } else if (mode == 'AGENCY' || _activeTab == 6) {
+      studioTitle = 'Agency & Team Studio';
+      studioBadge = 'Team Revenue Splits';
+      studioSubtitle =
+          'Manage team permissions, project assignments, revenue share basis points, and shared rooms.';
+    } else {
+      studioTitle = 'Freelancer Workspace';
+      studioBadge = 'Seller Studio & Payouts';
+      studioSubtitle =
+          'Find work, publish 3-tier services, deliver milestone orders, and withdraw GST-verified earnings.';
+    }
+
+    final List<({String label, String value, String hint, Color bg, Color border, IconData icon})>
+        kpiCards = _isMarketplaceView
+            ? [
+                (
+                  label: '3-Tier Services',
+                  value: 'Explore',
+                  hint: 'Ready-to-buy packages',
+                  bg: isDark ? const Color(0xFF102A20) : const Color(0xFFDCFCE7),
+                  border: isDark ? const Color(0xFF1E4D3A) : const Color(0xFFBBF7D0),
+                  icon: Icons.storefront_outlined,
+                ),
+                (
+                  label: 'Open Briefs',
+                  value: 'Projects',
+                  hint: '${service.marketplaceJobs.length} live briefs',
+                  bg: isDark ? const Color(0xFF10253A) : const Color(0xFFE0F2FE),
+                  border: isDark ? const Color(0xFF1F4568) : const Color(0xFFBAE6FD),
+                  icon: Icons.work_outline_rounded,
+                ),
+                (
+                  label: 'Verified Specialists',
+                  value: 'Talent',
+                  hint: '${service.publicTalent.length} roster profiles',
+                  bg: isDark ? const Color(0xFF1A1F3D) : const Color(0xFFE0E7FF),
+                  border: isDark ? const Color(0xFF2E386E) : const Color(0xFFC7D2FE),
+                  icon: Icons.people_outline_rounded,
+                ),
+                (
+                  label: 'Saved Discovery',
+                  value: '${service.savedJobIds.length + service.savedTalentUserIds.length}',
+                  hint: 'Services, jobs & talent',
+                  bg: isDark ? const Color(0xFF281A3D) : const Color(0xFFF3E8FF),
+                  border: isDark ? const Color(0xFF472F6E) : const Color(0xFFE9D5FF),
+                  icon: Icons.bookmark_border_rounded,
+                ),
+              ]
+            : mode == 'CLIENT'
+                ? [
+                    (
+                      label: 'Published jobs',
+                      value: '${service.myJobs.length}',
+                      hint: 'Open briefs',
+                      bg: isDark ? const Color(0xFF102A20) : const Color(0xFFDCFCE7),
+                      border: isDark ? const Color(0xFF1E4D3A) : const Color(0xFFBBF7D0),
+                      icon: Icons.work_outline_rounded,
+                    ),
+                    (
+                      label: 'Active contracts',
+                      value: '$activeContractsCount',
+                      hint: '${service.contracts.length} total',
+                      bg: isDark ? const Color(0xFF10253A) : const Color(0xFFE0F2FE),
+                      border: isDark ? const Color(0xFF1F4568) : const Color(0xFFBAE6FD),
+                      icon: Icons.description_outlined,
+                    ),
+                    (
+                      label: 'Applicants loaded',
+                      value: '${service.selectedJobProposals.length}',
+                      hint: 'Shortlist queue',
+                      bg: isDark ? const Color(0xFF1A1F3D) : const Color(0xFFE0E7FF),
+                      border: isDark ? const Color(0xFF2E386E) : const Color(0xFFC7D2FE),
+                      icon: Icons.groups_outlined,
+                    ),
+                    (
+                      label: 'Payments & invoices',
+                      value: '${service.payments.length}/${service.invoices.length}',
+                      hint: 'Escrow ledger',
+                      bg: isDark ? const Color(0xFF281A3D) : const Color(0xFFF3E8FF),
+                      border: isDark ? const Color(0xFF472F6E) : const Color(0xFFE9D5FF),
+                      icon: Icons.credit_card_outlined,
+                    ),
+                  ]
+                : [
+                    (
+                      label: 'Available balance',
+                      value: '₹${service.financeSummary.availableRupees}',
+                      hint: 'Ready to withdraw',
+                      bg: isDark ? const Color(0xFF102A20) : const Color(0xFFDCFCE7),
+                      border: isDark ? const Color(0xFF1E4D3A) : const Color(0xFFBBF7D0),
+                      icon: Icons.account_balance_wallet_outlined,
+                    ),
+                    (
+                      label: 'Withdrawn total',
+                      value: '₹${service.financeSummary.withdrawnRupees}',
+                      hint: 'Bank / UPI settled',
+                      bg: isDark ? const Color(0xFF10253A) : const Color(0xFFE0F2FE),
+                      border: isDark ? const Color(0xFF1F4568) : const Color(0xFFBAE6FD),
+                      icon: Icons.attach_money_rounded,
+                    ),
+                    (
+                      label: 'Active contracts',
+                      value: '$activeContractsCount',
+                      hint: '${metrics.settledContractsCount} settled',
+                      bg: isDark ? const Color(0xFF1A1F3D) : const Color(0xFFE0E7FF),
+                      border: isDark ? const Color(0xFF2E386E) : const Color(0xFFC7D2FE),
+                      icon: Icons.work_outline_rounded,
+                    ),
+                    (
+                      label: 'Proposals sent',
+                      value: '${service.myProposals.length}',
+                      hint: '${metrics.openGigsCount} gigs open',
+                      bg: isDark ? const Color(0xFF281A3D) : const Color(0xFFF3E8FF),
+                      border: isDark ? const Color(0xFF472F6E) : const Color(0xFFE9D5FF),
+                      icon: Icons.description_outlined,
+                    ),
+                  ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: isDark
+                  ? [const Color(0xFF111827), const Color(0xFF162033)]
+                  : [const Color(0xFFFFFFFF), const Color(0xFFF3F6FF)],
+            ),
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: _nsBorder(context)),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.03),
+                blurRadius: 12,
+                offset: const Offset(0, 4),
+              ),
+            ],
           ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Flexible(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        studioTitle,
+                        style: TextStyle(
+                          color: AppColors.textMain(context),
+                          fontSize: 19,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: -0.4,
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: _nsEmeraldSoft(context),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          studioBadge,
+                          style: TextStyle(
+                            color: _nsEmeraldText(context),
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.textMain(context),
+                          side: BorderSide(color: _nsBorder(context)),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 6),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        onPressed: () {
+                          if (Navigator.of(context).canPop()) {
+                            Navigator.of(context).pop();
+                          } else {
+                            setState(() => _syncSelectionForMode(mode));
+                          }
+                        },
+                        icon: const Icon(Icons.arrow_back_rounded, size: 14),
+                        label: const Text('Dashboard',
+                            style: TextStyle(fontSize: 11.5)),
+                      ),
+                      if (!_isMarketplaceView)
+                        OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: _nsEmeraldText(context),
+                            side: const BorderSide(color: _nsEmerald),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 6),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          onPressed: () => setState(() {
+                            _isMarketplaceView = true;
+                            _activeTab = 2;
+                            _selectedNavId = 'mkt_explore';
+                          }),
+                          icon: const Icon(Icons.explore_outlined, size: 14),
+                          label: const Text('Explore Marketplace →',
+                              style: TextStyle(
+                                  fontSize: 11.5, fontWeight: FontWeight.w700)),
+                        )
+                      else
+                        FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: _nsEmerald,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 6),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          onPressed: () => setState(() {
+                            _syncSelectionForMode(mode);
+                          }),
+                          icon: const Icon(Icons.work_outline_rounded, size: 14),
+                          label: const Text('Manage Work →',
+                              style: TextStyle(
+                                  fontSize: 11.5, fontWeight: FontWeight.w700)),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                studioSubtitle,
+                style: TextStyle(
+                  color: AppColors.textMuted(context),
+                  fontSize: 12,
+                  height: 1.35,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final isWide = constraints.maxWidth >= 720;
+            return GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: kpiCards.length,
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: isWide ? 4 : 2,
+                crossAxisSpacing: 10,
+                mainAxisSpacing: 10,
+                mainAxisExtent: isWide ? 96 : 84,
+              ),
+              itemBuilder: (_, idx) {
+                final c = kpiCards[idx];
+                return Container(
+                  padding: const EdgeInsets.all(11),
                   decoration: BoxDecoration(
-                    color: _nsEmeraldSoft(context),
-                    borderRadius: BorderRadius.circular(999),
+                    color: c.bg,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: c.border),
                   ),
-                  child: const Text(
-                    'Milestone Escrow · 10% Platform Fee',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              c.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: isDark
+                                    ? Colors.white70
+                                    : const Color(0xFF374151),
+                              ),
+                            ),
+                          ),
+                          Icon(
+                            c.icon,
+                            size: 15,
+                            color: isDark
+                                ? Colors.white70
+                                : const Color(0xFF4B5563),
+                          ),
+                        ],
+                      ),
+                      Text(
+                        c.value,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: isWide ? 20 : 18,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: -0.4,
+                          color: isDark
+                              ? Colors.white
+                              : const Color(0xFF0F172A),
+                        ),
+                      ),
+                      Text(
+                        c.hint,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 10,
+                          color: isDark
+                              ? Colors.white60
+                              : const Color(0xFF475569),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            );
+          },
+        ),
+        const SizedBox(height: 10),
+        Container(
+          padding: const EdgeInsets.all(13),
+          decoration: BoxDecoration(
+            color: _nsCard(context),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: _nsBorder(context)),
+          ),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _isMarketplaceView
+                        ? 'Welcome to Northstar Marketplace'
+                        : mode == 'CLIENT'
+                            ? 'Client Hiring Overview'
+                            : 'Freelancer Workspace Overview',
                     style: TextStyle(
-                      color: _nsEmeraldDeep,
-                      fontSize: 11,
+                      fontSize: 13.5,
                       fontWeight: FontWeight.w800,
+                      color: AppColors.textMain(context),
                     ),
                   ),
-                ),
+                  Text(
+                    _isMarketplaceView
+                        ? 'Browse ready-to-buy service packages, open project briefs, or verified talent.'
+                        : mode == 'CLIENT'
+                            ? 'Review applicants, fund milestones & track escrow orders.'
+                            : 'Contracts, milestones, proposals & verified GST payouts.',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: AppColors.textMuted(context),
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 8),
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: _nsEmeraldDeep,
-                  side: const BorderSide(color: _nsEmerald),
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  visualDensity: VisualDensity.compact,
-                ),
-                onPressed: () => setState(() => _activeTab = 9),
-                icon: const Icon(Icons.storefront_outlined, size: 15),
-                label: const Text(
-                  'Services & AI',
-                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
-                ),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: _isMarketplaceView
+                    ? [
+                        FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor:
+                                isDark ? Colors.white : const Color(0xFF0F172A),
+                            foregroundColor:
+                                isDark ? const Color(0xFF0F172A) : Colors.white,
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 11, vertical: 7),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          onPressed: () => setState(() {
+                            _activeTab = 2;
+                            _selectedNavId = 'mkt_jobs';
+                          }),
+                          child: const Text('Browse Jobs',
+                              style: TextStyle(fontSize: 11)),
+                        ),
+                        OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 7),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          onPressed: () => setState(() {
+                            _activeTab = 5;
+                            _selectedNavId = 'mkt_talent';
+                          }),
+                          child: const Text('Find Talent',
+                              style: TextStyle(fontSize: 11)),
+                        ),
+                        OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: _nsEmeraldText(context),
+                            side: const BorderSide(color: _nsEmerald),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 7),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          onPressed: () =>
+                              setState(() => _syncSelectionForMode(mode)),
+                          child: const Text('Manage Work →',
+                              style: TextStyle(fontSize: 11)),
+                        ),
+                      ]
+                    : [
+                        FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor:
+                                isDark ? Colors.white : const Color(0xFF0F172A),
+                            foregroundColor:
+                                isDark ? const Color(0xFF0F172A) : Colors.white,
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 11, vertical: 7),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          onPressed: () => setState(() {
+                            if (mode == 'CLIENT') {
+                              _openCreateContractDialog(service);
+                            } else {
+                              _isMarketplaceView = true;
+                              _activeTab = 2;
+                              _selectedNavId = 'mkt_explore';
+                            }
+                          }),
+                          child: Text(mode == 'CLIENT' ? 'Post a Project' : 'Find Work',
+                              style: const TextStyle(fontSize: 11)),
+                        ),
+                        OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 7),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          onPressed: () => setState(() {
+                            _v2SubTab = 0;
+                            _activeTab = 9;
+                            _selectedNavId =
+                                mode == 'CLIENT' ? 'cli_services' : 'fr_services';
+                          }),
+                          child: Text(
+                              mode == 'CLIENT' ? 'Browse Services' : 'My Services',
+                              style: const TextStyle(fontSize: 11)),
+                        ),
+                        OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 7),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          onPressed: () => setState(() {
+                            _activeTab = 1;
+                            _selectedNavId =
+                                mode == 'CLIENT' ? 'cli_contracts' : 'fr_contracts';
+                          }),
+                          child: Text('Active Contracts (${service.contracts.length})',
+                              style: const TextStyle(fontSize: 11)),
+                        ),
+                        OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 7),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          onPressed: () => setState(() {
+                            _walletSubTab = mode == 'CLIENT' ? 1 : 2;
+                            _activeTab = 3;
+                            _selectedNavId =
+                                mode == 'CLIENT' ? 'cli_billing' : 'fr_withdraw';
+                          }),
+                          child: Text(
+                            mode == 'CLIENT'
+                                ? 'Billing & Invoices'
+                                : 'Withdrawals (₹${service.financeSummary.availableRupees})',
+                            style: const TextStyle(fontSize: 11),
+                          ),
+                        ),
+                      ],
               ),
             ],
           ),
-          const SizedBox(height: 10),
-          Text(
-            'Turn campus & global skills into verified escrow payouts',
-            style: TextStyle(
-              color: AppColors.textMain(context),
-              fontSize: 18,
-              fontWeight: FontWeight.w800,
-              height: 1.25,
-            ),
-          ),
-          const SizedBox(height: 8),
-          WaveSparkline(
-            values: [
-              metrics.totalEscrowVolume > 0
-                  ? metrics.totalEscrowVolume.toDouble()
-                  : 1.0,
-              metrics.releasedVolume > 0
-                  ? metrics.releasedVolume.toDouble()
-                  : 1.0,
-              (metrics.openGigsCount * 500 + 1).toDouble(),
-              (service.marketplaceJobs.length * 500 + 1).toDouble(),
-            ],
-            lineColor: _nsEmerald,
-            height: 36,
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: _HeroStat(
-                  label: 'Escrow Pool',
-                  value: '₹${metrics.totalEscrowVolume}',
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _HeroStat(
-                  label: 'Released',
-                  value: '₹${metrics.releasedVolume}',
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _HeroStat(
-                  label: 'Open Gigs',
-                  value: '${metrics.openGigsCount}',
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -1820,18 +2253,18 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
       case 7:
         return const [NorthstarInsightsProfilePanel()];
       case 9:
-        return const [NorthstarWorkflowV2Panel()];
+        return [NorthstarWorkflowV2Panel(initialSubTab: _v2SubTab)];
       default:
         return const [];
     }
   }
 
-  Widget _buildDesktopSidebar(
+  Widget _buildSidebarPanel(
     BuildContext context,
     FreelanceService service,
-    List<_NavTabSpec> navTabs,
-    bool isAdmin,
-  ) {
+    bool isAdmin, {
+    bool inDrawer = false,
+  }) {
     final card = _nsCard(context);
     final border = _nsBorder(context);
     final textMain = AppColors.textMain(context);
@@ -1846,248 +2279,325 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
       if (isAdmin) ('ADMIN', 'Admin', Icons.admin_panel_settings_outlined),
     ];
 
+    final groups = buildWebParitySidebarGroups(
+      service: service,
+      isMarketplaceView: _isMarketplaceView,
+      isAdmin: isAdmin,
+    );
+
     return Container(
-      width: 260,
+      width: 268,
       decoration: BoxDecoration(
         color: card,
-        border: Border(right: BorderSide(color: border)),
+        border: inDrawer ? null : Border(right: BorderSide(color: border)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Expanded(
-            child: ListView(
+            child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(14, 16, 14, 16),
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: _nsCanvas(context),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: border),
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 32,
-                        height: 32,
-                        decoration: BoxDecoration(
-                          color: activeBg,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: const Icon(
-                          Icons.hub_outlined,
-                          size: 18,
-                          color: Colors.white,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                if (!_isMarketplaceView) ...[
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: _nsCanvas(context),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: border),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
                           children: [
                             Text(
-                              'Northstar Workflow',
+                              'Active mode',
                               style: TextStyle(
-                                fontSize: 13,
+                                fontSize: 11,
                                 fontWeight: FontWeight.w800,
-                                color: textMain,
+                                color: textMuted,
                               ),
                             ),
+                            const Spacer(),
                             Container(
-                              margin: const EdgeInsets.only(top: 2),
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 6, vertical: 1),
+                              width: 28,
+                              height: 16,
                               decoration: BoxDecoration(
-                                color: activeSoft,
+                                color: activeBg,
                                 borderRadius: BorderRadius.circular(999),
                               ),
-                              child: Text(
-                                '${service.activeWorkspaceMode} WORKSPACE',
-                                style: const TextStyle(
-                                  fontSize: 9.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: _nsEmeraldDeep,
+                              alignment: Alignment.centerRight,
+                              padding: const EdgeInsets.all(2),
+                              child: Container(
+                                width: 12,
+                                height: 12,
+                                decoration: const BoxDecoration(
+                                  color: Colors.white,
+                                  shape: BoxShape.circle,
                                 ),
                               ),
                             ),
                           ],
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: 8),
+                        GridView.count(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          crossAxisCount: 2,
+                          mainAxisSpacing: 6,
+                          crossAxisSpacing: 6,
+                          childAspectRatio: 2.55,
+                          children: modeSpecs.map((spec) {
+                            final selected =
+                                service.activeWorkspaceMode == spec.$1;
+                            return InkWell(
+                              borderRadius: BorderRadius.circular(10),
+                              onTap: () {
+                                if (inDrawer) Navigator.of(context).pop();
+                                _switchWorkspaceMode(service, spec.$1);
+                              },
+                              child: Container(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 6),
+                                decoration: BoxDecoration(
+                                  color: selected ? activeBg : card,
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
+                                      color: selected ? activeBg : border),
+                                ),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(
+                                      spec.$3,
+                                      size: 13.5,
+                                      color:
+                                          selected ? Colors.white : textMain,
+                                    ),
+                                    const SizedBox(width: 5),
+                                    Flexible(
+                                      child: Text(
+                                        spec.$2,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: selected
+                                              ? Colors.white
+                                              : textMain,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
+                ] else ...[
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: _nsCanvas(context),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: border),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          'Ready to manage work?',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                            color: textMain,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Jump directly to your operational workspace for contracts, orders, or billing.',
+                          style: TextStyle(fontSize: 10.5, color: textMuted),
+                        ),
+                        const SizedBox(height: 8),
+                        FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: const Color(0xFF0F172A),
+                            foregroundColor: Colors.white,
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          onPressed: () {
+                            if (inDrawer) Navigator.of(context).pop();
+                            setState(() => _syncSelectionForMode(
+                                service.activeWorkspaceMode));
+                          },
+                          child: const Text('Manage Work →',
+                              style: TextStyle(fontSize: 11.5)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 14),
-                Text(
-                  'WORKSPACE MODE',
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0.7,
-                    color: textMuted,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                GridView.count(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  crossAxisCount: 2,
-                  mainAxisSpacing: 8,
-                  crossAxisSpacing: 8,
-                  childAspectRatio: 2.35,
-                  children: modeSpecs.map((spec) {
-                    final selected = service.activeWorkspaceMode == spec.$1;
-                    return InkWell(
-                      borderRadius: BorderRadius.circular(12),
-                      onTap: () => _switchWorkspaceMode(service, spec.$1),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        decoration: BoxDecoration(
-                          color: selected ? activeBg : AppColors.bg(context),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: selected ? activeBg : border),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              spec.$3,
-                              size: 14,
-                              color: selected ? Colors.white : textMain,
-                            ),
-                            const SizedBox(width: 5),
-                            Flexible(
-                              child: Text(
-                                spec.$2,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: selected ? Colors.white : textMain,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
+                for (final group in groups) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(6, 4, 6, 6),
+                    child: Text(
+                      group.heading,
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.7,
+                        color: textMuted,
                       ),
-                    );
-                  }).toList(),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  'MARKETPLACE & WORKSPACE',
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0.7,
-                    color: textMuted,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 8),
-                ...navTabs.map((tab) {
-                  final selected = _activeTab == tab.index;
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(14),
-                      onTap: () => setState(() => _activeTab = tab.index),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                        decoration: BoxDecoration(
-                          color: selected ? activeSoft : Colors.transparent,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              tab.icon,
-                              size: 17,
-                              color: selected ? _nsEmeraldDeep : textMuted,
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                tab.label,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: selected
-                                      ? FontWeight.w800
-                                      : FontWeight.w600,
-                                  color: selected ? _nsEmeraldDeep : textMain,
+                  for (final item in group.items)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 3),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(999),
+                        onTap: () {
+                          if (inDrawer) Navigator.of(context).pop();
+                          _selectSidebarItem(service, item);
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 9,
+                          ),
+                          decoration: BoxDecoration(
+                            color: _selectedNavId == item.id
+                                ? activeBg
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                item.icon,
+                                size: 16,
+                                color: _selectedNavId == item.id
+                                    ? Colors.white
+                                    : textMuted,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  item.label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: _selectedNavId == item.id
+                                        ? FontWeight.w800
+                                        : FontWeight.w600,
+                                    color: _selectedNavId == item.id
+                                        ? Colors.white
+                                        : textMain,
+                                  ),
                                 ),
                               ),
-                            ),
-                          ],
+                              if (item.badge != null)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 7, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: _selectedNavId == item.id
+                                        ? Colors.white.withValues(alpha: 0.22)
+                                        : activeSoft,
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: Text(
+                                    item.badge!,
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w800,
+                                      color: _selectedNavId == item.id
+                                          ? Colors.white
+                                          : _nsEmeraldText(context),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                  );
-                }),
-                const SizedBox(height: 12),
-                FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: activeBg,
-                    foregroundColor: Colors.white,
-                  ),
-                  onPressed: () => _openCreateContractDialog(service),
-                  icon: const Icon(Icons.add_circle_outline_rounded, size: 17),
-                  label: const Text('Publish Brief'),
-                ),
-                const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: _nsEmeraldDeep,
-                    side: BorderSide(color: border),
-                  ),
-                  onPressed: () => _openPostGigDialog(service),
-                  icon: const Icon(Icons.bolt_rounded, size: 17),
-                  label: const Text('Post Campus Gig'),
-                ),
-              ],
+                  const SizedBox(height: 10),
+                ],
+                ],
+              ),
             ),
           ),
           Container(
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+            padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
             decoration: BoxDecoration(
               color: card,
               border: Border(top: BorderSide(color: border)),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
+            child: Row(
               children: [
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: textMain,
-                    side: BorderSide(color: border),
-                    alignment: Alignment.centerLeft,
-                  ),
-                  onPressed: _openSupportTicketDialog,
-                  icon: const Icon(Icons.help_outline_rounded, size: 16),
-                  label: const Text('Help & Support'),
-                ),
-                const SizedBox(height: 6),
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: textMain,
-                    side: BorderSide(color: border),
-                    alignment: Alignment.centerLeft,
-                  ),
+                IconButton(
+                  tooltip: 'Help & Support',
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                   onPressed: () {
-                    if (Navigator.of(context).canPop()) {
-                      Navigator.of(context).pop();
-                    } else {
-                      setState(() => _activeTab = 0);
-                    }
+                    if (inDrawer) Navigator.of(context).pop();
+                    _openSupportTicketDialog();
                   },
-                  icon: const Icon(Icons.arrow_back_rounded, size: 16),
-                  label: const Text('← Dashboard'),
+                  icon: Icon(Icons.help_outline_rounded,
+                      size: 18, color: textMuted),
+                ),
+                IconButton(
+                  tooltip: 'Profile & Settings',
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                  onPressed: () {
+                    if (inDrawer) Navigator.of(context).pop();
+                    setState(() {
+                      _isMarketplaceView = false;
+                      _activeTab = 7;
+                      _selectedNavId = 'fr_profile';
+                    });
+                  },
+                  icon: Icon(Icons.settings_outlined,
+                      size: 18, color: textMuted),
+                ),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton.icon(
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      onPressed: () {
+                        if (inDrawer) Navigator.of(context).pop();
+                        if (Navigator.of(context).canPop()) {
+                          Navigator.of(context).pop();
+                        } else {
+                          setState(() => _syncSelectionForMode(
+                              service.activeWorkspaceMode));
+                        }
+                      },
+                      icon: const Icon(Icons.arrow_back_rounded, size: 15),
+                      label: const Text(
+                        'Dashboard',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 12),
+                      ),
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -2191,10 +2701,17 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
 
     return RefreshIndicator(
       onRefresh: service.fetchGigs,
-      child: ListView(
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(22, 18, 22, 32),
-        children: [
-          if (_activeTab == 0 || _activeTab == 2 || _activeTab == 3) ...[
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+          if (_activeTab == 0 ||
+              _activeTab == 2 ||
+              _activeTab == 3 ||
+              _activeTab == 4 ||
+              _activeTab == 6) ...[
             _buildHeroBanner(context, service, metrics),
             const SizedBox(height: 14),
           ],
@@ -2216,47 +2733,114 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
             )
           else
             ..._buildRolePanelWidgets(service),
-        ],
+          ],
+        ),
       ),
     );
   }
 
   Widget _buildMobileModeSwitcher(FreelanceService service, bool isAdmin) {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
+    final border = _nsBorder(context);
+    final textMain = AppColors.textMain(context);
+    final textMuted = AppColors.textMuted(context);
+    final modeSpecs = [
+      ('FREELANCER', 'Freelancer', Icons.laptop_mac_rounded),
+      ('CLIENT', 'Client', Icons.business_center_outlined),
+      ('AGENCY', 'Agency', Icons.groups_rounded),
+      if (isAdmin) ('ADMIN', 'Admin', Icons.admin_panel_settings_outlined),
+    ];
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: _nsCard(context),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          for (final entry in [
-            ('FREELANCER', 'Freelancer'),
-            ('CLIENT', 'Client'),
-            ('AGENCY', 'Agency'),
-            if (isAdmin) ('ADMIN', 'Admin'),
-          ]) ...[
-            ChoiceChip(
-              label: Text(entry.$2),
-              selected: service.activeWorkspaceMode == entry.$1,
-              onSelected: (_) => _switchWorkspaceMode(service, entry.$1),
+          Text(
+            'Active mode',
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w800,
+              color: textMuted,
             ),
-            const SizedBox(width: 8),
-          ],
+          ),
+          const SizedBox(height: 8),
+          GridView.count(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            crossAxisCount: 2,
+            mainAxisSpacing: 8,
+            crossAxisSpacing: 8,
+            childAspectRatio: 3.1,
+            children: modeSpecs.map((spec) {
+              final selected = service.activeWorkspaceMode == spec.$1;
+              return InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => _switchWorkspaceMode(service, spec.$1),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  decoration: BoxDecoration(
+                    color: selected ? _nsEmerald : _nsCanvas(context),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: selected ? _nsEmerald : border),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        spec.$3,
+                        size: 14,
+                        color: selected ? Colors.white : textMain,
+                      ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          spec.$2,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: selected ? Colors.white : textMain,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildMobileTabStrip(List<_NavTabSpec> navTabs) {
+  Widget _buildMobileTabStrip(
+    FreelanceService service,
+    bool isAdmin,
+  ) {
+    final items = buildWebParitySidebarGroups(
+      service: service,
+      isMarketplaceView: _isMarketplaceView,
+      isAdmin: isAdmin,
+    ).expand((g) => g.items).toList();
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(
         children: [
-          for (final tab in navTabs) ...[
-            ConstrainedBox(
-              constraints: const BoxConstraints(minWidth: 100),
-              child: _ModeTab(
-                label: tab.label,
-                selected: _activeTab == tab.index,
-                onTap: () => setState(() => _activeTab = tab.index),
-              ),
+          for (final item in items) ...[
+            _ModeTab(
+              label: item.badge != null
+                  ? '${item.label} (${item.badge})'
+                  : item.label,
+              selected: _selectedNavId == item.id ||
+                  (_selectedNavId.isEmpty && _activeTab == item.tab),
+              onTap: () => _selectSidebarItem(service, item),
             ),
             const SizedBox(width: 8),
           ],
@@ -2269,7 +2853,6 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
     BuildContext context,
     FreelanceService service,
     FreelanceMetrics metrics,
-    List<_NavTabSpec> navTabs,
     List<CampusGigModel> visibleGigs,
     List<EscrowContractModel> visibleContracts,
     String q,
@@ -2286,7 +2869,7 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
               children: [
                 _buildMobileModeSwitcher(service, isAdmin),
                 const SizedBox(height: 10),
-                _buildMobileTabStrip(navTabs),
+                _buildMobileTabStrip(service, isAdmin),
               ],
             ),
           ),
@@ -2308,20 +2891,27 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
 
     return RefreshIndicator(
       onRefresh: service.fetchGigs,
-      child: ListView(
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
-        children: [
-          if (_activeTab == 0 || _activeTab == 3) ...[
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+          _buildMobileModeSwitcher(service, isAdmin),
+          const SizedBox(height: 10),
+          if (_activeTab == 0 ||
+              _activeTab == 2 ||
+              _activeTab == 3 ||
+              _activeTab == 4 ||
+              _activeTab == 6) ...[
             _buildHeroBanner(context, service, metrics),
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
           ],
           if (_activeTab == 0 || _activeTab == 1 || _activeTab == 2) ...[
             _buildSearchField(context),
             const SizedBox(height: 10),
           ],
-          _buildMobileModeSwitcher(service, isAdmin),
-          const SizedBox(height: 10),
-          _buildMobileTabStrip(navTabs),
+          _buildMobileTabStrip(service, isAdmin),
           const SizedBox(height: 10),
           if (_activeTab == 0 || _activeTab == 1 || _activeTab == 2) ...[
             _buildCategoryStrip(),
@@ -2361,7 +2951,8 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
             )
           else
             ..._buildRolePanelWidgets(service),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -2415,49 +3006,85 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
           c.clientName.toLowerCase().contains(q);
     }).toList();
 
-    final navTabs = _buildNavTabs(
-      service: service,
-      gigsCount: visibleGigs.length,
-      contractsCount: visibleContracts.length,
-      isAdmin: isAdmin,
-    );
+    final String appBarTitle = _isMarketplaceView
+        ? 'Northstar Marketplace'
+        : switch (service.activeWorkspaceMode) {
+            'CLIENT' => 'Client Workspace',
+            'AGENCY' => 'Agency Studio',
+            'ADMIN' => 'Northstar Admin',
+            _ => 'Freelancer Workspace',
+          };
+    final String appBarPill = _isMarketplaceView
+        ? 'Services · Jobs'
+        : switch (service.activeWorkspaceMode) {
+            'CLIENT' => 'Hiring & Purchases',
+            'AGENCY' => 'Revenue Splits',
+            'ADMIN' => 'Control Centre',
+            _ => 'Seller Studio',
+          };
+
+    final isWideScreen = MediaQuery.sizeOf(context).width >= 900;
 
     return Scaffold(
       backgroundColor: _nsCanvas(context),
+      drawer: isWideScreen
+          ? null
+          : Drawer(
+              backgroundColor: _nsCard(context),
+              child: SafeArea(
+                child: _buildSidebarPanel(
+                  context,
+                  service,
+                  isAdmin,
+                  inDrawer: true,
+                ),
+              ),
+            ),
       appBar: AppBar(
         backgroundColor: _nsCard(context),
         foregroundColor: AppColors.textMain(context),
         surfaceTintColor: Colors.transparent,
         elevation: 0,
+        leading: !isWideScreen
+            ? Builder(
+                builder: (ctx) => IconButton(
+                  tooltip: 'Workspace sections',
+                  icon: const Icon(Icons.menu_rounded),
+                  onPressed: () => Scaffold.of(ctx).openDrawer(),
+                ),
+              )
+            : null,
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),
           child: Container(height: 1, color: _nsBorder(context)),
         ),
         title: Row(
           children: [
-            const Flexible(
+            Flexible(
               child: Text(
-                'Campus Freelance Hub',
+                appBarTitle,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontWeight: FontWeight.w800),
+                style: const TextStyle(fontWeight: FontWeight.w800),
               ),
             ),
-            const SizedBox(width: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              decoration: BoxDecoration(
-                color: _nsEmeraldSoft(context),
-                borderRadius: BorderRadius.circular(999),
-              ),
-              child: const Text(
-                'Jobs + Services',
-                style: TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w700,
-                  color: _nsEmeraldDeep,
+            if (isWideScreen) ...[
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: _nsEmeraldSoft(context),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  appBarPill,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                    color: _nsEmeraldText(context),
+                  ),
                 ),
               ),
-            ),
+            ],
           ],
         ),
         actions: [
@@ -2486,7 +3113,6 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
               context,
               service,
               metrics,
-              navTabs,
               visibleGigs,
               visibleContracts,
               q,
@@ -2498,7 +3124,7 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
           return Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _buildDesktopSidebar(context, service, navTabs, isAdmin),
+              _buildSidebarPanel(context, service, isAdmin),
               Expanded(
                 child: _buildDesktopStage(
                   context,
@@ -2518,56 +3144,6 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
   }
 }
 
-class _NavTabSpec {
-  final int index;
-  final String label;
-  final IconData icon;
-
-  const _NavTabSpec(this.index, this.label, this.icon);
-}
-
-class _HeroStat extends StatelessWidget {
-  final String label;
-  final String value;
-
-  const _HeroStat({required this.label, required this.value});
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = AppColors.isDark(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-      decoration: BoxDecoration(
-        color: isDark
-            ? Colors.white.withValues(alpha: 0.08)
-            : const Color(0xFFF7F8FA),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: isDark ? AppColors.darkBorder : const Color(0xFFE4E4E7),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: TextStyle(color: AppColors.textMuted(context), fontSize: 10.5),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            value,
-            style: TextStyle(
-              color: AppColors.textMain(context),
-              fontSize: 14.5,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _ModeTab extends StatelessWidget {
   final String label;
   final bool selected;
@@ -2581,7 +3157,7 @@ class _ModeTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const active = Color(0xFF14A800);
+    const active = Color(0xFF0F9D68);
     return InkWell(
       borderRadius: BorderRadius.circular(999),
       onTap: onTap,
@@ -2592,7 +3168,7 @@ class _ModeTab extends StatelessWidget {
           color: selected ? active : AppColors.card(context),
           borderRadius: BorderRadius.circular(999),
           border: Border.all(
-            color: selected ? active : const Color(0xFFE4E4E7),
+            color: selected ? active : AppColors.cardBorder(context),
           ),
         ),
         child: Text(

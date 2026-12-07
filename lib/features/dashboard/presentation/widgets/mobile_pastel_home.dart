@@ -6,6 +6,7 @@ import 'package:campus_mobile/core/services/activity_tracker.dart';
 import 'package:campus_mobile/features/academics/data/models/academics_models.dart';
 import 'package:campus_mobile/features/academics/data/services/academics_service.dart';
 import 'package:campus_mobile/features/academics/presentation/screens/campus_academics_screen.dart';
+import 'package:campus_mobile/features/admin/data/services/admin_service.dart';
 import 'package:campus_mobile/features/auth/presentation/controllers/auth_controller.dart';
 import 'package:campus_mobile/features/copilot/data/models/mochi_settings.dart';
 import 'package:campus_mobile/features/copilot/presentation/widgets/mochi_avatar_widget.dart';
@@ -137,7 +138,7 @@ class _MobilePastelHomeState extends ConsumerState<MobilePastelHome> {
         widget: CapsuleCard(
           badgeText: 'FREELANCE & ESCROW',
           title: 'Freelance Hub',
-          subtitle: 'Student bounties · Milestone escrow contracts',
+          subtitle: 'Marketplace · Freelancer & Client Console',
           icon: Icons.work_rounded,
           iconColor: const Color(0xFF059669),
           iconBackgroundColor: AppColors.pastelMint(context),
@@ -245,27 +246,73 @@ class _MobilePastelHomeState extends ConsumerState<MobilePastelHome> {
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
-                for (final m in const [
-                  ('FREELANCER', 'Freelancer'),
-                  ('CLIENT', 'Client'),
-                  ('AGENCY', 'Agency'),
+                for (final m in [
+                  ('FREELANCER', 'Freelancer', Icons.laptop_mac_rounded),
+                  ('CLIENT', 'Client', Icons.business_center_outlined),
+                  ('AGENCY', 'Agency', Icons.groups_rounded),
+                  if (AdminService.hasAdminRole(
+                    widget.user?.role as String?,
+                    isAdminCapable: widget.user?.isAdminCapable == true,
+                  ))
+                    ('ADMIN', 'Admin', Icons.admin_panel_settings_outlined),
                 ]) ...[
-                  ChoiceChip(
-                    label: Text(m.$2, style: const TextStyle(fontSize: 11.5)),
-                    visualDensity: VisualDensity.compact,
-                    selected:
-                        ref.watch(freelanceServiceProvider).activeWorkspaceMode ==
-                            m.$1,
-                    onSelected: (_) async {
-                      await ref
-                          .read(freelanceServiceProvider)
-                          .switchWorkspaceMode(m.$1);
-                      await ref
-                          .read(authControllerProvider.notifier)
-                          .switchWorkspaceMode(m.$1);
-                      widget.onOpenModule(2);
-                    },
-                  ),
+                  Builder(builder: (context) {
+                    final freelanceSvc = ref.watch(freelanceServiceProvider);
+                    final selected = freelanceSvc.activeWorkspaceMode == m.$1;
+                    return InkWell(
+                      borderRadius: BorderRadius.circular(999),
+                      onTap: () async {
+                        if (m.$1 == 'AGENCY' && freelanceSvc.organizations.isEmpty) {
+                          freelanceSvc.activeWorkspaceMode = 'AGENCY';
+                          widget.onOpenModule(2);
+                          return;
+                        }
+                        await ref
+                            .read(freelanceServiceProvider)
+                            .switchWorkspaceMode(m.$1);
+                        try {
+                          await ref
+                              .read(authControllerProvider.notifier)
+                              .switchWorkspaceMode(m.$1);
+                        } catch (_) {}
+                        widget.onOpenModule(2);
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 11, vertical: 7),
+                        decoration: BoxDecoration(
+                          color: selected
+                              ? const Color(0xFF0F9D68)
+                              : AppColors.card(context),
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: selected
+                                ? const Color(0xFF0F9D68)
+                                : border,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              m.$3,
+                              size: 14,
+                              color: selected ? Colors.white : textMain,
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              m.$2,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: selected ? Colors.white : textMain,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }),
                   const SizedBox(width: 6),
                 ],
               ],
