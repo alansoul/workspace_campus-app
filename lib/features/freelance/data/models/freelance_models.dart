@@ -136,6 +136,7 @@ class EscrowMilestoneModel {
   final int amount;
   final String status;
   final bool isCompleted;
+  final List<Map<String, dynamic>> deliverables;
 
   const EscrowMilestoneModel({
     required this.id,
@@ -143,15 +144,21 @@ class EscrowMilestoneModel {
     required this.amount,
     this.status = 'CREATED',
     this.isCompleted = false,
+    this.deliverables = const [],
   });
 
-  EscrowMilestoneModel copyWith({bool? isCompleted, String? status}) {
+  EscrowMilestoneModel copyWith({
+    bool? isCompleted,
+    String? status,
+    List<Map<String, dynamic>>? deliverables,
+  }) {
     return EscrowMilestoneModel(
       id: id,
       title: title,
       amount: amount,
       status: status ?? this.status,
       isCompleted: isCompleted ?? this.isCompleted,
+      deliverables: deliverables ?? this.deliverables,
     );
   }
 }
@@ -206,12 +213,17 @@ class EscrowContractModel {
       final parsedMs = rawMilestones.whereType<Map<String, dynamic>>().map((ms) {
         final msStatus = (ms['status'] as String?) ?? 'CREATED';
         final amountMinor = (ms['amountMinor'] as num?)?.toInt() ?? 0;
+        final rawDelivs = ms['deliverables'];
+        final parsedDelivs = rawDelivs is List
+            ? rawDelivs.whereType<Map<String, dynamic>>().toList()
+            : const <Map<String, dynamic>>[];
         return EscrowMilestoneModel(
           id: (ms['id'] as String?) ?? '',
           title: (ms['title'] as String?) ?? 'Milestone',
           amount: amountMinor ~/ 100,
           status: msStatus,
           isCompleted: msStatus == 'SETTLED',
+          deliverables: parsedDelivs,
         );
       }).toList();
 

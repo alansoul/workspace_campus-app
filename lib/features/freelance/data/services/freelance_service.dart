@@ -321,14 +321,36 @@ class FreelanceService extends ChangeNotifier {
     }
   }
 
+  Future<Map<String, dynamic>?> uploadFreelanceFile(
+    String filePath,
+    String fileName,
+  ) async {
+    try {
+      final form = FormData.fromMap({
+        'file': await MultipartFile.fromFile(filePath, filename: fileName),
+      });
+      final res = await dio.post<dynamic>('/freelance/upload', data: form);
+      if (res.data is Map<String, dynamic>) {
+        return res.data as Map<String, dynamic>;
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<String?> submitMilestoneDeliverable(
     String milestoneId,
-    String notes,
-  ) async {
+    String notes, {
+    List<Map<String, dynamic>>? fileRefs,
+  }) async {
     try {
       await dio.post<dynamic>(
         ApiEndpoints.milestoneDeliverables(milestoneId),
-        data: {'notes': notes.trim()},
+        data: {
+          'notes': notes.trim(),
+          if (fileRefs != null && fileRefs.isNotEmpty) 'fileRefs': fileRefs,
+        },
       );
       await fetchGigs();
       return null;

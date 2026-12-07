@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../../chat/presentation/screens/campus_chat_screen.dart';
 import '../../data/models/freelance_models.dart';
 import '../../data/services/freelance_service.dart';
+import 'deliverable_attachments_widgets.dart';
 
 void openContractRoomSheet(BuildContext context, String contractId) {
   showModalBottomSheet<void>(
@@ -73,40 +75,186 @@ class _NorthstarContractRoomPanelState
     EscrowMilestoneModel ms,
   ) async {
     final notesCtrl = TextEditingController();
+    final linkUrlCtrl = TextEditingController();
+    final linkLabelCtrl = TextEditingController();
+    final staged = <DeliverableAttachmentItem>[];
+    bool uploading = false;
+
     await showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Submit Work · ${ms.title}'),
-        content: TextField(
-          controller: notesCtrl,
-          maxLines: 3,
-          decoration: const InputDecoration(
-            labelText: 'Deliverable summary & repository/demo link',
-            border: OutlineInputBorder(),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+          title: Text('Submit Work · ${ms.title}'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
+                  controller: notesCtrl,
+                  maxLines: 3,
+                  decoration: const InputDecoration(
+                    labelText: 'Summary or paste Drive/Figma/GitHub/YouTube links',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: linkUrlCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Add Drive / Folder / PDF / Audio / Web URL',
+                    hintText: 'https://drive.google.com/...',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: linkLabelCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Link label (optional)',
+                          isDense: true,
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton.tonal(
+                      onPressed: () {
+                        final raw = linkUrlCtrl.text.trim();
+                        if (raw.isEmpty) return;
+                        final normalized = raw.startsWith('http://') ||
+                                raw.startsWith('https://')
+                            ? raw
+                            : 'https://$raw';
+                        final provider = detectDeliverableProvider(normalized);
+                        final label = linkLabelCtrl.text.trim().isNotEmpty
+                            ? linkLabelCtrl.text.trim()
+                            : provider;
+                        setDialogState(() {
+                          staged.add(
+                            DeliverableAttachmentItem(
+                              name: label,
+                              url: normalized,
+                              kind: classifyDeliverableKind(label, normalized),
+                              provider: provider,
+                            ),
+                          );
+                          linkUrlCtrl.clear();
+                          linkLabelCtrl.clear();
+                        });
+                      },
+                      child: const Text('Add Link'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: uploading
+                      ? null
+                      : () async {
+                          final picked = await ImagePicker().pickMedia();
+                          if (picked == null) return;
+                          setDialogState(() => uploading = true);
+                          final uploaded = await service.uploadFreelanceFile(
+                            picked.path,
+                            picked.name,
+                          );
+                          setDialogState(() {
+                            uploading = false;
+                            if (uploaded != null &&
+                                uploaded['fileUrl'] is String) {
+                              staged.add(
+                                DeliverableAttachmentItem(
+                                  name: (uploaded['fileName'] as String?) ??
+                                      picked.name,
+                                  url: uploaded['fileUrl'] as String,
+                                  mimeType: uploaded['mimeType'] as String?,
+                                  size: (uploaded['fileSize'] as num?)?.toInt(),
+                                  kind: (uploaded['kind'] as String?) ??
+                                      classifyDeliverableKind(
+                                        picked.name,
+                                        uploaded['fileUrl'] as String,
+                                      ),
+                                ),
+                              );
+                            }
+                          });
+                        },
+                  icon: uploading
+                      ? const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.upload_file_rounded, size: 17),
+                  label: Text(
+                    uploading ? 'Uploading...' : 'Upload Photo / Video from Device',
+                  ),
+                ),
+                if (staged.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (int i = 0; i < staged.length; i++)
+                        InputChip(
+                          label: Text(
+                            staged[i].name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          onDeleted: () =>
+                              setDialogState(() => staged.removeAt(i)),
+                        ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: uploading
+                  ? null
+                  : () async {
+                      final rawNotes = notesCtrl.text.trim();
+                      if (rawNotes.length < 2 && staged.isEmpty) {
+                        _showSnack(
+                          'Add deliverable notes, a link, or an uploaded file.',
+                        );
+                        return;
+                      }
+                      final notes = rawNotes.length >= 2
+                          ? rawNotes
+                          : 'Submitted ${staged.length} deliverable item(s).';
+                      Navigator.pop(ctx);
+                      final err = await service.submitMilestoneDeliverable(
+                        ms.id,
+                        notes,
+                        fileRefs: staged.map((e) => e.toJson()).toList(),
+                      );
+                      _showSnack(
+                        err ?? 'Deliverable submitted for client sign-off.',
+                      );
+                    },
+              child: const Text('Submit'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () async {
-              if (notesCtrl.text.trim().length < 5) {
-                _showSnack('Add short deliverable notes before submitting.');
-                return;
-              }
-              Navigator.pop(ctx);
-              final err =
-                  await service.submitMilestoneDeliverable(ms.id, notesCtrl.text);
-              _showSnack(err ?? 'Deliverable submitted for client sign-off.');
-            },
-            child: const Text('Submit'),
-          ),
-        ],
       ),
     );
     notesCtrl.dispose();
+    linkUrlCtrl.dispose();
+    linkLabelCtrl.dispose();
   }
 
   Future<void> _openDisputeDialog(
@@ -460,6 +608,52 @@ class _NorthstarContractRoomPanelState
                           ),
                       ],
                     ),
+                    if (ms.deliverables.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(11),
+                        decoration: BoxDecoration(
+                          color: AppColors.bg(context),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: border),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'LATEST SUBMITTED WORK',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.6,
+                                color: textMuted,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            DeliverableAttachmentViewer(
+                              notes: ms.deliverables.first['notes'] as String?,
+                              fileRefs: ms.deliverables.first['fileRefs'],
+                            ),
+                            if ((ms.deliverables.first['reviewFeedback']
+                                        as String?)
+                                    ?.trim()
+                                    .isNotEmpty ==
+                                true) ...[
+                              const SizedBox(height: 8),
+                              Text(
+                                'Client review: ${ms.deliverables.first['reviewFeedback']}',
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFFD97706),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               );

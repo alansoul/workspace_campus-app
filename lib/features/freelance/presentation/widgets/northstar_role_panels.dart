@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../shared/widgets/interactive_spline_chart.dart';
 import '../../data/models/freelance_models.dart';
 import '../../data/services/freelance_service.dart';
 
@@ -1273,112 +1274,23 @@ class _MonthlyBarChart extends StatelessWidget {
             {'month': 'Now', 'earnedMinor': 0, 'spentMinor': 0},
           ];
 
-    int maxVal = 1;
-    for (final p in points) {
-      final e = (p['earnedMinor'] as num?)?.toInt() ?? 0;
-      final s = (p['spentMinor'] as num?)?.toInt() ?? 0;
-      final sum = e > s ? e : s;
-      if (sum > maxVal) maxVal = sum;
-    }
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-      decoration: BoxDecoration(
-        color: AppColors.bg(context),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.cardBorder(context)),
-      ),
-      child: Column(
-        children: [
-          SizedBox(
-            height: 82,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: points.map((p) {
-                final earned = (p['earnedMinor'] as num?)?.toInt() ?? 0;
-                final spent = (p['spentMinor'] as num?)?.toInt() ?? 0;
-                final eRatio = earned / maxVal;
-                final sRatio = spent / maxVal;
-                final eHeight = earned > 0 ? (eRatio * 56).clamp(6.0, 56.0) : 3.0;
-                final sHeight = spent > 0 ? (sRatio * 56).clamp(6.0, 56.0) : 3.0;
-                final monthLabel = (p['month'] ?? '').toString();
-                return Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Container(
-                            width: 8,
-                            height: eHeight,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF14A800),
-                              borderRadius: BorderRadius.circular(3),
-                            ),
-                          ),
-                          const SizedBox(width: 2),
-                          Container(
-                            width: 8,
-                            height: sHeight,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF94A3B8),
-                              borderRadius: BorderRadius.circular(3),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        monthLabel,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 9.5,
-                          color: AppColors.textMuted(context),
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              }).toList(),
-            ),
-          ),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              Container(
-                width: 8,
-                height: 8,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF14A800),
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              const SizedBox(width: 4),
-              Text(
-                'Earned',
-                style: TextStyle(fontSize: 10, color: AppColors.textMuted(context)),
-              ),
-              const SizedBox(width: 12),
-              Container(
-                width: 8,
-                height: 8,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF94A3B8),
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              const SizedBox(width: 4),
-              Text(
-                'Spent',
-                style: TextStyle(fontSize: 10, color: AppColors.textMuted(context)),
-              ),
-            ],
-          ),
-        ],
-      ),
+    return InteractiveSplineChart(
+      title: 'Cashflow & Escrow Velocity',
+      subtitle: 'Slide or hover across months · Toggle Area / Bars',
+      accentColor: const Color(0xFF14A800),
+      height: 150,
+      points: points.map((p) {
+        final earned = ((p['earnedMinor'] as num?)?.toDouble() ?? 0) / 100;
+        final spent = ((p['spentMinor'] as num?)?.toDouble() ?? 0) / 100;
+        final val = earned >= spent ? earned : spent;
+        final monthLabel = (p['month'] ?? '').toString();
+        return SplineDataPoint(
+          label: monthLabel,
+          value: val,
+          displayValue: '₹${val.round()}',
+          meta: 'Earned ₹${earned.round()} · Spent ₹${spent.round()}',
+        );
+      }).toList(),
     );
   }
 }
