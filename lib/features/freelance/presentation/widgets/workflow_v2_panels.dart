@@ -23,6 +23,7 @@ class _NorthstarWorkflowV2PanelState
     extends ConsumerState<NorthstarWorkflowV2Panel> {
   static const _emerald = OrbitPalette.indigo;
   static const _emeraldDeep = OrbitPalette.indigo;
+  static const _emeraldSoft = Color(0xFFEEEBFE);
   static const _categories = [
     'All',
     'Software & Web Development',
@@ -815,7 +816,7 @@ class _NorthstarWorkflowV2PanelState
                   ChoiceChip(
                     label: const Text('Global', style: TextStyle(fontSize: 11.5)),
                     selected: _scope == 'GLOBAL',
-                    selectedColor: OrbitPalette.primarySoft(context),
+                    selectedColor: _emeraldSoft,
                     onSelected: (_) {
                       setState(() => _scope = 'GLOBAL');
                       _loadAll();
@@ -825,7 +826,7 @@ class _NorthstarWorkflowV2PanelState
                   ChoiceChip(
                     label: const Text('My Campus', style: TextStyle(fontSize: 11.5)),
                     selected: _scope == 'CAMPUS_ONLY',
-                    selectedColor: OrbitPalette.primarySoft(context),
+                    selectedColor: _emeraldSoft,
                     onSelected: (_) {
                       setState(() => _scope = 'CAMPUS_ONLY');
                       _loadAll();
@@ -857,13 +858,11 @@ class _NorthstarWorkflowV2PanelState
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: _subTab == tab.$1 ? FontWeight.w700 : FontWeight.w500,
-                            color: _subTab == tab.$1
-                                ? OrbitPalette.primary(context)
-                                : textMain,
+                            color: _subTab == tab.$1 ? _emeraldDeep : textMain,
                           ),
                         ),
                         selected: _subTab == tab.$1,
-                        selectedColor: OrbitPalette.primarySoft(context),
+                        selectedColor: _emeraldSoft,
                         onSelected: (_) => setState(() => _subTab = tab.$1),
                       ),
                       const SizedBox(width: 6),
@@ -950,7 +949,7 @@ class _NorthstarWorkflowV2PanelState
                   ),
                 ),
                 selected: active,
-                selectedColor: OrbitPalette.primary(context),
+                selectedColor: const Color(0xFF18181B),
                 onSelected: (_) => setState(() => _selectedCategory = cat),
               );
             },
@@ -1043,14 +1042,14 @@ class _NorthstarWorkflowV2PanelState
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                         decoration: BoxDecoration(
-                          color: OrbitPalette.primarySoft(context),
+                          color: _emeraldSoft,
                           borderRadius: BorderRadius.circular(999),
                         ),
                         child: Text(
                           'From ${_fmtInr(svc['startingPriceMinor'])}',
-                          style: TextStyle(
+                          style: const TextStyle(
                             fontWeight: FontWeight.w800,
-                            color: OrbitPalette.primary(context),
+                            color: _emeraldDeep,
                             fontSize: 12,
                           ),
                         ),

@@ -83,7 +83,7 @@ void main() {
     expect(escrow.completedMilestones, 1);
   });
 
-  testWidgets('Mobile Orbit Dashboard renders KPIs, Schedule, Pulse Chart & Bottom Navigation cleanly',
+  testWidgets('Mobile Pastel Bento Dashboard renders Progress Ring, Pulse Chart, 2x2 Grid & Floating Dock cleanly',
       (tester) async {
     SharedPreferences.setMockInitialValues({});
     await tester.binding.setSurfaceSize(const Size(390, 844));
@@ -116,20 +116,22 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('Alan'), findsAtLeastNWidgets(1));
-    expect(find.text('90%'), findsOneWidget);
+    expect(find.text('Hello, Alan'), findsOneWidget);
+    expect(find.text('Your Progress'), findsOneWidget);
+    expect(find.byType(RadialProgressRing), findsOneWidget);
     expect(find.byType(HatchedBarChart), findsOneWidget);
-    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.byType(FloatingPastelDock), findsOneWidget);
     expect(find.byTooltip('Quick Create'), findsOneWidget);
-    expect(find.text('Academics Workspace'), findsOneWidget);
-    expect(find.text('Freelance Marketplace'), findsOneWidget);
-    expect(find.text('Campus Messages & Calls'), findsOneWidget);
-    expect(find.text('Atlas AI Copilot'), findsAtLeastNWidgets(1));
+    expect(find.bySemanticsLabel('Circle'), findsOneWidget);
+    expect(find.text('Campus Academics'), findsOneWidget);
+    expect(find.text('Tasks & Due'), findsOneWidget);
+    expect(find.text('Exams & PYQs'), findsOneWidget);
+    expect(find.text('Events & Desk'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Quick Create'));
     await tester.pumpAndSettle();
-    expect(find.text('Quick Create & Actions'), findsOneWidget);
-    expect(find.text('Open Messages & Calls'), findsOneWidget);
+    expect(find.text('Create & Sync'), findsOneWidget);
+    expect(find.text('Open Campus Chat & Calls'), findsOneWidget);
   });
 
   testWidgets('CampusAcademicsScreen switches smoothly across extended PostgreSQL hub views',
@@ -179,14 +181,12 @@ void main() {
     expect(find.text('Personal Student Planner'), findsOneWidget);
     expect(find.text('Submit OS Lab Record'), findsOneWidget);
 
-    await tester.tap(find.text('All'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Events'));
+    await tester.ensureVisible(find.text('Events (1)'));
+    await tester.tap(find.text('Events (1)'));
     await tester.pumpAndSettle();
     expect(find.text('Hack-a-Sol 2026'), findsOneWidget);
 
-    await tester.tap(find.text('All'));
-    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Campus Desk'));
     await tester.tap(find.text('Campus Desk'));
     await tester.pumpAndSettle();
     expect(find.text('Campus Directory & Help Desk'), findsOneWidget);
