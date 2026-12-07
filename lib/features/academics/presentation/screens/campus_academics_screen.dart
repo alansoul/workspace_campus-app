@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
-import '../../../../shared/widgets/dynamic_scroll_island.dart';
 import '../../../../shared/widgets/interactive_spline_chart.dart';
 import '../../../../shared/widgets/pastel_bento_widgets.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
@@ -31,20 +30,11 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
 
   late int _activeTab;
   int _selectedDayIndex = 0;
-  final ScrollController _scrollController = ScrollController();
-  final ValueNotifier<bool> _showNotch = ValueNotifier<bool>(false);
 
   @override
   void initState() {
     super.initState();
     _activeTab = widget.initialTab;
-  }
-
-  @override
-  void dispose() {
-    _scrollController.dispose();
-    _showNotch.dispose();
-    super.dispose();
   }
 
   void _openQuickCreateMenu(AcademicsService service) {
@@ -287,26 +277,15 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
       );
     }
 
-    final content = NotificationListener<ScrollNotification>(
-      onNotification: (n) {
-        if (n.metrics.axis == Axis.vertical) {
-          final shouldShow = n.metrics.pixels > 56;
-          if (_showNotch.value != shouldShow) {
-            _showNotch.value = shouldShow;
-          }
-        }
-        return false;
-      },
-      child: RefreshIndicator(
-        onRefresh: service.fetchAll,
-        child: ListView(
-          controller: _scrollController,
-          padding: EdgeInsets.fromLTRB(
-            16,
-            10,
-            16,
-            widget.embedded ? 116 : 36,
-          ),
+    final content = RefreshIndicator(
+      onRefresh: service.fetchAll,
+      child: ListView(
+        padding: EdgeInsets.fromLTRB(
+          16,
+          10,
+          16,
+          widget.embedded ? 116 : 36,
+        ),
         children: [
             // Pastel Studio Bento Progress Hero (Image 4 & 6 style)
             Container(
@@ -1211,7 +1190,6 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
               AcademicMcpSyncView(service: service),
           ],
         ),
-      ),
     );
 
     final desktopBody = isDesktop
@@ -1432,59 +1410,7 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
           )
         : content;
 
-    final bodyWithNotch = Stack(
-      children: [
-        desktopBody,
-        ValueListenableBuilder<bool>(
-          valueListenable: _showNotch,
-          builder: (_, visible, _) => DynamicScrollIslandBar(
-            visible: visible,
-            title: '${service.selectedBranch} · Sem ${service.selectedSemester}',
-            subtitle: '$todayClasses classes',
-            metric: '$overallAttendance% Att.',
-            accentColor: const Color(0xFF818CF8),
-            onScrollToTop: () {
-              if (_scrollController.hasClients) {
-                _scrollController.animateTo(
-                  0,
-                  duration: const Duration(milliseconds: 300),
-                  curve: Curves.easeOutCubic,
-                );
-              }
-            },
-            actions: [
-              ScrollIslandAction(
-                label: 'Schedule',
-                active: _activeTab == 0,
-                onTap: () => setState(() => _activeTab = 0),
-              ),
-              ScrollIslandAction(
-                label: 'Attendance',
-                active: _activeTab == 1,
-                onTap: () => setState(() => _activeTab = 1),
-              ),
-              ScrollIslandAction(
-                label: 'Notices',
-                active: _activeTab == 2,
-                onTap: () => setState(() => _activeTab = 2),
-              ),
-              ScrollIslandAction(
-                label: 'Drive',
-                active: _activeTab == 6,
-                onTap: () => setState(() => _activeTab = 6),
-              ),
-              ScrollIslandAction(
-                label: 'All Hub',
-                icon: Icons.grid_view_rounded,
-                onTap: openHubDirectorySheet,
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-
-    if (widget.embedded) return bodyWithNotch;
+    if (widget.embedded) return desktopBody;
 
     return Scaffold(
       backgroundColor: AppColors.bg(context),
@@ -1514,7 +1440,7 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
           ),
         ],
       ),
-      body: bodyWithNotch,
+      body: desktopBody,
     );
   }
 }

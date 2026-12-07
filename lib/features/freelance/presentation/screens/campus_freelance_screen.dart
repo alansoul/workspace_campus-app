@@ -2,7 +2,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
-import '../../../../shared/widgets/dynamic_scroll_island.dart';
 import '../../../../shared/widgets/pastel_bento_widgets.dart';
 import '../../../admin/presentation/views/admin_console_view.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
@@ -31,7 +30,6 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
     with WidgetsBindingObserver {
   Timer? _autoRefreshTimer;
   int _walletSubTab = 0;
-  final ValueNotifier<bool> _showNotch = ValueNotifier<bool>(false);
 
   static bool _isTestBinding() =>
       WidgetsBinding.instance.runtimeType.toString().contains('Test');
@@ -105,7 +103,6 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
     _autoRefreshTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _searchController.dispose();
-    _showNotch.dispose();
     super.dispose();
   }
 
@@ -2188,88 +2185,41 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
           ),
         ],
       ),
-      body: NotificationListener<ScrollNotification>(
-        onNotification: (n) {
-          if (n.metrics.axis == Axis.vertical) {
-            final shouldShow = n.metrics.pixels > 56;
-            if (_showNotch.value != shouldShow) {
-              _showNotch.value = shouldShow;
-            }
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final isDesktop = constraints.maxWidth >= 900;
+          if (!isDesktop) {
+            return _buildMobileBody(
+              context,
+              service,
+              metrics,
+              navTabs,
+              visibleGigs,
+              visibleContracts,
+              q,
+              isAdmin,
+              authUser,
+            );
           }
-          return false;
-        },
-        child: Stack(
-          children: [
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final isDesktop = constraints.maxWidth >= 900;
-                if (!isDesktop) {
-                  return _buildMobileBody(
-                    context,
-                    service,
-                    metrics,
-                    navTabs,
-                    visibleGigs,
-                    visibleContracts,
-                    q,
-                    isAdmin,
-                    authUser,
-                  );
-                }
 
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _buildDesktopSidebar(context, service, navTabs, isAdmin),
-                    Expanded(
-                      child: _buildDesktopStage(
-                        context,
-                        service,
-                        metrics,
-                        visibleGigs,
-                        visibleContracts,
-                        q,
-                        authUser,
-                      ),
-                    ),
-                  ],
-                );
-              },
-            ),
-            ValueListenableBuilder<bool>(
-              valueListenable: _showNotch,
-              builder: (_, visible, _) => DynamicScrollIslandBar(
-                visible: visible,
-                title: 'Northstar · ${service.activeWorkspaceMode}',
-                subtitle: '${visibleContracts.length} vaults',
-                metric: '₹${service.financeSummary.availableRupees}',
-                accentColor: const Color(0xFF34D399),
-                actions: [
-                  ScrollIslandAction(
-                    label: 'Services',
-                    active: _activeTab == 9,
-                    onTap: () => setState(() => _activeTab = 9),
-                  ),
-                  ScrollIslandAction(
-                    label: 'Contracts',
-                    active: _activeTab == 1,
-                    onTap: () => setState(() => _activeTab = 1),
-                  ),
-                  ScrollIslandAction(
-                    label: 'Wallet',
-                    active: _activeTab == 3,
-                    onTap: () => setState(() => _activeTab = 3),
-                  ),
-                  ScrollIslandAction(
-                    label: 'Insights',
-                    active: _activeTab == 7,
-                    onTap: () => setState(() => _activeTab = 7),
-                  ),
-                ],
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _buildDesktopSidebar(context, service, navTabs, isAdmin),
+              Expanded(
+                child: _buildDesktopStage(
+                  context,
+                  service,
+                  metrics,
+                  visibleGigs,
+                  visibleContracts,
+                  q,
+                  authUser,
+                ),
               ),
-            ),
-          ],
-        ),
+            ],
+          );
+        },
       ),
     );
   }
