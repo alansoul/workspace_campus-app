@@ -15,7 +15,8 @@ on:
       - 'v*'
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # Give manual dispatches a unique group so an orphaned/wedged GitHub Actions run never blocks new manual builds.
+  group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && format('dispatch-{0}', github.run_id) || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -25,6 +26,7 @@ jobs:
   build-android:
     name: Build Android APK & AAB
     runs-on: ubuntu-latest
+    timeout-minutes: 35
     permissions:
       contents: read
 
@@ -137,6 +139,7 @@ jobs:
   build-windows:
     name: Build Windows EXE
     runs-on: windows-latest
+    timeout-minutes: 35
     permissions:
       contents: read
 

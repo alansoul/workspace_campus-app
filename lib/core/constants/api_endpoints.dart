@@ -312,6 +312,58 @@ class ApiEndpoints {
   static const String adminMarketplaceReconcile =
       '/admin/marketplace/reconcile';
   static const String adminMarketplaceModerate = '/admin/marketplace/moderate';
+  static const String adminMarketplacePayments = '/admin/marketplace/payments';
+  static String adminMarketplaceRefundPayment(String paymentId) =>
+      '/admin/marketplace/payments/${Uri.encodeComponent(paymentId)}/refund';
+  static const String adminMarketplacePayouts = '/admin/marketplace/payouts';
+  static String adminMarketplaceReviewPayout(String payoutId) =>
+      '/admin/marketplace/payouts/${Uri.encodeComponent(payoutId)}/review';
+  static const String adminMarketplaceRefunds = '/admin/marketplace/refunds';
+  static const String adminMarketplaceWebhooks = '/admin/marketplace/webhooks';
+  static const String adminMarketplaceInvoices = '/admin/marketplace/invoices';
+
+  // Admin Control Centre (/admin/control/*) & Support Intake (/support/*)
+  static const String adminControlOverview = '/admin/control/overview';
+  static const String adminControlSystemHealth = '/admin/control/system-health';
+  static const String adminControlUsers = '/admin/control/users';
+  static String adminControlUserDetail(String id) =>
+      '/admin/control/users/${Uri.encodeComponent(id)}';
+  static String adminControlUserGovernance(String id) =>
+      '/admin/control/users/${Uri.encodeComponent(id)}/governance';
+  static String adminControlUserVerifyStudent(String id) =>
+      '/admin/control/users/${Uri.encodeComponent(id)}/verify-student';
+  static String adminControlUserRevokeSessions(String id) =>
+      '/admin/control/users/${Uri.encodeComponent(id)}/revoke-sessions';
+  static String adminControlUserRole(String id) =>
+      '/admin/control/users/${Uri.encodeComponent(id)}/role';
+  static const String adminControlAgencies = '/admin/control/agencies';
+  static String adminControlVerifyAgency(String id) =>
+      '/admin/control/agencies/${Uri.encodeComponent(id)}/verify';
+  static const String adminControlUniversities = '/admin/control/universities';
+  static String adminControlUniversityStatus(String id) =>
+      '/admin/control/universities/${Uri.encodeComponent(id)}/status';
+  static String adminControlUniversityDomains(String id) =>
+      '/admin/control/universities/${Uri.encodeComponent(id)}/domains';
+  static const String adminControlJobs = '/admin/control/jobs';
+  static const String adminControlServices = '/admin/control/services';
+  static const String adminControlReviews = '/admin/control/reviews';
+  static const String adminControlPortfolios = '/admin/control/portfolios';
+  static const String adminControlModerate = '/admin/control/moderate';
+  static const String adminControlCategories = '/admin/control/categories';
+  static const String adminControlContracts = '/admin/control/contracts';
+  static String adminControlContractDetail(String id) =>
+      '/admin/control/contracts/${Uri.encodeComponent(id)}';
+  static const String adminControlTickets = '/admin/control/tickets';
+  static String adminControlTicket(String id) =>
+      '/admin/control/tickets/${Uri.encodeComponent(id)}';
+  static const String adminControlReports = '/admin/control/reports';
+  static String adminControlReport(String id) =>
+      '/admin/control/reports/${Uri.encodeComponent(id)}';
+  static const String adminControlSecurity = '/admin/control/security';
+  static const String adminControlAuditLogs = '/admin/control/audit-logs';
+  static const String adminControlSettings = '/admin/control/settings';
+  static const String supportTickets = '/support/tickets';
+  static const String supportReports = '/support/reports';
 
   // AI Copilot
   static const String aiChat = '/ai/chat';

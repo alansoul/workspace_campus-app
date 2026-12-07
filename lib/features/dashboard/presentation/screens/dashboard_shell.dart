@@ -153,7 +153,14 @@ class DashboardShell extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final bottomIndex = ref.watch(bottomNavIndexProvider);
     final user = ref.watch(authControllerProvider).value;
-    final isAdmin = user?.role == 'ADMIN';
+    final isAdmin = (user?.isAdminCapable == true) ||
+        const [
+          'ADMIN',
+          'CAMPUS_ADMIN',
+          'SUPER_ADMIN',
+          'FINANCE_OPERATOR',
+          'SUPPORT_OPERATOR',
+        ].contains(user?.role ?? '');
     final isDesktop = MediaQuery.sizeOf(context).width >= 900;
     final isDark = AppColors.isDark(context);
     final bg = AppColors.bg(context);
@@ -172,7 +179,12 @@ class DashboardShell extends ConsumerWidget {
         user: user,
       ),
       if (!isDesktop) const CampusAcademicsScreen(embedded: true),
-      if (isAdmin) AdminConsoleView(user: user),
+      if (isAdmin)
+        AdminConsoleView(
+          user: user,
+          onBackToDashboard: () =>
+              ref.read(bottomNavIndexProvider.notifier).state = 0,
+        ),
       _ProfileView(user: user),
     ];
 

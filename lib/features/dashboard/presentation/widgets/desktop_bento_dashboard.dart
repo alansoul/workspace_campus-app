@@ -73,8 +73,13 @@ class _DesktopBentoDashboardState extends ConsumerState<DesktopBentoDashboard> {
         (widget.user?.universityName as String?) ?? 'Personal Workspace';
     final roleStr = (widget.user?.role as String?) ?? 'STUDENT';
     final isAdmin = (widget.user?.isAdminCapable == true) ||
-        const ['ADMIN', 'SUPER_ADMIN', 'FINANCE_OPERATOR', 'SUPPORT_OPERATOR']
-            .contains(roleStr);
+        const [
+          'ADMIN',
+          'CAMPUS_ADMIN',
+          'SUPER_ADMIN',
+          'FINANCE_OPERATOR',
+          'SUPPORT_OPERATOR',
+        ].contains(roleStr);
     final activeMode = ref.watch(freelanceServiceProvider).activeWorkspaceMode;
 
     final modules = <_DesktopModuleItem>[
