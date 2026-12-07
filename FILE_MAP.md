@@ -7,17 +7,18 @@
 
 | Status | File | What It Is For |
 | :--- | :--- | :--- |
+| `✏️ Edited` | [`lib/features/admin/presentation/views/admin_console_view.dart`](./lib/features/admin/presentation/views/admin_console_view.dart) | 🎨 Widget (AdminConsoleView) |
+| `✏️ Edited` | [`lib/features/dashboard/presentation/widgets/desktop_bento_dashboard.dart`](./lib/features/dashboard/presentation/widgets/desktop_bento_dashboard.dart) | 🎨 UI widget (DesktopBentoDashboard) |
+| `✏️ Edited` | [`lib/features/freelance/presentation/screens/campus_freelance_screen.dart`](./lib/features/freelance/presentation/screens/campus_freelance_screen.dart) | 🎨 Screen UI (CampusFreelanceScreen) |
+| `🆕 New` | [`lib/features/freelance/presentation/theme/orbit_theme.dart`](./lib/features/freelance/presentation/theme/orbit_theme.dart) | ✅ Northstar Orbit Design System — Centralized Freelance Color & Typography Tokens. |
+| `✏️ Edited` | [`lib/features/freelance/presentation/widgets/deliverable_attachments_widgets.dart`](./lib/features/freelance/presentation/widgets/deliverable_attachments_widgets.dart) | 🎨 UI widget (DeliverableAttachmentItem) |
+| `✏️ Edited` | [`lib/features/freelance/presentation/widgets/northstar_role_panels.dart`](./lib/features/freelance/presentation/widgets/northstar_role_panels.dart) | 🎨 UI widget (NorthstarClientPanel) |
+| `🆕 New` | [`lib/features/freelance/presentation/widgets/orbit_widgets.dart`](./lib/features/freelance/presentation/widgets/orbit_widgets.dart) | 🎨 UI widget (OrbitTone) |
+| `✏️ Edited` | [`lib/features/freelance/presentation/widgets/workflow_v2_panels.dart`](./lib/features/freelance/presentation/widgets/workflow_v2_panels.dart) | 🎨 Unified Upwork × Fiverr Mobile V2 Panel: |
 | `✏️ Edited` | [`lib/features/academics/presentation/screens/campus_academics_screen.dart`](./lib/features/academics/presentation/screens/campus_academics_screen.dart) | 🎨 Screen UI (CampusAcademicsScreen) |
 | `✏️ Edited` | [`lib/features/freelance/data/models/freelance_models.dart`](./lib/features/freelance/data/models/freelance_models.dart) | ✅ Model (GigProposalModel) |
 | `✏️ Edited` | [`lib/features/freelance/data/services/freelance_service.dart`](./lib/features/freelance/data/services/freelance_service.dart) | ✅ Service (FreelanceService) |
-| `✏️ Edited` | [`lib/features/freelance/presentation/screens/campus_freelance_screen.dart`](./lib/features/freelance/presentation/screens/campus_freelance_screen.dart) | 🎨 Screen UI (CampusFreelanceScreen) |
-| `🆕 New` | [`lib/features/freelance/presentation/widgets/deliverable_attachments_widgets.dart`](./lib/features/freelance/presentation/widgets/deliverable_attachments_widgets.dart) | 🎨 UI widget (DeliverableAttachmentItem) |
 | `✏️ Edited` | [`lib/features/freelance/presentation/widgets/northstar_contract_room_sheet.dart`](./lib/features/freelance/presentation/widgets/northstar_contract_room_sheet.dart) | 🎨 UI widget (NorthstarContractRoomPanel) |
-| `✏️ Edited` | [`lib/features/freelance/presentation/widgets/northstar_role_panels.dart`](./lib/features/freelance/presentation/widgets/northstar_role_panels.dart) | 🎨 UI widget (NorthstarClientPanel) |
-| `✏️ Edited` | [`lib/features/freelance/presentation/widgets/workflow_v2_panels.dart`](./lib/features/freelance/presentation/widgets/workflow_v2_panels.dart) | 🎨 Unified Upwork × Fiverr Mobile V2 Panel: |
-| `🆕 New` | [`lib/shared/widgets/dynamic_scroll_island.dart`](./lib/shared/widgets/dynamic_scroll_island.dart) | 🎨 Apple Dynamic Island / macOS-inspired scroll-reactive floating notch bar. |
-| `🆕 New` | [`lib/shared/widgets/interactive_spline_chart.dart`](./lib/shared/widgets/interactive_spline_chart.dart) | 🎨 GPU-accelerated 60/120fps Interactive Smooth Bezier Area + Pillar Bar Chart. |
-| `✏️ Edited` | [`test/freelance_screen_test.dart`](./test/freelance_screen_test.dart) | 🧪 Tests |
 
 ---
 
@@ -62,7 +63,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │   │       └── admin_service.dart             # ✅ Service (AdminUserRow)
 │   │   │   └── presentation/                          # UI presentation layer
 │   │   │       └── views/                             # Feature module folder
-│   │   │           └── admin_console_view.dart        # 🎨 Widget (AdminConsoleView)
+│   │   │           └── admin_console_view.dart        # 🎨 Widget (AdminConsoleView) [Edited]
 │   │   ├── auth/                                      # ✅ Login, Register, OTP, Password Reset, Google OAuth & Org Onboarding
 │   │   │   ├── data/                                  # Auth API calls, models & token repository
 │   │   │   │   ├── models/                            # Auth & user data models
@@ -127,7 +128,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │       │   └── module_screens.dart            # 🎨 Starter screens for Academics, Channels & Freelance
 │   │   │       └── widgets/                           # Dashboard cards & overlays
 │   │   │           ├── capsule_card.dart              # 🎨 Feature launcher gradient cards
-│   │   │           ├── desktop_bento_dashboard.dart   # 🎨 UI widget (DesktopBentoDashboard)
+│   │   │           ├── desktop_bento_dashboard.dart   # 🎨 UI widget (DesktopBentoDashboard) [Edited]
 │   │   │           ├── edge_switcher_overlay.dart     # 🎨 Right-edge slide-out quick app switcher
 │   │   │           └── mobile_pastel_home.dart        # 🎨 UI widget (MobilePastelHome)
 │   │   ├── freelance/                                 # Feature module folder
@@ -139,10 +140,13 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │   └── presentation/                          # UI presentation layer
 │   │   │       ├── screens/                           # 🎨 Screen UI pages
 │   │   │       │   └── campus_freelance_screen.dart   # 🎨 Screen UI (CampusFreelanceScreen) [Edited]
+│   │   │       ├── theme/                             # Feature module folder
+│   │   │       │   └── orbit_theme.dart               # ✅ Northstar Orbit Design System — Centralized Freelance Color & Typography Tokens. [New]
 │   │   │       └── widgets/                           # 🎨 Reusable UI widgets
-│   │   │           ├── deliverable_attachments_widgets.dart   # 🎨 UI widget (DeliverableAttachmentItem) [New]
+│   │   │           ├── deliverable_attachments_widgets.dart   # 🎨 UI widget (DeliverableAttachmentItem) [Edited]
 │   │   │           ├── northstar_contract_room_sheet.dart   # 🎨 UI widget (NorthstarContractRoomPanel) [Edited]
 │   │   │           ├── northstar_role_panels.dart     # 🎨 UI widget (NorthstarClientPanel) [Edited]
+│   │   │           ├── orbit_widgets.dart             # 🎨 UI widget (OrbitTone) [New]
 │   │   │           └── workflow_v2_panels.dart        # 🎨 Unified Upwork × Fiverr Mobile V2 Panel: [Edited]
 │   │   └── settings/                                  # Feature module folder
 │   │       └── presentation/                          # UI presentation layer
