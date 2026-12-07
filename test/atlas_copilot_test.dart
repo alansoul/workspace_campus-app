@@ -169,13 +169,14 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Preserves core test expectations while adding Info Details & All Hub mobile sheet
-    expect(find.text('Campus Academics'), findsOneWidget);
-    expect(find.text('Schedule'), findsOneWidget);
-    expect(find.text('All Hub'), findsOneWidget);
+    // Verifies Orbit Academics mobile header, single-row filter bar & All Directory sheet
+    expect(find.text('Academics'), findsOneWidget);
+    expect(find.text('Timetable'), findsOneWidget);
+    expect(find.text('All'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('Info & Profile'));
-    await tester.tap(find.text('Info & Profile'));
+    await tester.tap(find.text('All'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Student ID'));
     await tester.pumpAndSettle();
     expect(find.text('231010042'), findsWidgets);
     expect(find.text('9.1 / 10.0'), findsOneWidget);

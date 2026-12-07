@@ -8,7 +8,7 @@ import 'package:campus_mobile/core/theme/app_theme.dart';
 import 'package:campus_mobile/features/auth/data/auth_repository.dart';
 import 'package:campus_mobile/features/auth/data/models/user_model.dart';
 import 'package:campus_mobile/features/dashboard/presentation/screens/dashboard_shell.dart';
-import 'package:campus_mobile/features/dashboard/presentation/widgets/desktop_bento_dashboard.dart';
+import 'package:campus_mobile/features/dashboard/presentation/widgets/orbit_overview_workspace.dart';
 import 'package:campus_mobile/shared/widgets/obsidian_moon_toggle.dart';
 import 'widget_test.dart';
 
@@ -84,7 +84,7 @@ void main() {
     expect(capturedRef.read(appThemeProvider).isDark, isTrue);
   });
 
-  testWidgets('DashboardShell renders Desktop Bento at 1440x900 and preserves Mobile at 390x844',
+  testWidgets('DashboardShell renders Desktop Orbit Shell at 1440x900 and Android Shell at 390x844',
       (tester) async {
     SharedPreferences.setMockInitialValues({});
 
@@ -102,22 +102,23 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.byType(DesktopBentoDashboard), findsOneWidget);
-    expect(find.text('Workspace Activity Pulse'), findsOneWidget);
-    expect(find.text('Tracked Questions'), findsOneWidget);
+    expect(find.byType(OrbitOverviewWorkspace), findsOneWidget);
+    expect(find.text('Weekly Workspace Pulse'), findsOneWidget);
+    expect(find.text('Recent AI Prompts'), findsOneWidget);
     expect(find.text('Ask Atlas AI'), findsOneWidget);
-    expect(find.text('👋 Wave'), findsOneWidget);
-    expect(find.text('🌪️ Spin'), findsOneWidget);
-    expect(find.text('💖 Love'), findsOneWidget);
-    expect(find.text('🤸 Backflip'), findsOneWidget);
+    expect(find.text('Wave'), findsOneWidget);
+    expect(find.text('Spin'), findsOneWidget);
+    expect(find.text('Focus'), findsOneWidget);
+    expect(find.text('Hop'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    // Mobile viewport keeps mobile layout untouched
+    // Mobile viewport renders native Android NavigationBar cleanly
     await tester.binding.setSurfaceSize(const Size(390, 844));
     await tester.pumpAndSettle();
 
-    expect(find.byType(DesktopBentoDashboard), findsNothing);
-    expect(find.text('Hello, Alan'), findsOneWidget);
-    expect(find.text('Campus Academics'), findsOneWidget);
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.textContaining('Alan'), findsAtLeastNWidgets(1));
+    expect(find.text('Academics Workspace'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

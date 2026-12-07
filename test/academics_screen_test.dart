@@ -28,7 +28,7 @@ void main() {
     expect(computeOverallAttendancePct([low, safe]), 73);
   });
 
-  testWidgets('CampusAcademicsScreen renders Bento hero, timetable slots, and tabs', (
+  testWidgets('CampusAcademicsScreen renders Orbit context banner, timetable slots, and tabs', (
     tester,
   ) async {
     final service = AcademicsService(dio: Dio(), autoInit: false);
@@ -64,16 +64,19 @@ void main() {
           academicsServiceProvider.overrideWith((ref) => service),
         ],
         child: const MaterialApp(
-          home: CampusAcademicsScreen(),
+          home: CampusAcademicsScreen(initialTab: 0),
         ),
       ),
     );
+    await tester.pumpAndSettle();
 
-    expect(find.text('Campus Academics'), findsOneWidget);
-    expect(find.text('90%'), findsOneWidget);
+    expect(find.text('Academics'), findsOneWidget);
+    expect(find.text('90%'), findsAtLeastNWidgets(1));
     expect(find.text('Computer Networks'), findsOneWidget);
-    expect(find.text('Schedule'), findsOneWidget);
-    expect(find.text('Attendance (1)'), findsOneWidget);
-    expect(find.text('Notices (0)'), findsOneWidget);
+    expect(find.text('Timetable'), findsAtLeastNWidgets(1));
+    expect(find.text('Attendance (1)'), findsAtLeastNWidgets(1));
+    await tester.tap(find.text('All'));
+    await tester.pumpAndSettle();
+    expect(find.text('Notices'), findsAtLeastNWidgets(1));
   });
 }

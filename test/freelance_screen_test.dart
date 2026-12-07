@@ -1,11 +1,36 @@
+import 'dart:convert';
+import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:campus_mobile/core/design_system/orbit_components.dart';
 import 'package:campus_mobile/features/admin/data/services/admin_service.dart';
 import 'package:campus_mobile/features/freelance/data/models/freelance_models.dart';
 import 'package:campus_mobile/features/freelance/data/services/freelance_service.dart';
 import 'package:campus_mobile/features/freelance/presentation/screens/campus_freelance_screen.dart';
+
+class _OkDioAdapter implements HttpClientAdapter {
+  @override
+  void close({bool force = false}) {}
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    return ResponseBody.fromBytes(
+      utf8.encode('{"ok":true}'),
+      200,
+      headers: {
+        Headers.contentTypeHeader: [Headers.jsonContentType],
+      },
+    );
+  }
+}
+
+Dio _mockDio() => Dio()..httpClientAdapter = _OkDioAdapter();
 
 void main() {
   test('CampusGigModel and MarketplaceJobModel parse API JSON cleanly', () {
@@ -93,14 +118,21 @@ void main() {
         ),
       ),
     );
+    await tester.pumpAndSettle();
 
-    expect(find.text('Campus Freelance Hub'), findsOneWidget);
+    expect(find.text('Freelance'), findsOneWidget);
+    expect(find.text('Open Gigs (1)'), findsAtLeastNWidgets(1));
+    expect(find.text('Contracts (0)'), findsAtLeastNWidgets(1));
+
+    await tester.drag(find.byType(OrbitFilterBar), const Offset(-260, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Wallet'), findsAtLeastNWidgets(1));
+
+    await tester.drag(find.byType(OrbitFilterBar), const Offset(260, 0));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Open Gigs (1)').first);
+    await tester.pumpAndSettle();
     expect(find.text('Campus Bus Tracker UI'), findsOneWidget);
-    expect(find.text('Open Gigs (1)'), findsOneWidget);
-    expect(find.text('Escrow Vaults (0)'), findsOneWidget);
-    expect(find.text('Freelancer'), findsOneWidget);
-    expect(find.text('Client'), findsOneWidget);
-    expect(find.text('Wallet'), findsOneWidget);
   });
 
   test('fromApiContract treats only SETTLED milestones as completed and floors availableRupees', () {
@@ -158,8 +190,9 @@ void main() {
         ),
       ),
     );
+    await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Marketplace (1)'));
+    await tester.tap(find.text('Find Jobs').first);
     await tester.pumpAndSettle();
 
     expect(find.text('Flutter Escrow Flow'), findsOneWidget);
@@ -258,7 +291,7 @@ void main() {
   });
 
   FreelanceService buildSeededNorthstarService() {
-    final service = FreelanceService(dio: Dio(), autoInit: false);
+    final service = FreelanceService(dio: _mockDio(), autoInit: false);
     service.gigs = const [
       CampusGigModel(
         id: 'gig-ns-1',
@@ -381,50 +414,57 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('WORKSPACE MODE'), findsOneWidget);
-    expect(find.text('Client Desk (1)'), findsOneWidget);
-    expect(find.text('Talent (1)'), findsOneWidget);
-    expect(find.text('Agency (1)'), findsOneWidget);
+    expect(find.text('ROLE MODE'), findsOneWidget);
+    expect(find.text('Talent'), findsAtLeastNWidgets(1));
+    expect(find.text('Client'), findsAtLeastNWidgets(1));
+    expect(find.text('Agency'), findsAtLeastNWidgets(1));
     expect(find.text('Admin'), findsAtLeastNWidgets(1));
     expect(tester.takeException(), isNull);
 
-    // Desktop Escrow Vaults 2-pane contract room
-    await tester.tap(find.text('Escrow Vaults (1)'));
+    // Desktop Escrow Contracts 2-pane room
+    await tester.tap(find.text('Contracts (1)'));
     await tester.pumpAndSettle();
     expect(find.text('Architecture & Ledger Migration'), findsOneWidget);
     expect(find.text('Open Contract Chat'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    // Switch through Client Desk, Talent Directory, Agency Studio, Insights, Wallet & Admin
-    await tester.tap(find.text('Client Desk (1)'));
+    // Switch role to Client & verify Client Studio + Talent
+    await tester.tap(find.text('Client').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Client Desk'), findsAtLeastNWidgets(1));
+    await tester.tap(find.text('Client Desk').first);
     await tester.pumpAndSettle();
     expect(find.text('Client Company Profile'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    await tester.tap(find.text('Talent (1)'));
+    await tester.tap(find.text('Find Talent').first);
     await tester.pumpAndSettle();
     expect(find.text('Meera Krishnan'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    await tester.tap(find.text('Agency (1)'));
+    // Switch role to Agency
+    await tester.tap(find.text('Agency').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Agency Studio'), findsAtLeastNWidgets(1));
+    await tester.tap(find.text('Agency Studio').first);
     await tester.pumpAndSettle();
     expect(find.text('Northstar Collective'), findsAtLeastNWidgets(1));
     expect(tester.takeException(), isNull);
 
-    await tester.tap(find.text('Insights & Profile'));
+    await tester.tap(find.text('Analytics').first);
     await tester.pumpAndSettle();
     expect(find.text('Save Specialist Profile'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    await tester.tap(find.text('Wallet'));
+    await tester.tap(find.text('Wallet').first);
     await tester.pumpAndSettle();
-    expect(find.text('Earnings & 90/10 Commission Breakdown'), findsOneWidget);
-    await tester.tap(find.text('Transactions & GST (1)'));
+    expect(find.text('Earnings & 90/10 Commission Split'), findsOneWidget);
+    await tester.tap(find.text('Ledger (1)'));
     await tester.pumpAndSettle();
     expect(find.text('INV-2026-001 · Tax ₹2700'), findsOneWidget);
-    await tester.tap(find.text('Payouts & Withdraw'));
+    await tester.tap(find.text('Payouts'));
     await tester.pumpAndSettle();
-    expect(find.text('Payout Accounts & Bank / UPI Withdrawals'), findsOneWidget);
+    expect(find.text('Payout Accounts & Withdrawals'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await tester.tap(find.text('Admin').last);
@@ -458,18 +498,18 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Campus Freelance Hub'), findsOneWidget);
-    expect(find.text('AI Timetable Optimizer'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-
-    await tester.ensureVisible(find.text('Marketplace (1)'));
-    await tester.tap(find.text('Marketplace (1)'));
-    await tester.pumpAndSettle();
+    expect(find.text('Freelance'), findsOneWidget);
     expect(find.text('Realtime LiveKit Canvas Bridge'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    await tester.ensureVisible(find.text('Escrow Vaults (1)'));
-    await tester.tap(find.text('Escrow Vaults (1)'));
+    await tester.ensureVisible(find.text('Open Gigs (1)').first);
+    await tester.tap(find.text('Open Gigs (1)').first);
+    await tester.pumpAndSettle();
+    expect(find.text('AI Timetable Optimizer'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.ensureVisible(find.text('Contracts (1)').first);
+    await tester.tap(find.text('Contracts (1)').first);
     await tester.pumpAndSettle();
     expect(find.text('Escrow Ledger Engine'), findsOneWidget);
     await tester.ensureVisible(find.text('Escrow Ledger Engine'));
