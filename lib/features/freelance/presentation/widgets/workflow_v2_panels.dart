@@ -5,7 +5,6 @@ import '../../../../core/network/api_client.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../../chat/presentation/widgets/commerce_event_widgets.dart'
     show CircleAvatarWidget;
-import '../theme/orbit_theme.dart';
 import 'deliverable_attachments_widgets.dart';
 
 /// Unified Upwork × Fiverr Mobile V2 Panel:
@@ -21,9 +20,9 @@ class NorthstarWorkflowV2Panel extends ConsumerStatefulWidget {
 
 class _NorthstarWorkflowV2PanelState
     extends ConsumerState<NorthstarWorkflowV2Panel> {
-  static const _emerald = OrbitPalette.indigo;
-  static const _emeraldDeep = OrbitPalette.indigo;
-  static const _emeraldSoft = Color(0xFFEEEBFE);
+  static const _emerald = Color(0xFF14A800);
+  static const _emeraldDeep = Color(0xFF0F6E00);
+  static const _emeraldSoft = Color(0xFFEDF8EB);
   static const _categories = [
     'All',
     'Software & Web Development',
@@ -801,7 +800,7 @@ class _NorthstarWorkflowV2PanelState
                   ),
                   FilledButton.icon(
                     style: FilledButton.styleFrom(
-                      backgroundColor: OrbitPalette.primary(context),
+                      backgroundColor: const Color(0xFF14A800),
                       foregroundColor: Colors.white,
                     ),
                     onPressed: _openCreateServiceDialog,
@@ -1384,7 +1383,7 @@ class _NorthstarWorkflowV2PanelState
           const SizedBox(height: 10),
           FilledButton.icon(
             style: FilledButton.styleFrom(
-              backgroundColor: OrbitPalette.primary(context),
+              backgroundColor: const Color(0xFF14A800),
               foregroundColor: Colors.white,
             ),
             onPressed: _aiBusy ? null : _runAiAssist,
@@ -1396,15 +1395,12 @@ class _NorthstarWorkflowV2PanelState
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: OrbitPalette.primarySoft(context),
+                color: const Color(0xFFEDF8EB),
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: OrbitPalette.primary(context).withValues(alpha: 0.28),
-                ),
               ),
               child: SelectableText(
                 _aiOutput,
-                style: OrbitPalette.body(context, size: 12.5),
+                style: const TextStyle(fontSize: 12.5, color: Color(0xFF18181B)),
               ),
             ),
           ],

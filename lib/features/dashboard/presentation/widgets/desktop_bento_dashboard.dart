@@ -339,9 +339,6 @@ class _DesktopBentoDashboardState extends ConsumerState<DesktopBentoDashboard> {
                                     if (m.$1 == 'ADMIN' &&
                                         widget.onSelectAdmin != null) {
                                       await ref
-                                          .read(freelanceServiceProvider)
-                                          .switchWorkspaceMode('ADMIN');
-                                      await ref
                                           .read(authControllerProvider.notifier)
                                           .switchWorkspaceMode('ADMIN');
                                       widget.onSelectAdmin!();
