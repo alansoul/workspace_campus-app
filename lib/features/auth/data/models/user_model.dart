@@ -89,7 +89,13 @@ class UserModel {
     final roleStr = (json['role'] as String?) ?? 'STUDENT';
     final caps = json['capabilities'];
     final adminCap = (caps is Map<String, dynamic> && caps['isAdminCapable'] == true) ||
-        const ['ADMIN', 'SUPER_ADMIN', 'FINANCE_OPERATOR', 'SUPPORT_OPERATOR'].contains(roleStr);
+        const [
+          'ADMIN',
+          'CAMPUS_ADMIN',
+          'SUPER_ADMIN',
+          'FINANCE_OPERATOR',
+          'SUPPORT_OPERATOR',
+        ].contains(roleStr);
     return UserModel(
       id: (json['id'] as String?) ?? '',
       email: email,

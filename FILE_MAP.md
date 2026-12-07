@@ -7,18 +7,18 @@
 
 | Status | File | What It Is For |
 | :--- | :--- | :--- |
-| `✏️ Edited` | [`lib/features/academics/presentation/screens/campus_academics_screen.dart`](./lib/features/academics/presentation/screens/campus_academics_screen.dart) | 🎨 Screen UI (CampusAcademicsScreen) |
-| `✏️ Edited` | [`lib/features/freelance/presentation/screens/campus_freelance_screen.dart`](./lib/features/freelance/presentation/screens/campus_freelance_screen.dart) | 🎨 Screen UI (CampusFreelanceScreen) |
+| `✏️ Edited` | [`lib/core/constants/api_endpoints.dart`](./lib/core/constants/api_endpoints.dart) | ✅ Backend base URL & auth/university API routes |
+| `✏️ Edited` | [`lib/features/admin/data/services/admin_service.dart`](./lib/features/admin/data/services/admin_service.dart) | ✅ Service (AdminUserRow) |
 | `✏️ Edited` | [`lib/features/admin/presentation/views/admin_console_view.dart`](./lib/features/admin/presentation/views/admin_console_view.dart) | 🎨 Widget (AdminConsoleView) |
-| `✏️ Edited` | [`lib/features/dashboard/presentation/widgets/desktop_bento_dashboard.dart`](./lib/features/dashboard/presentation/widgets/desktop_bento_dashboard.dart) | 🎨 UI widget (DesktopBentoDashboard) |
-| `✏️ Edited` | [`lib/features/freelance/presentation/widgets/deliverable_attachments_widgets.dart`](./lib/features/freelance/presentation/widgets/deliverable_attachments_widgets.dart) | 🎨 UI widget (DeliverableAttachmentItem) |
-| `✏️ Edited` | [`lib/features/freelance/presentation/widgets/northstar_role_panels.dart`](./lib/features/freelance/presentation/widgets/northstar_role_panels.dart) | 🎨 UI widget (NorthstarClientPanel) |
-| `✏️ Edited` | [`lib/features/freelance/presentation/widgets/workflow_v2_panels.dart`](./lib/features/freelance/presentation/widgets/workflow_v2_panels.dart) | 🎨 Unified Upwork × Fiverr Mobile V2 Panel: |
-| `✏️ Edited` | [`lib/core/constants/app_colors.dart`](./lib/core/constants/app_colors.dart) | 🎨 Global UI colors (primary, aurora pastels, text, borders) |
-| `✏️ Edited` | [`lib/features/academics/presentation/widgets/academics_sidebar_sections.dart`](./lib/features/academics/presentation/widgets/academics_sidebar_sections.dart) | 🎨 Academic Hub Overview Bento — Clean summary + quick-launch tiles |
+| `🆕 New` | [`lib/features/admin/presentation/views/admin_finance_security_tab.dart`](./lib/features/admin/presentation/views/admin_finance_security_tab.dart) | 🎨 Widget (AdminFinanceSecurityTab) |
+| `🆕 New` | [`lib/features/admin/presentation/views/admin_marketplace_work_tab.dart`](./lib/features/admin/presentation/views/admin_marketplace_work_tab.dart) | 🎨 Widget (AdminMarketplaceWorkTab) |
+| `🆕 New` | [`lib/features/admin/presentation/views/admin_overview_health_tab.dart`](./lib/features/admin/presentation/views/admin_overview_health_tab.dart) | 🎨 Widget (AdminOverviewHealthTab) |
+| `🆕 New` | [`lib/features/admin/presentation/views/admin_people_orgs_tab.dart`](./lib/features/admin/presentation/views/admin_people_orgs_tab.dart) | 🎨 Widget (AdminPeopleOrgsTab) |
+| `🆕 New` | [`lib/features/admin/presentation/views/admin_ui_kit.dart`](./lib/features/admin/presentation/views/admin_ui_kit.dart) | 🎨 Widget (AdminUiTokens) |
+| `✏️ Edited` | [`lib/features/auth/data/models/user_model.dart`](./lib/features/auth/data/models/user_model.dart) | ✅ Campus UserModel (role, university, profile) |
 | `✏️ Edited` | [`lib/features/dashboard/presentation/screens/dashboard_shell.dart`](./lib/features/dashboard/presentation/screens/dashboard_shell.dart) | 🎨 Top AppBar, Home/Admin/Profile tabs & Copilot sheet |
-| `✏️ Edited` | [`lib/main.dart`](./lib/main.dart) | ✅ App entry: Sentry setup, Material 3 theme, Splash & Auth gate |
-| `✏️ Edited` | [`test/academics_screen_test.dart`](./test/academics_screen_test.dart) | 🧪 Tests |
+| `✏️ Edited` | [`lib/features/dashboard/presentation/widgets/desktop_bento_dashboard.dart`](./lib/features/dashboard/presentation/widgets/desktop_bento_dashboard.dart) | 🎨 UI widget (DesktopBentoDashboard) |
+| `✏️ Edited` | [`lib/features/freelance/presentation/screens/campus_freelance_screen.dart`](./lib/features/freelance/presentation/screens/campus_freelance_screen.dart) | 🎨 Screen UI (CampusFreelanceScreen) |
 
 ---
 
@@ -32,7 +32,7 @@ campus_mobile/                                         # Flutter multi-platform 
 ├── lib/                                               # Your main Dart & Flutter app code
 │   ├── core/                                          # Shared app-wide foundations
 │   │   ├── constants/                                 # API URLs & global UI color palette
-│   │   │   ├── api_endpoints.dart                     # ✅ Backend base URL & auth/university API routes
+│   │   │   ├── api_endpoints.dart                     # ✅ Backend base URL & auth/university API routes [Edited]
 │   │   │   └── app_colors.dart                        # 🎨 Global UI colors (primary, aurora pastels, text, borders) [Edited]
 │   │   ├── network/                                   # HTTP client & auth token interceptor
 │   │   │   ├── api_client.dart                        # ✅ Configured Dio client provider
@@ -60,15 +60,20 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   ├── admin/                                     # Feature module folder
 │   │   │   ├── data/                                  # Data layer
 │   │   │   │   └── services/                          # API & platform services
-│   │   │   │       └── admin_service.dart             # ✅ Service (AdminUserRow)
+│   │   │   │       └── admin_service.dart             # ✅ Service (AdminUserRow) [Edited]
 │   │   │   └── presentation/                          # UI presentation layer
 │   │   │       └── views/                             # Feature module folder
-│   │   │           └── admin_console_view.dart        # 🎨 Widget (AdminConsoleView) [Edited]
+│   │   │           ├── admin_console_view.dart        # 🎨 Widget (AdminConsoleView) [Edited]
+│   │   │           ├── admin_finance_security_tab.dart   # 🎨 Widget (AdminFinanceSecurityTab) [New]
+│   │   │           ├── admin_marketplace_work_tab.dart   # 🎨 Widget (AdminMarketplaceWorkTab) [New]
+│   │   │           ├── admin_overview_health_tab.dart   # 🎨 Widget (AdminOverviewHealthTab) [New]
+│   │   │           ├── admin_people_orgs_tab.dart     # 🎨 Widget (AdminPeopleOrgsTab) [New]
+│   │   │           └── admin_ui_kit.dart              # 🎨 Widget (AdminUiTokens) [New]
 │   │   ├── auth/                                      # ✅ Login, Register, OTP, Password Reset, Google OAuth & Org Onboarding
 │   │   │   ├── data/                                  # Auth API calls, models & token repository
 │   │   │   │   ├── models/                            # Auth & user data models
 │   │   │   │   │   ├── auth_models.dart               # ✅ Domain resolution, OTP & onboarding payloads
-│   │   │   │   │   └── user_model.dart                # ✅ Campus UserModel (role, university, profile)
+│   │   │   │   │   └── user_model.dart                # ✅ Campus UserModel (role, university, profile) [Edited]
 │   │   │   │   ├── services/                          # REST auth service & platform-safe Google OAuth
 │   │   │   │   │   ├── auth_api_service.dart          # ✅ Login, register, OTP, password reset & domain check calls
 │   │   │   │   │   ├── google_oauth_service_io.dart   # ✅ Android deep-link & Windows loopback Google OAuth
@@ -164,6 +169,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   ├── core/                                          # Core security tests
 │   │   └── security_hardening_test.dart               # 🧪 Enforces HTTPS config, allowBackup=false & safe OAuth
 │   ├── academics_screen_test.dart                     # 🧪 Tests [Edited]
+│   ├── admin_control_centre_test.dart                 # 🧪 Tests [New]
 │   ├── atlas_copilot_test.dart                        # 🧪 Tests (_StudentTestAuthRepo) [Edited]
 │   ├── auth_flow_test.dart                            # 🧪 Auth flow, OTP & onboarding widget tests
 │   ├── chat_screen_test.dart                          # 🧪 Tests (_StubAuthRepository)

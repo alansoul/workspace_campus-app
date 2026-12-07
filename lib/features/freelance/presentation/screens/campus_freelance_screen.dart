@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../shared/widgets/pastel_bento_widgets.dart';
+import '../../../admin/data/services/admin_service.dart';
 import '../../../admin/presentation/views/admin_console_view.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../data/models/freelance_models.dart';
@@ -575,7 +576,136 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
     openContractRoomSheet(context, contractId);
   }
 
+  Future<void> _openSupportTicketDialog() async {
+    final subjectCtrl = TextEditingController();
+    final descCtrl = TextEditingController();
+    var category = 'GENERAL';
+    var priority = 'MEDIUM';
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => AlertDialog(
+          title: const Text('Help & Support Ticket'),
+          content: SizedBox(
+            width: 420,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: subjectCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Subject',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: descCtrl,
+                  minLines: 3,
+                  maxLines: 5,
+                  decoration: const InputDecoration(
+                    labelText: 'Describe issue (min 10 chars)',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: DropdownButtonFormField<String>(
+                        initialValue: category,
+                        decoration: const InputDecoration(
+                          isDense: true,
+                          labelText: 'Category',
+                          border: OutlineInputBorder(),
+                        ),
+                        items: const [
+                          DropdownMenuItem(value: 'GENERAL', child: Text('General')),
+                          DropdownMenuItem(value: 'ESCROW', child: Text('Escrow & Payouts')),
+                          DropdownMenuItem(value: 'CONTRACT', child: Text('Contract Dispute')),
+                          DropdownMenuItem(value: 'ACCOUNT', child: Text('Account & KYC')),
+                        ],
+                        onChanged: (v) {
+                          if (v != null) setModalState(() => category = v);
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: DropdownButtonFormField<String>(
+                        initialValue: priority,
+                        decoration: const InputDecoration(
+                          isDense: true,
+                          labelText: 'Priority',
+                          border: OutlineInputBorder(),
+                        ),
+                        items: const [
+                          DropdownMenuItem(value: 'LOW', child: Text('LOW')),
+                          DropdownMenuItem(value: 'MEDIUM', child: Text('MEDIUM')),
+                          DropdownMenuItem(value: 'HIGH', child: Text('HIGH')),
+                        ],
+                        onChanged: (v) {
+                          if (v != null) setModalState(() => priority = v);
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                if (subjectCtrl.text.trim().length < 4 ||
+                    descCtrl.text.trim().length < 10) {
+                  return;
+                }
+                final err = await ref
+                    .read(adminServiceProvider)
+                    .submitSupportTicket(
+                      subject: subjectCtrl.text,
+                      description: descCtrl.text,
+                      category: category,
+                      priority: priority,
+                    );
+                if (!mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(err ?? 'Support ticket submitted to Platform Control.'),
+                  ),
+                );
+                if (ctx.mounted && err == null) Navigator.of(ctx).pop();
+              },
+              child: const Text('Submit Ticket'),
+            ),
+          ],
+        ),
+      ),
+    );
+    subjectCtrl.dispose();
+    descCtrl.dispose();
+  }
+
   Future<void> _switchWorkspaceMode(FreelanceService service, String mode) async {
+    if (mode == 'AGENCY' && service.organizations.isEmpty) {
+      setState(() => _activeTab = 6);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Create your first Agency organization to activate Agency mode.',
+            ),
+          ),
+        );
+      }
+      return;
+    }
     final err = await service.switchWorkspaceMode(mode);
     if (!WidgetsBinding.instance.runtimeType.toString().contains('Test')) {
       try {
@@ -584,6 +714,17 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
     }
     if (!mounted) return;
     if (err != null) {
+      if (mode == 'AGENCY' && err.toLowerCase().contains('agency')) {
+        setState(() => _activeTab = 6);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Create your first Agency organization to activate Agency mode.',
+            ),
+          ),
+        );
+        return;
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(err)),
       );
@@ -1332,13 +1473,43 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
     ];
   }
 
+  bool _matchesActiveWalletRole(
+    Map<String, dynamic> row,
+    String mode,
+    String? currentUserId,
+  ) {
+    if (currentUserId == null || currentUserId.isEmpty) return true;
+    final contract = row['contract'];
+    if (contract is! Map<String, dynamic>) return true;
+    final clientId = contract['clientId']?.toString();
+    final freelancerId = contract['freelancerId']?.toString();
+    if (mode == 'CLIENT' && clientId != null && clientId.isNotEmpty) {
+      return clientId == currentUserId;
+    }
+    if (mode != 'CLIENT' &&
+        freelancerId != null &&
+        freelancerId.isNotEmpty) {
+      return freelancerId == currentUserId;
+    }
+    return true;
+  }
+
   List<Widget> _buildWalletWidgets(
     BuildContext context,
-    FreelanceService service,
-  ) {
+    FreelanceService service, {
+    String? currentUserId,
+  }) {
+    final mode = service.activeWorkspaceMode;
+    final scopedInvoices = service.invoices
+        .where((inv) => _matchesActiveWalletRole(inv, mode, currentUserId))
+        .toList();
+    final scopedPayments = service.payments
+        .where((p) => _matchesActiveWalletRole(p, mode, currentUserId))
+        .toList();
+
     final earnedRupees = service.analytics.totalEarnedMinor ~/ 100;
     final spentRupees = service.analytics.totalSpentMinor ~/ 100;
-    final totalGrossMinor = service.invoices.fold<int>(
+    final totalGrossMinor = scopedInvoices.fold<int>(
       0,
       (sum, inv) =>
           sum +
@@ -1346,7 +1517,7 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
               (inv['totalAmountMinor'] as num?)?.toInt() ??
               0),
     );
-    final totalFeeMinor = service.invoices.fold<int>(
+    final totalFeeMinor = scopedInvoices.fold<int>(
       0,
       (sum, inv) => sum + ((inv['platformFeeMinor'] as num?)?.toInt() ?? 0),
     );
@@ -1354,6 +1525,41 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
         totalGrossMinor > totalFeeMinor ? totalGrossMinor - totalFeeMinor : 0;
 
     return [
+      Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: mode == 'CLIENT'
+              ? AppColors.pastelSky(context)
+              : AppColors.pastelMint(context),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: _nsBorder(context)),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              mode == 'CLIENT'
+                  ? Icons.receipt_long_outlined
+                  : Icons.account_balance_wallet_outlined,
+              size: 18,
+              color: AppColors.inkNavy,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                mode == 'CLIENT'
+                    ? 'CLIENT BILLING & ESCROW SPEND — Showing only contracts funded as Client'
+                    : 'FREELANCER EARNINGS & PAYOUTS — Showing only earnings settled to you',
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.inkNavy,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 12),
       Wrap(
         spacing: 8,
         runSpacing: 8,
@@ -1364,7 +1570,7 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
             onSelected: (_) => setState(() => _walletSubTab = 0),
           ),
           ChoiceChip(
-            label: Text('Transactions & GST (${service.invoices.length})'),
+            label: Text('Transactions & GST (${scopedInvoices.length})'),
             selected: _walletSubTab == 1,
             onSelected: (_) => setState(() => _walletSubTab = 1),
           ),
@@ -1406,7 +1612,9 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
               if (earnedRupees > 0 || spentRupees > 0) ...[
                 const SizedBox(height: 8),
                 Text(
-                  'Lifetime Earned: ₹$earnedRupees · Client Spend: ₹$spentRupees',
+                  mode == 'CLIENT'
+                      ? 'Client Spend: ₹$spentRupees'
+                      : 'Lifetime Earned: ₹$earnedRupees',
                   style: TextStyle(
                     fontSize: 12,
                     color: AppColors.textMuted(context),
@@ -1493,17 +1701,17 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Payment Orders (${service.payments.length})',
+              'Payment Orders (${scopedPayments.length})',
               style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800),
             ),
             const SizedBox(height: 8),
-            if (service.payments.isEmpty)
+            if (scopedPayments.isEmpty)
               Text(
                 'Milestone escrow payments & captures will appear here.',
                 style: TextStyle(fontSize: 12.5, color: AppColors.textMuted(context)),
               )
             else
-              ...service.payments.map((p) {
+              ...scopedPayments.map((p) {
                 final amountMinor = (p['amountMinor'] as num?)?.toInt() ?? 0;
                 final provider = (p['provider'] ?? 'ESCROW').toString();
                 final status = (p['status'] ?? 'PENDING').toString();
@@ -1545,17 +1753,17 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'GST Invoices (${service.invoices.length})',
+              'GST Invoices (${scopedInvoices.length})',
               style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800),
             ),
             const SizedBox(height: 8),
-            if (service.invoices.isEmpty)
+            if (scopedInvoices.isEmpty)
               Text(
                 'Invoices auto-generate whenever escrow milestones settle.',
                 style: TextStyle(fontSize: 12.5, color: AppColors.textMuted(context)),
               )
             else
-              ...service.invoices.map((inv) {
+              ...scopedInvoices.map((inv) {
                 final numStr = (inv['invoiceNumber'] ?? inv['id'] ?? 'INV').toString();
                 final totalMinor = (inv['totalMinor'] as num?)?.toInt() ??
                     (inv['totalAmountMinor'] as num?)?.toInt() ??
@@ -1644,196 +1852,245 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
         color: card,
         border: Border(right: BorderSide(color: border)),
       ),
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(14, 16, 14, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: _nsCanvas(context),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: border),
-            ),
-            child: Row(
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(14, 16, 14, 16),
               children: [
                 Container(
-                  width: 32,
-                  height: 32,
+                  padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: activeBg,
-                    borderRadius: BorderRadius.circular(10),
+                    color: _nsCanvas(context),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: border),
                   ),
-                  child: const Icon(
-                    Icons.hub_outlined,
-                    size: 18,
-                    color: Colors.white,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  child: Row(
                     children: [
-                      Text(
-                        'Northstar Workflow',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w800,
-                          color: textMain,
+                      Container(
+                        width: 32,
+                        height: 32,
+                        decoration: BoxDecoration(
+                          color: activeBg,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Icon(
+                          Icons.hub_outlined,
+                          size: 18,
+                          color: Colors.white,
                         ),
                       ),
-                      Container(
-                        margin: const EdgeInsets.only(top: 2),
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                        decoration: BoxDecoration(
-                          color: activeSoft,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: const Text(
-                          'Jobs + Services',
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700,
-                            color: _nsEmeraldDeep,
-                          ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Northstar Workflow',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
+                                color: textMain,
+                              ),
+                            ),
+                            Container(
+                              margin: const EdgeInsets.only(top: 2),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 6, vertical: 1),
+                              decoration: BoxDecoration(
+                                color: activeSoft,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                '${service.activeWorkspaceMode} WORKSPACE',
+                                style: const TextStyle(
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: _nsEmeraldDeep,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
                   ),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  'WORKSPACE MODE',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.7,
+                    color: textMuted,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                GridView.count(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  crossAxisCount: 2,
+                  mainAxisSpacing: 8,
+                  crossAxisSpacing: 8,
+                  childAspectRatio: 2.35,
+                  children: modeSpecs.map((spec) {
+                    final selected = service.activeWorkspaceMode == spec.$1;
+                    return InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () => _switchWorkspaceMode(service, spec.$1),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        decoration: BoxDecoration(
+                          color: selected ? activeBg : AppColors.bg(context),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: selected ? activeBg : border),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              spec.$3,
+                              size: 14,
+                              color: selected ? Colors.white : textMain,
+                            ),
+                            const SizedBox(width: 5),
+                            Flexible(
+                              child: Text(
+                                spec.$2,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: selected ? Colors.white : textMain,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'MARKETPLACE & WORKSPACE',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.7,
+                    color: textMuted,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                ...navTabs.map((tab) {
+                  final selected = _activeTab == tab.index;
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: () => setState(() => _activeTab = tab.index),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: selected ? activeSoft : Colors.transparent,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              tab.icon,
+                              size: 17,
+                              color: selected ? _nsEmeraldDeep : textMuted,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                tab.label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: selected
+                                      ? FontWeight.w800
+                                      : FontWeight.w600,
+                                  color: selected ? _nsEmeraldDeep : textMain,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                }),
+                const SizedBox(height: 12),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: activeBg,
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: () => _openCreateContractDialog(service),
+                  icon: const Icon(Icons.add_circle_outline_rounded, size: 17),
+                  label: const Text('Publish Brief'),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: _nsEmeraldDeep,
+                    side: BorderSide(color: border),
+                  ),
+                  onPressed: () => _openPostGigDialog(service),
+                  icon: const Icon(Icons.bolt_rounded, size: 17),
+                  label: const Text('Post Campus Gig'),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 14),
-          Text(
-            'WORKSPACE MODE',
-            style: TextStyle(
-              fontSize: 10.5,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 0.7,
-              color: textMuted,
+          Container(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+            decoration: BoxDecoration(
+              color: card,
+              border: Border(top: BorderSide(color: border)),
             ),
-          ),
-          const SizedBox(height: 8),
-          GridView.count(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            crossAxisCount: 2,
-            mainAxisSpacing: 8,
-            crossAxisSpacing: 8,
-            childAspectRatio: 2.35,
-            children: modeSpecs.map((spec) {
-              final selected = service.activeWorkspaceMode == spec.$1;
-              return InkWell(
-                borderRadius: BorderRadius.circular(12),
-                onTap: () => _switchWorkspaceMode(service, spec.$1),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  decoration: BoxDecoration(
-                    color: selected ? activeBg : AppColors.bg(context),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: selected ? activeBg : border),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: textMain,
+                    side: BorderSide(color: border),
+                    alignment: Alignment.centerLeft,
                   ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        spec.$3,
-                        size: 14,
-                        color: selected ? Colors.white : textMain,
-                      ),
-                      const SizedBox(width: 5),
-                      Flexible(
-                        child: Text(
-                          spec.$2,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w700,
-                            color: selected ? Colors.white : textMain,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                  onPressed: _openSupportTicketDialog,
+                  icon: const Icon(Icons.help_outline_rounded, size: 16),
+                  label: const Text('Help & Support'),
                 ),
-              );
-            }).toList(),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            'NORTHSTAR HUB',
-            style: TextStyle(
-              fontSize: 10.5,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 0.7,
-              color: textMuted,
-            ),
-          ),
-          const SizedBox(height: 8),
-          ...navTabs.map((tab) {
-            final selected = _activeTab == tab.index;
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 4),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(14),
-                onTap: () => setState(() => _activeTab = tab.index),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
+                const SizedBox(height: 6),
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: textMain,
+                    side: BorderSide(color: border),
+                    alignment: Alignment.centerLeft,
                   ),
-                  decoration: BoxDecoration(
-                    color: selected ? activeSoft : Colors.transparent,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        tab.icon,
-                        size: 17,
-                        color: selected ? _nsEmeraldDeep : textMuted,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          tab.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight:
-                                selected ? FontWeight.w800 : FontWeight.w600,
-                            color: selected ? _nsEmeraldDeep : textMain,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                  onPressed: () {
+                    if (Navigator.of(context).canPop()) {
+                      Navigator.of(context).pop();
+                    } else {
+                      setState(() => _activeTab = 0);
+                    }
+                  },
+                  icon: const Icon(Icons.arrow_back_rounded, size: 16),
+                  label: const Text('← Dashboard'),
                 ),
-              ),
-            );
-          }),
-          const SizedBox(height: 14),
-          FilledButton.icon(
-            style: FilledButton.styleFrom(
-              backgroundColor: activeBg,
-              foregroundColor: Colors.white,
+              ],
             ),
-            onPressed: () => _openCreateContractDialog(service),
-            icon: const Icon(Icons.add_circle_outline_rounded, size: 17),
-            label: const Text('Publish Brief'),
-          ),
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(
-              foregroundColor: _nsEmeraldDeep,
-              side: BorderSide(color: border),
-            ),
-            onPressed: () => _openPostGigDialog(service),
-            icon: const Icon(Icons.bolt_rounded, size: 17),
-            label: const Text('Post Campus Gig'),
           ),
         ],
       ),
@@ -1850,7 +2107,16 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
     dynamic user,
   ) {
     if (_activeTab == 8) {
-      return AdminConsoleView(user: user);
+      return AdminConsoleView(
+        user: user,
+        onBackToDashboard: () {
+          if (Navigator.of(context).canPop()) {
+            Navigator.of(context).pop();
+          } else {
+            setState(() => _activeTab = 0);
+          }
+        },
+      );
     }
 
     if (_activeTab == 1) {
@@ -1943,7 +2209,11 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
           else if (_activeTab == 2)
             ..._buildMarketplaceWidgets(context, service, q)
           else if (_activeTab == 3)
-            ..._buildWalletWidgets(context, service)
+            ..._buildWalletWidgets(
+              context,
+              service,
+              currentUserId: user?.id as String?,
+            )
           else
             ..._buildRolePanelWidgets(service),
         ],
@@ -2020,7 +2290,18 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
               ],
             ),
           ),
-          Expanded(child: AdminConsoleView(user: user)),
+          Expanded(
+            child: AdminConsoleView(
+              user: user,
+              onBackToDashboard: () {
+                if (Navigator.of(context).canPop()) {
+                  Navigator.of(context).pop();
+                } else {
+                  setState(() => _activeTab = 0);
+                }
+              },
+            ),
+          ),
         ],
       );
     }
@@ -2073,7 +2354,11 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
           ] else if (_activeTab == 2)
             ..._buildMarketplaceWidgets(context, service, q)
           else if (_activeTab == 3)
-            ..._buildWalletWidgets(context, service)
+            ..._buildWalletWidgets(
+              context,
+              service,
+              currentUserId: user?.id as String?,
+            )
           else
             ..._buildRolePanelWidgets(service),
         ],
@@ -2089,7 +2374,10 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
     final authUser =
         widget.user ?? (isTestEnv ? null : ref.watch(authControllerProvider).valueOrNull);
     final isAdmin = (widget.isAdminCapable == true) ||
-        (authUser?.isAdminCapable == true) ||
+        AdminService.hasAdminRole(
+          authUser?.role as String?,
+          isAdminCapable: authUser?.isAdminCapable == true,
+        ) ||
         service.activeWorkspaceMode == 'ADMIN';
 
     final metrics = computeFreelanceMetrics(service.contracts, service.gigs);
@@ -2173,6 +2461,11 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: 'Help & Support',
+            icon: const Icon(Icons.help_outline_rounded),
+            onPressed: _openSupportTicketDialog,
+          ),
           IconButton(
             tooltip: 'Post gig',
             icon: const Icon(Icons.work_outline_rounded),
