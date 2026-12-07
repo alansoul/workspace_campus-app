@@ -4,6 +4,7 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../shared/widgets/interactive_spline_chart.dart';
 import '../../data/models/freelance_models.dart';
 import '../../data/services/freelance_service.dart';
+import '../theme/orbit_theme.dart';
 
 void showNorthstarSnack(BuildContext context, String msg) {
   if (!context.mounted) return;
@@ -1066,13 +1067,13 @@ class _NorthstarInsightsProfilePanelState
               _RateBarRow(
                 label: 'Proposal Win Rate',
                 pct: a.winRatePct,
-                color: const Color(0xFF14A800),
+                color: OrbitPalette.indigo,
               ),
               const SizedBox(height: 6),
               _RateBarRow(
                 label: 'Client Hire Conversion',
                 pct: a.clientConversionPct,
-                color: const Color(0xFF0F6E00),
+                color: OrbitPalette.success,
               ),
             ],
           ),
@@ -1277,7 +1278,7 @@ class _MonthlyBarChart extends StatelessWidget {
     return InteractiveSplineChart(
       title: 'Cashflow & Escrow Velocity',
       subtitle: 'Slide or hover across months · Toggle Area / Bars',
-      accentColor: const Color(0xFF14A800),
+      accentColor: OrbitPalette.primary(context),
       height: 150,
       points: points.map((p) {
         final earned = ((p['earnedMinor'] as num?)?.toDouble() ?? 0) / 100;
@@ -1343,22 +1344,22 @@ class _MilestoneBreakdownStrip extends StatelessWidget {
                       if (settled > 0)
                         Expanded(
                           flex: settled,
-                          child: Container(color: const Color(0xFF14A800)),
+                          child: Container(color: OrbitPalette.success),
                         ),
                       if (funded > 0)
                         Expanded(
                           flex: funded,
-                          child: Container(color: const Color(0xFF0EA5E9)),
+                          child: Container(color: OrbitPalette.indigo),
                         ),
                       if (submitted > 0)
                         Expanded(
                           flex: submitted,
-                          child: Container(color: const Color(0xFFF59E0B)),
+                          child: Container(color: OrbitPalette.warning),
                         ),
                       if (pending > 0)
                         Expanded(
                           flex: pending,
-                          child: Container(color: const Color(0xFFCBD5E1)),
+                          child: Container(color: OrbitPalette.border(context)),
                         ),
                     ],
                   ),
