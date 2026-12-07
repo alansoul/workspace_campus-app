@@ -1,78 +1,81 @@
 import 'package:flutter/material.dart';
+import 'package:campus_mobile/core/design_system/orbit_tokens.dart';
 
+/// Backward-compatible color bridge delegating all surface, brand, and semantic
+/// colors to the centralized Northstar Orbit Design System tokens.
 class AppColors {
   AppColors._();
 
-  static const Color primary = Color(0xFF0B57D0);
-  static const Color primaryDeep = Color(0xFF1E40AF);
-  static const Color primaryContainer = Color(0xFFEFF6FF);
-  static const Color accentIndigo = Color(0xFF4F46E5);
-  static const Color accentEmerald = Color(0xFF008069);
-  static const Color accentTeal = Color(0xFF00A884);
-  static const Color bubbleSentDark = Color(0xFF005C4B);
-  static const Color bubbleLightMint = Color(0xFFD9FDD3);
-  static const Color chatWallpaperLight = Color(0xFFEFEAE2);
-  static const Color chatWallpaperDark = Color(0xFF0B141A);
-  static const Color secondary = Color(0xFF0F172A);
-  static const Color background = Color(0xFFF8FAFC);
-  static const Color surface = Colors.white;
-  static const Color border = Color(0xFFE2E8F0);
-  static const Color inputFill = Color(0xFFF4F6FB);
-  static const Color textPrimary = Color(0xFF0F172A);
-  static const Color textSecondary = Color(0xFF64748B);
-  static const Color success = Color(0xFF16A34A);
-  static const Color warning = Color(0xFFD97706);
-  static const Color error = Color(0xFFDC2626);
+  static const Color primary = OrbitColors.indigo;
+  static const Color primaryDeep = OrbitColors.primaryInk;
+  static const Color primaryContainer = Color(0xFFEEEBFE);
+  static const Color accentIndigo = OrbitColors.indigo;
+  static const Color accentEmerald = OrbitColors.success;
+  static const Color accentTeal = OrbitColors.blue;
+  static const Color bubbleSentDark = Color(0xFF282461);
+  static const Color bubbleLightMint = Color(0xFFECEAFE);
+  static const Color chatWallpaperLight = OrbitColors.lightBackground;
+  static const Color chatWallpaperDark = OrbitColors.darkBackground;
+  static const Color secondary = OrbitColors.primaryInk;
+  static const Color background = OrbitColors.lightBackground;
+  static const Color surface = OrbitColors.lightSurface;
+  static const Color border = OrbitColors.lightBorder;
+  static const Color inputFill = OrbitColors.lightSurfaceSecondary;
+  static const Color textPrimary = OrbitColors.lightTextPrimary;
+  static const Color textSecondary = OrbitColors.lightTextSecondary;
+  static const Color success = OrbitColors.success;
+  static const Color warning = OrbitColors.warning;
+  static const Color error = OrbitColors.error;
 
-  // Dark Obsidian Surface Tokens
-  static const Color darkBackground = Color(0xFF070A11);
-  static const Color darkSurface = Color(0xFF0F1523);
-  static const Color darkBorder = Color(0xFF1E293B);
-  static const Color darkInputFill = Color(0xFF161F33);
-  static const Color darkTextPrimary = Color(0xFFF1F5F9);
-  static const Color darkTextSecondary = Color(0xFF94A3B8);
+  // Dark Orbit Surface Tokens
+  static const Color darkBackground = OrbitColors.darkBackground;
+  static const Color darkSurface = OrbitColors.darkSurface;
+  static const Color darkBorder = OrbitColors.darkBorder;
+  static const Color darkInputFill = OrbitColors.darkSurfaceSecondary;
+  static const Color darkTextPrimary = OrbitColors.darkTextPrimary;
+  static const Color darkTextSecondary = OrbitColors.darkTextSecondary;
 
-  // Fluid Pastel Studio Bento Colors (Inspired by modern pastel Bento UI)
-  static const Color auroraPink = Color(0xFFFDE7F3);
-  static const Color auroraLavender = Color(0xFFEEF2FF);
-  static const Color auroraSky = Color(0xFFE0F2FE);
-  static const Color pastelCream = Color(0xFFF6F3FA);
-  static const Color inkNavy = Color(0xFF1A192E);
-  static const Color petrolTeal = Color(0xFF0E4D64);
+  // Unified Orbit Brand Tokens (kept for existing call-site compatibility)
+  static const Color auroraPink = Color(0xFFFFEFEA);
+  static const Color auroraLavender = Color(0xFFEEEBFE);
+  static const Color auroraSky = Color(0xFFEAF1FF);
+  static const Color pastelCream = OrbitColors.lightBackground;
+  static const Color inkNavy = OrbitColors.primaryInk;
+  static const Color petrolTeal = OrbitColors.blue;
 
   static bool isDark(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark;
 
-  static Color bg(BuildContext context) =>
-      isDark(context) ? darkBackground : pastelCream;
+  static Color bg(BuildContext context) => context.orbit.background;
 
-  static Color card(BuildContext context) =>
-      isDark(context) ? darkSurface : Colors.white;
+  static Color card(BuildContext context) => context.orbit.surface;
 
-  static Color cardBorder(BuildContext context) =>
-      isDark(context) ? darkBorder : const Color(0xFFEAE5F3);
+  static Color cardBorder(BuildContext context) => context.orbit.border;
 
-  static Color textMain(BuildContext context) =>
-      isDark(context) ? darkTextPrimary : inkNavy;
+  static Color textMain(BuildContext context) => context.orbit.textPrimary;
 
-  static Color textMuted(BuildContext context) =>
-      isDark(context) ? darkTextSecondary : textSecondary;
+  static Color textMuted(BuildContext context) => context.orbit.textSecondary;
 
-  static Color pastelPeriwinkle(BuildContext context) =>
-      isDark(context) ? const Color(0xFF26234B) : const Color(0xFFDFDCFF);
+  static Color pastelPeriwinkle(BuildContext context) => isDark(context)
+      ? OrbitColors.darkSurfaceSecondary
+      : const Color(0xFFEEEBFE);
 
-  static Color pastelBlush(BuildContext context) =>
-      isDark(context) ? const Color(0xFF3B202E) : const Color(0xFFF9DCE8);
+  static Color pastelBlush(BuildContext context) => isDark(context)
+      ? const Color(0xFF2A2136)
+      : const Color(0xFFFFF0EC);
 
-  static Color pastelMint(BuildContext context) =>
-      isDark(context) ? const Color(0xFF17362E) : const Color(0xFFCCF2E6);
+  static Color pastelMint(BuildContext context) => isDark(context)
+      ? const Color(0xFF172E2A)
+      : const Color(0xFFE6F6F0);
 
-  static Color pastelApricot(BuildContext context) =>
-      isDark(context) ? const Color(0xFF3D291C) : const Color(0xFFFEE4CC);
+  static Color pastelApricot(BuildContext context) => isDark(context)
+      ? const Color(0xFF2F261E)
+      : const Color(0xFFFFF5E8);
 
-  static Color pastelSky(BuildContext context) =>
-      isDark(context) ? const Color(0xFF192F45) : const Color(0xFFDCEFFE);
+  static Color pastelSky(BuildContext context) => isDark(context)
+      ? const Color(0xFF1A2640)
+      : const Color(0xFFEBF2FF);
 
   static Color pastelHighlightInk(BuildContext context) =>
-      isDark(context) ? const Color(0xFF6366F1) : inkNavy;
+      context.orbit.primary;
 }

@@ -2,12 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/design_system/orbit_components.dart';
+import '../../../../core/design_system/orbit_tokens.dart';
 import '../../../auth/data/models/user_model.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../../copilot/presentation/screens/atlas_copilot_screen.dart';
+import '../../data/models/academics_models.dart';
 import '../../data/services/academics_service.dart';
 
-/// Academic Hub Overview Bento — Clean summary + quick-launch tiles
+/// Academic Command Overview — real API metrics, today's classes & coursework quick launch.
 class AcademicOverviewHubView extends StatelessWidget {
   const AcademicOverviewHubView({
     super.key,
@@ -22,158 +25,107 @@ class AcademicOverviewHubView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = AppColors.isDark(context);
-    final card = AppColors.card(context);
-    final border = AppColors.cardBorder(context);
-    final textMain = AppColors.textMain(context);
-    final textMuted = AppColors.textMuted(context);
+    final t = context.orbit;
 
-    final today = service.timetable.cast<dynamic>().firstWhere(
-          (d) => d.isToday == true,
-          orElse: () => service.timetable.isNotEmpty ? service.timetable.first : null,
+    final today = service.timetable.cast<TimetableDayModel?>().firstWhere(
+          (d) => d?.isToday == true,
+          orElse: () =>
+              service.timetable.isNotEmpty ? service.timetable.first : null,
         );
-    final todaySlots = today?.slots as List<dynamic>? ?? const [];
-    final pendingTasks = service.tasks.where((t) => !t.isCompleted).length;
-    final avgAttendance = service.attendance.isEmpty
-        ? 85
-        : (service.attendance.fold<int>(0, (s, a) => s + a.attendancePct) /
-                service.attendance.length)
-            .round();
+    final todaySlots = today?.slots ?? const <TimetableSlotModel>[];
+    final pendingTasks = service.tasks.where((x) => !x.isCompleted).length;
+    final avgAttendance = service.attendance.isNotEmpty
+        ? computeOverallAttendancePct(service.attendance)
+        : service.overview.avgAttendance;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Editorial Pulse Strip
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-          margin: const EdgeInsets.only(bottom: 12),
-          decoration: BoxDecoration(
-            color: card,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: border),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: AppColors.pastelPeriwinkle(context),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(
-                  Icons.hub_rounded,
-                  size: 18,
-                  color: AppColors.pastelHighlightInk(context),
-                ),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final cols = constraints.maxWidth >= 780 ? 4 : 2;
+            final metrics = [
+              OrbitMetricCard(
+                label: 'Classes Today',
+                value: '${todaySlots.length}',
+                hint: service.roomNo,
+                icon: Icons.calendar_today_outlined,
+                tone: OrbitSemanticTone.blue,
+                onTap: () => onSelectTab(0),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Academic Command Overview',
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w800,
-                        color: textMain,
-                      ),
-                    ),
-                    Text(
-                      '${service.selectedBranch} · Sem ${service.selectedSemester} · Live synced metrics',
-                      style: TextStyle(fontSize: 11, color: textMuted),
-                    ),
+              OrbitMetricCard(
+                label: 'Attendance',
+                value: '$avgAttendance%',
+                hint: avgAttendance < 75 ? 'Below 75% goal' : '75% safe threshold',
+                icon: Icons.verified_user_outlined,
+                tone: avgAttendance < 75
+                    ? OrbitSemanticTone.warning
+                    : OrbitSemanticTone.success,
+                onTap: () => onSelectTab(1),
+              ),
+              OrbitMetricCard(
+                label: 'Due Tasks & Lab',
+                value: '${pendingTasks + service.assignments.length}',
+                hint: '${service.exams.length} upcoming exams',
+                icon: Icons.task_alt_rounded,
+                tone: OrbitSemanticTone.coral,
+                onTap: () => onSelectTab(3),
+              ),
+              OrbitMetricCard(
+                label: 'Drive & Notices',
+                value: '${service.notes.length + service.notices.length}',
+                hint:
+                    '${service.notes.length} notes · ${service.notices.length} notices',
+                icon: Icons.folder_open_outlined,
+                tone: OrbitSemanticTone.indigo,
+                onTap: () => onSelectTab(6),
+              ),
+            ];
+
+            if (cols == 4) {
+              return Row(
+                children: [
+                  for (var i = 0; i < metrics.length; i++) ...[
+                    Expanded(child: metrics[i]),
+                    if (i < metrics.length - 1)
+                      const SizedBox(width: OrbitSpacing.sm),
                   ],
-                ),
+                ],
+              );
+            }
+
+            return GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: metrics.length,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                mainAxisSpacing: OrbitSpacing.sm,
+                crossAxisSpacing: OrbitSpacing.sm,
+                mainAxisExtent: 122,
               ),
-            ],
-          ),
+              itemBuilder: (_, i) => metrics[i],
+            );
+          },
         ),
-
-        // 2x2 Academic Hub KPI Bento Grid
-        GridView.count(
-          crossAxisCount: 2,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 10,
-          crossAxisSpacing: 10,
-          childAspectRatio: 1.48,
-          children: [
-            _HubKpiCard(
-              title: 'Classes Today',
-              value: '${todaySlots.length}',
-              subtitle: service.roomNo,
-              bg: AppColors.pastelPeriwinkle(context),
-              icon: Icons.calendar_today_rounded,
-              textMain: textMain,
-              textMuted: textMuted,
-              onTap: () => onSelectTab(0),
-            ),
-            _HubKpiCard(
-              title: 'Avg Attendance',
-              value: '$avgAttendance%',
-              subtitle: avgAttendance < 75 ? 'Below 75% goal' : '75% safe threshold',
-              bg: avgAttendance < 75
-                  ? AppColors.pastelApricot(context)
-                  : AppColors.pastelMint(context),
-              icon: Icons.verified_user_outlined,
-              textMain: textMain,
-              textMuted: textMuted,
-              onTap: () => onSelectTab(1),
-            ),
-            _HubKpiCard(
-              title: 'Due Tasks & Lab',
-              value: '${pendingTasks + service.assignments.length}',
-              subtitle: '${service.exams.length} upcoming exams',
-              bg: AppColors.pastelBlush(context),
-              icon: Icons.task_alt_rounded,
-              textMain: textMain,
-              textMuted: textMuted,
-              onTap: () => onSelectTab(3),
-            ),
-            _HubKpiCard(
-              title: 'Drive & Notices',
-              value: '${service.notes.length + service.notices.length}',
-              subtitle: '${service.notes.length} notes · ${service.notices.length} alerts',
-              bg: AppColors.pastelSky(context),
-              icon: Icons.folder_open_rounded,
-              textMain: textMain,
-              textMuted: textMuted,
-              onTap: () => onSelectTab(6),
-            ),
-          ],
-        ),
-
-        const SizedBox(height: 14),
-
-        // Student Quick Identity & Profile Card inside Academic Hub
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: card,
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: border),
-          ),
+        const SizedBox(height: OrbitSpacing.md),
+        OrbitSurfaceCard(
+          onTap: () => onSelectTab(12),
           child: Row(
             children: [
               CircleAvatar(
-                radius: 22,
-                backgroundColor: isDark
-                    ? const Color(0xFF312E81)
-                    : const Color(0xFFE0E7FF),
+                radius: 20,
+                backgroundColor: t.primarySoft,
                 child: Text(
-                  (user?.fullName.isNotEmpty == true
-                          ? user!.fullName[0]
-                          : 'A')
+                  (user?.fullName.isNotEmpty == true ? user!.fullName[0] : 'N')
                       .toUpperCase(),
                   style: TextStyle(
-                    fontWeight: FontWeight.w800,
-                    color: isDark ? Colors.white : const Color(0xFF4338CA),
+                    fontWeight: FontWeight.w700,
+                    color: t.primary,
                   ),
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: OrbitSpacing.sm),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -182,204 +134,115 @@ class AcademicOverviewHubView extends StatelessWidget {
                       user?.fullName ?? 'Student Workspace',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
-                        color: textMain,
-                      ),
+                      style: OrbitTypography.cardTitle(context),
                     ),
-                    const SizedBox(height: 2),
                     Text(
                       '${service.selectedBranch} · Sem ${service.selectedSemester}'
                       '${user?.rollNumber != null ? ' · ${user!.rollNumber}' : ''}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 11.5, color: textMuted),
+                      style: OrbitTypography.meta(context),
                     ),
                   ],
                 ),
               ),
               FilledButton.tonal(
                 onPressed: () => onSelectTab(12),
-                style: FilledButton.styleFrom(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(13),
-                  ),
-                ),
-                child: const Text('Info Details', style: TextStyle(fontSize: 11.5)),
+                child: const Text('Student Card'),
               ),
             ],
           ),
         ),
-
-        const SizedBox(height: 12),
-
-        // Quick-Jump Matrix Bento Row (Exams / Events / Desk / Calendar)
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            _MiniHubChip(
-              label: 'Exams (${service.exams.length})',
-              icon: Icons.school_rounded,
-              onTap: () => onSelectTab(5),
-            ),
-            _MiniHubChip(
-              label: 'Calendar',
-              icon: Icons.event_note_rounded,
-              onTap: () => onSelectTab(10),
-            ),
-            _MiniHubChip(
-              label: 'Events (${service.events.length})',
-              icon: Icons.celebration_rounded,
-              onTap: () => onSelectTab(7),
-            ),
-            _MiniHubChip(
-              label: 'Campus Desk',
-              icon: Icons.support_agent_rounded,
-              onTap: () => onSelectTab(8),
-            ),
-          ],
+        const SizedBox(height: OrbitSpacing.sm),
+        OrbitSurfaceCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const OrbitSectionHeader(
+                title: 'Quick Tools',
+                subtitle: 'Navigate directly to exams, calendar, events, or campus support.',
+              ),
+              const SizedBox(height: OrbitSpacing.sm),
+              Wrap(
+                spacing: OrbitSpacing.xs,
+                runSpacing: OrbitSpacing.xs,
+                children: [
+                  _MiniHubChip(
+                    label: 'Courses',
+                    icon: Icons.menu_book_outlined,
+                    onTap: () => onSelectTab(11),
+                  ),
+                  _MiniHubChip(
+                    label: 'Exams (${service.exams.length})',
+                    icon: Icons.school_outlined,
+                    onTap: () => onSelectTab(5),
+                  ),
+                  _MiniHubChip(
+                    label: 'Calendar',
+                    icon: Icons.event_note_outlined,
+                    onTap: () => onSelectTab(10),
+                  ),
+                  _MiniHubChip(
+                    label: 'Events (${service.events.length})',
+                    icon: Icons.celebration_outlined,
+                    onTap: () => onSelectTab(7),
+                  ),
+                  _MiniHubChip(
+                    label: 'Campus Desk',
+                    icon: Icons.support_agent_outlined,
+                    onTap: () => onSelectTab(8),
+                  ),
+                  _MiniHubChip(
+                    label: 'Gmail Sync',
+                    icon: Icons.sync_rounded,
+                    onTap: () => onSelectTab(13),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
-
-        const SizedBox(height: 14),
-
-        // Ask Atlas AI Banner
-        InkWell(
-          borderRadius: BorderRadius.circular(24),
+        const SizedBox(height: OrbitSpacing.sm),
+        OrbitSurfaceCard(
+          subtle: true,
           onTap: () {
             Navigator.push(
               context,
               MaterialPageRoute(builder: (_) => const AtlasCopilotScreen()),
             );
           },
-          child: Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: isDark
-                    ? const [Color(0xFF1E1B4B), Color(0xFF3B0764)]
-                    : const [Color(0xFF4F46E5), Color(0xFF7C3AED)],
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: t.primarySoft,
+                  borderRadius: BorderRadius.circular(OrbitRadius.md),
+                ),
+                child: Icon(Icons.auto_awesome_outlined, color: t.primary),
               ),
-              borderRadius: BorderRadius.circular(24),
-              boxShadow: [
-                BoxShadow(
-                  color: const Color(0xFF6366F1).withValues(alpha: isDark ? 0.25 : 0.22),
-                  blurRadius: 18,
-                  offset: const Offset(0, 8),
+              const SizedBox(width: OrbitSpacing.sm),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Ask Atlas Academic Copilot',
+                      style: OrbitTypography.cardTitle(context),
+                    ),
+                    Text(
+                      'Calculate 75% attendance buffers, quiz yourself, or summarize notes.',
+                      style: OrbitTypography.meta(context),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-            child: const Row(
-              children: [
-                Icon(Icons.auto_awesome, color: Colors.white, size: 22),
-                SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Open Atlas AI Academic Copilot',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w800,
-                          color: Colors.white,
-                        ),
-                      ),
-                      Text(
-                        '56+ animations • Calculates attendance buffer & exam strategy',
-                        style: TextStyle(fontSize: 11, color: Colors.white70),
-                      ),
-                    ],
-                  ),
-                ),
-                Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 18),
-              ],
-            ),
+              ),
+              Icon(Icons.arrow_forward_rounded, color: t.primary, size: 18),
+            ],
           ),
         ),
       ],
-    );
-  }
-}
-
-class _HubKpiCard extends StatelessWidget {
-  const _HubKpiCard({
-    required this.title,
-    required this.value,
-    required this.subtitle,
-    required this.bg,
-    required this.icon,
-    required this.textMain,
-    required this.textMuted,
-    required this.onTap,
-  });
-
-  final String title;
-  final String value;
-  final String subtitle;
-  final Color bg;
-  final IconData icon;
-  final Color textMain;
-  final Color textMuted;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(22),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(13),
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(
-            color: AppColors.cardBorder(context).withValues(alpha: 0.7),
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Flexible(
-                  child: Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                      color: textMuted,
-                    ),
-                  ),
-                ),
-                Icon(icon, size: 17, color: textMain.withValues(alpha: 0.7)),
-              ],
-            ),
-            Text(
-              value,
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w900,
-                color: textMain,
-                height: 1.0,
-              ),
-            ),
-            Text(
-              subtitle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: textMuted),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
