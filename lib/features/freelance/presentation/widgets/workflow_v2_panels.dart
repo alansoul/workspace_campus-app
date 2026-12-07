@@ -5,6 +5,7 @@ import '../../../../core/network/api_client.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../../chat/presentation/widgets/commerce_event_widgets.dart'
     show CircleAvatarWidget;
+import 'deliverable_attachments_widgets.dart';
 
 /// Unified Upwork × Fiverr Mobile V2 Panel:
 /// Explore Services (3-tier packages + instant order), Service Orders,
@@ -38,12 +39,13 @@ class _NorthstarWorkflowV2PanelState
     'Events, Campus Logistics & General Work',
   ];
 
-  int _subTab = 0; // 0: Services, 1: Orders, 2: Portfolio & Level, 3: AI Copilot
+  int _subTab = 0; // 0: Services, 1: Orders, 2: Custom Offers, 3: Portfolio & Level, 4: AI Copilot
   bool _loading = false;
   String _scope = 'GLOBAL';
   String _selectedCategory = 'All';
   List<Map<String, dynamic>> _services = const [];
   List<Map<String, dynamic>> _orders = const [];
+  List<Map<String, dynamic>> _offers = const [];
   List<Map<String, dynamic>> _portfolio = const [];
   Map<String, dynamic>? _reputation;
   String _gatewayLabel = 'Sandbox Mode';
@@ -98,6 +100,7 @@ class _NorthstarWorkflowV2PanelState
         safeGet('/freelance/service-orders'),
         safeGet('/freelance/reputation/me'),
         safeGet('/finance/gateway-status'),
+        safeGet('/freelance/custom-offers'),
         if (userId != null && userId.isNotEmpty)
           safeGet('/freelance/portfolio/$userId'),
       ]);
@@ -107,7 +110,8 @@ class _NorthstarWorkflowV2PanelState
       final ordRaw = results[1];
       final repRaw = results[2];
       final gwRaw = results[3];
-      final pfRaw = results.length > 4 ? results[4] : null;
+      final offRaw = results[4];
+      final pfRaw = results.length > 5 ? results[5] : null;
 
       setState(() {
         if (svcRaw is List) {
@@ -115,6 +119,9 @@ class _NorthstarWorkflowV2PanelState
         }
         if (ordRaw is List) {
           _orders = ordRaw.whereType<Map<String, dynamic>>().toList();
+        }
+        if (offRaw is List) {
+          _offers = offRaw.whereType<Map<String, dynamic>>().toList();
         }
         if (repRaw is Map<String, dynamic>) {
           _reputation = repRaw;
@@ -426,15 +433,183 @@ class _NorthstarWorkflowV2PanelState
 
   Future<void> _deliverServiceOrder(String orderId) async {
     final noteCtrl = TextEditingController();
+    final linkCtrl = TextEditingController();
+    final staged = <DeliverableAttachmentItem>[];
+
+    final sent = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+          title: const Text('Deliver Service Order'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: noteCtrl,
+                  maxLines: 3,
+                  decoration: const InputDecoration(
+                    labelText: 'Delivery note / Drive, Figma, GitHub or media links',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: linkCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Add Drive / Folder / PDF / Audio URL',
+                          isDense: true,
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton.tonal(
+                      onPressed: () {
+                        final raw = linkCtrl.text.trim();
+                        if (raw.isEmpty) return;
+                        final normalized = raw.startsWith('http://') ||
+                                raw.startsWith('https://')
+                            ? raw
+                            : 'https://$raw';
+                        final provider = detectDeliverableProvider(normalized);
+                        setDialogState(() {
+                          staged.add(
+                            DeliverableAttachmentItem(
+                              name: provider,
+                              url: normalized,
+                              kind: classifyDeliverableKind(provider, normalized),
+                              provider: provider,
+                            ),
+                          );
+                          linkCtrl.clear();
+                        });
+                      },
+                      child: const Text('Add'),
+                    ),
+                  ],
+                ),
+                if (staged.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (int i = 0; i < staged.length; i++)
+                        InputChip(
+                          label: Text(staged[i].name),
+                          onDeleted: () =>
+                              setDialogState(() => staged.removeAt(i)),
+                        ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: _emerald,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Submit Delivery'),
+            ),
+          ],
+        ),
+      ),
+    );
+    final note = noteCtrl.text.trim();
+    noteCtrl.dispose();
+    linkCtrl.dispose();
+    if (sent != true || (note.isEmpty && staged.isEmpty)) return;
+    try {
+      final dio = ref.read(apiClientProvider);
+      await dio.post<dynamic>(
+        '/freelance/service-orders/$orderId/deliver',
+        data: {
+          'notes': note.isNotEmpty ? note : 'Delivered ${staged.length} attachment(s).',
+          'files': staged.map((e) => e.toJson()).toList(),
+        },
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Deliverable sent! 7-day auto-approve protection active.')),
+        );
+      }
+      await _loadAll();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not submit service delivery.')),
+        );
+      }
+    }
+  }
+
+  Future<void> _openCreateCustomOfferDialog() async {
+    final recipientCtrl = TextEditingController();
+    final titleCtrl = TextEditingController();
+    final descCtrl = TextEditingController();
+    final priceCtrl = TextEditingController(text: '3500');
+    final daysCtrl = TextEditingController(text: '7');
+
     final sent = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Deliver Service Order'),
-        content: TextField(
-          controller: noteCtrl,
-          maxLines: 3,
-          decoration: const InputDecoration(
-            labelText: 'Delivery note / repository or file link',
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        title: const Text('Create Custom Offer'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: recipientCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Client @username, email, name, or User ID',
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: titleCtrl,
+                decoration: const InputDecoration(labelText: 'Offer title'),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: descCtrl,
+                maxLines: 2,
+                decoration: const InputDecoration(labelText: 'Scope & deliverables'),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: priceCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(labelText: 'Price (₹)'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      controller: daysCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(labelText: 'Days'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
         actions: [
@@ -448,30 +623,75 @@ class _NorthstarWorkflowV2PanelState
               foregroundColor: Colors.white,
             ),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Submit Delivery'),
+            child: const Text('Send Offer'),
           ),
         ],
       ),
     );
-    final note = noteCtrl.text.trim();
-    noteCtrl.dispose();
-    if (sent != true || note.isEmpty) return;
+    final recipient = recipientCtrl.text.trim();
+    final title = titleCtrl.text.trim();
+    final desc = descCtrl.text.trim();
+    final price = int.tryParse(priceCtrl.text.trim()) ?? 3500;
+    final days = int.tryParse(daysCtrl.text.trim()) ?? 7;
+    recipientCtrl.dispose();
+    titleCtrl.dispose();
+    descCtrl.dispose();
+    priceCtrl.dispose();
+    daysCtrl.dispose();
+    if (sent != true || recipient.isEmpty || title.isEmpty) return;
     try {
       final dio = ref.read(apiClientProvider);
       await dio.post<dynamic>(
-        '/freelance/service-orders/$orderId/deliver',
-        data: {'deliverableNote': note},
+        '/freelance/custom-offers',
+        data: {
+          'recipientId': recipient,
+          'title': title,
+          'description': desc.isNotEmpty ? desc : title,
+          'priceMinor': (price < 100 ? 100 : price) * 100,
+          'deliveryDays': days < 1 ? 1 : days,
+          'revisions': 2,
+        },
       );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Deliverable sent! 7-day auto-approve protection active.')),
+          const SnackBar(content: Text('Custom offer sent cleanly!')),
         );
       }
       await _loadAll();
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not submit service delivery.')),
+          const SnackBar(
+            content: Text('Could not send custom offer — verify recipient @username, email, or name.'),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _respondCustomOffer(String offerId, String decision) async {
+    try {
+      final dio = ref.read(apiClientProvider);
+      await dio.post<dynamic>(
+        '/freelance/custom-offers/$offerId/respond',
+        data: {'decision': decision},
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              decision == 'ACCEPT'
+                  ? 'Offer accepted! Escrow contract room created.'
+                  : 'Custom offer declined.',
+            ),
+          ),
+        );
+      }
+      await _loadAll();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not respond to custom offer.')),
         );
       }
     }
@@ -627,8 +847,9 @@ class _NorthstarWorkflowV2PanelState
                     for (final tab in const [
                       (0, 'Explore Services'),
                       (1, 'Service Orders'),
-                      (2, 'Portfolio & Level'),
-                      (3, 'Workflow AI'),
+                      (2, 'Custom Offers'),
+                      (3, 'Portfolio & Level'),
+                      (4, 'Workflow AI'),
                     ]) ...[
                       ChoiceChip(
                         label: Text(
@@ -662,6 +883,8 @@ class _NorthstarWorkflowV2PanelState
         else if (_subTab == 1)
           _buildOrdersList(card, border, textMain, textMuted)
         else if (_subTab == 2)
+          _buildCustomOffersList(card, border, textMain, textMuted)
+        else if (_subTab == 3)
           _buildPortfolioAndLevel(card, border, textMain, textMuted)
         else
           _buildAiCopilot(card, border, textMain, textMuted),
@@ -936,6 +1159,24 @@ class _NorthstarWorkflowV2PanelState
                   ),
                 ],
               ),
+              if ((ord['deliveryNotes']?.toString().trim().isNotEmpty ?? false) ||
+                  (ord['deliveryFilesJson'] is List &&
+                      (ord['deliveryFilesJson'] as List).isNotEmpty)) ...[
+                const SizedBox(height: 10),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppColors.bg(context),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: border),
+                  ),
+                  child: DeliverableAttachmentViewer(
+                    notes: ord['deliveryNotes']?.toString(),
+                    fileRefs: ord['deliveryFilesJson'],
+                  ),
+                ),
+              ],
               if ((isSeller && status != 'DELIVERED' && status != 'COMPLETED') ||
                   (isBuyer && status == 'DELIVERED')) ...[
                 const SizedBox(height: 10),
@@ -1165,6 +1406,149 @@ class _NorthstarWorkflowV2PanelState
           ],
         ],
       ),
+    );
+  }
+
+  Widget _buildCustomOffersList(
+    Color card,
+    Color border,
+    Color textMain,
+    Color textMuted,
+  ) {
+    final currentUserId = ref.read(authControllerProvider).valueOrNull?.id;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Custom Offers (${_offers.length})',
+                style: TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w800,
+                  color: textMain,
+                ),
+              ),
+            ),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: _emerald,
+                foregroundColor: Colors.white,
+                visualDensity: VisualDensity.compact,
+              ),
+              onPressed: _openCreateCustomOfferDialog,
+              icon: const Icon(Icons.handshake_outlined, size: 15),
+              label: const Text('New Offer'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        if (_offers.isEmpty)
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: card,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: border),
+            ),
+            child: Text(
+              'No custom offers yet. Send a tailored quote using a client @username, email, name, or User ID.',
+              style: TextStyle(color: textMuted, fontSize: 13),
+            ),
+          )
+        else
+          ..._offers.map((offer) {
+            final status = offer['status']?.toString() ?? 'PENDING';
+            final isRecipient =
+                currentUserId != null && offer['recipientId'] == currentUserId;
+            final senderMap =
+                offer['sender'] is Map ? offer['sender'] as Map : const {};
+            final recipientMap =
+                offer['recipient'] is Map ? offer['recipient'] as Map : const {};
+            final partyLabel = isRecipient
+                ? 'From: ${senderMap['fullName'] ?? 'Specialist'}'
+                : 'To: ${recipientMap['fullName'] ?? 'Client'}';
+            return Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: card,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: border),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              offer['title']?.toString() ?? 'Custom Offer',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 13.5,
+                                color: textMain,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '$partyLabel · $status · ${offer['deliveryDays'] ?? 5}d',
+                              style: TextStyle(fontSize: 11.5, color: textMuted),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Text(
+                        _fmtInr(offer['priceMinor']),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          color: _emerald,
+                        ),
+                      ),
+                    ],
+                  ),
+                  if ((offer['description']?.toString().trim().isNotEmpty ?? false)) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      offer['description'].toString(),
+                      style: TextStyle(fontSize: 12, color: textMuted),
+                    ),
+                  ],
+                  if (isRecipient && status == 'PENDING') ...[
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: _emerald,
+                            foregroundColor: Colors.white,
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          onPressed: () =>
+                              _respondCustomOffer(offer['id'].toString(), 'ACCEPT'),
+                          child: const Text('Accept & Open Contract'),
+                        ),
+                        OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          onPressed: () =>
+                              _respondCustomOffer(offer['id'].toString(), 'DECLINE'),
+                          child: const Text('Decline'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            );
+          }),
+      ],
     );
   }
 }
