@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/utils/external_url_helper.dart';
 import '../../../auth/data/models/user_model.dart';
-import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../../copilot/presentation/screens/atlas_copilot_screen.dart';
 import '../../data/services/academics_service.dart';
 import 'academic_calendar_and_exams_widgets.dart';

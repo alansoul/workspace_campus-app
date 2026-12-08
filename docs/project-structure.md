@@ -7,14 +7,14 @@
 
 | Status | File | What It Is For |
 | :--- | :--- | :--- |
+| `✏️ Edited` | [`lib/features/academics/presentation/widgets/academic_whatsapp_and_lostfound_widgets.dart`](../lib/features/academics/presentation/widgets/academic_whatsapp_and_lostfound_widgets.dart) | 🎨 2-Step WhatsApp Selective Group Chat Importer (Excludes personal/DM chats) |
+| `✏️ Edited` | [`lib/features/academics/presentation/widgets/academics_sidebar_sections.dart`](../lib/features/academics/presentation/widgets/academics_sidebar_sections.dart) | 🎨 Academic Hub Overview Bento — Clean summary + quick-launch tiles |
 | `✏️ Edited` | [`lib/core/constants/api_endpoints.dart`](../lib/core/constants/api_endpoints.dart) | ✅ Backend base URL & auth/university API routes |
 | `✏️ Edited` | [`lib/features/academics/data/models/academics_models.dart`](../lib/features/academics/data/models/academics_models.dart) | ✅ Model (TimetableSlotModel) |
 | `✏️ Edited` | [`lib/features/academics/data/services/academics_service.dart`](../lib/features/academics/data/services/academics_service.dart) | ✅ Service (AcademicsService) |
 | `✏️ Edited` | [`lib/features/academics/presentation/screens/campus_academics_screen.dart`](../lib/features/academics/presentation/screens/campus_academics_screen.dart) | 🎨 Screen UI (CampusAcademicsScreen) |
 | `🆕 New` | [`lib/features/academics/presentation/widgets/academic_calendar_and_exams_widgets.dart`](../lib/features/academics/presentation/widgets/academic_calendar_and_exams_widgets.dart) | 🎨 UI widget (_AgendaEntry) |
-| `🆕 New` | [`lib/features/academics/presentation/widgets/academic_whatsapp_and_lostfound_widgets.dart`](../lib/features/academics/presentation/widgets/academic_whatsapp_and_lostfound_widgets.dart) | 🎨 2-Step WhatsApp Selective Group Chat Importer (Excludes personal/DM chats) |
 | `✏️ Edited` | [`lib/features/academics/presentation/widgets/academics_extended_views.dart`](../lib/features/academics/presentation/widgets/academics_extended_views.dart) | 🎨 UI widget (_EmptyStateCard) |
-| `✏️ Edited` | [`lib/features/academics/presentation/widgets/academics_sidebar_sections.dart`](../lib/features/academics/presentation/widgets/academics_sidebar_sections.dart) | 🎨 Academic Hub Overview Bento — Clean summary + quick-launch tiles |
 | `🆕 New` | [`lib/features/academics/presentation/widgets/student_profile_full_view.dart`](../lib/features/academics/presentation/widgets/student_profile_full_view.dart) | 🎨 Complete 10-Section University Student Identity & Portfolio View (Mobile & Desktop) |
 | `✏️ Edited` | [`lib/features/admin/data/services/admin_service.dart`](../lib/features/admin/data/services/admin_service.dart) | ✅ Service (AdminUserRow) |
 | `✏️ Edited` | [`lib/features/admin/presentation/views/admin_people_orgs_tab.dart`](../lib/features/admin/presentation/views/admin_people_orgs_tab.dart) | 🎨 Widget (AdminPeopleOrgsTab) |
@@ -63,7 +63,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │       │   └── campus_academics_screen.dart   # 🎨 Screen UI (CampusAcademicsScreen) [Edited]
 │   │   │       └── widgets/                           # 🎨 Reusable UI widgets
 │   │   │           ├── academic_calendar_and_exams_widgets.dart   # 🎨 UI widget (_AgendaEntry) [New]
-│   │   │           ├── academic_whatsapp_and_lostfound_widgets.dart   # 🎨 2-Step WhatsApp Selective Group Chat Importer (Excludes personal/DM chats) [New]
+│   │   │           ├── academic_whatsapp_and_lostfound_widgets.dart   # 🎨 2-Step WhatsApp Selective Group Chat Importer (Excludes personal/DM chats) [Edited]
 │   │   │           ├── academics_dialogs.dart         # 🎨 UI widget
 │   │   │           ├── academics_extended_views.dart  # 🎨 UI widget (_EmptyStateCard) [Edited]
 │   │   │           ├── academics_sidebar_sections.dart   # 🎨 Academic Hub Overview Bento — Clean summary + quick-launch tiles [Edited]
@@ -74,7 +74,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │   │       └── admin_service.dart             # ✅ Service (AdminUserRow) [Edited]
 │   │   │   └── presentation/                          # UI presentation layer
 │   │   │       └── views/                             # Feature module folder
-│   │   │           ├── admin_console_view.dart        # 🎨 Widget (AdminConsoleView) [Edited]
+│   │   │           ├── admin_console_view.dart        # 🎨 Widget (AdminConsoleView)
 │   │   │           ├── admin_finance_security_tab.dart   # 🎨 Widget (AdminFinanceSecurityTab)
 │   │   │           ├── admin_marketplace_work_tab.dart   # 🎨 Widget (AdminMarketplaceWorkTab)
 │   │   │           ├── admin_overview_health_tab.dart   # 🎨 Widget (AdminOverviewHealthTab)
@@ -148,7 +148,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │           ├── capsule_card.dart              # 🎨 Feature launcher gradient cards
 │   │   │           ├── desktop_bento_dashboard.dart   # 🎨 UI widget (DesktopBentoDashboard)
 │   │   │           ├── edge_switcher_overlay.dart     # 🎨 Right-edge slide-out quick app switcher
-│   │   │           └── mobile_pastel_home.dart        # 🎨 UI widget (MobilePastelHome) [Edited]
+│   │   │           └── mobile_pastel_home.dart        # 🎨 UI widget (MobilePastelHome)
 │   │   ├── freelance/                                 # Feature module folder
 │   │   │   ├── data/                                  # Data layer
 │   │   │   │   ├── models/                            # Data models
@@ -165,7 +165,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │           ├── northstar_contract_room_sheet.dart   # 🎨 UI widget (NorthstarContractRoomPanel) [Edited]
 │   │   │           ├── northstar_modal_sheet.dart     # 🎨 Clean rounded white/dark modal card replacing dated Material AlertDialogs. [New]
 │   │   │           ├── northstar_role_panels.dart     # 🎨 UI widget (NorthstarClientPanel) [Edited]
-│   │   │           ├── northstar_web_nav.dart         # 🎨 UI widget (NorthstarSidebarItem) [New]
+│   │   │           ├── northstar_web_nav.dart         # 🎨 UI widget (NorthstarSidebarItem)
 │   │   │           └── workflow_v2_panels.dart        # 🎨 Unified Upwork × Fiverr Mobile V2 Panel: [Edited]
 │   │   └── settings/                                  # Feature module folder
 │   │       └── presentation/                          # UI presentation layer
@@ -187,7 +187,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   └── security_hardening_test.dart               # 🧪 Enforces HTTPS config, allowBackup=false & safe OAuth
 │   ├── academics_parity_and_profile_test.dart         # 🧪 Tests [New]
 │   ├── academics_screen_test.dart                     # 🧪 Tests
-│   ├── admin_control_centre_test.dart                 # 🧪 Tests [Edited]
+│   ├── admin_control_centre_test.dart                 # 🧪 Tests
 │   ├── atlas_copilot_test.dart                        # 🧪 Tests (_StudentTestAuthRepo)
 │   ├── auth_flow_test.dart                            # 🧪 Auth flow, OTP & onboarding widget tests
 │   ├── chat_parity_test.dart                          # 🧪 Tests (_TestAuthRepository) [New]

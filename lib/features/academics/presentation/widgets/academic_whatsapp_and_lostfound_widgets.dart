@@ -349,7 +349,7 @@ class _EnhancedLostFoundBoardState extends State<EnhancedLostFoundBoard> {
                       );
                       if (!ctx.mounted) return;
                       Navigator.of(ctx).pop();
-                      if (err != null && context.mounted) {
+                      if (err != null && mounted) {
                         ScaffoldMessenger.of(context)
                             .showSnackBar(SnackBar(content: Text(err)));
                       }
