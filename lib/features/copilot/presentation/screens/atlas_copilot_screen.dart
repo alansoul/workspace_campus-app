@@ -254,10 +254,10 @@ const List<_CopilotModelOption> _kModelOptions = [
     badge: 'Deep Reasoning',
   ),
   _CopilotModelOption(
-    id: 'gemini-3.8-flash',
-    label: 'Gemini 3.8 Flash',
+    id: 'gemini-2.5-flash-lite',
+    label: 'Gemini 2.5 Flash-Lite',
     provider: 'gemini',
-    badge: 'Balanced',
+    badge: 'Fastest',
   ),
   _CopilotModelOption(
     id: 'llama-3.3-70b-versatile',
@@ -581,6 +581,22 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
 
   String _buildAttachedAcademicContext(AcademicsService academics) {
     if (!_attachContext) return '';
+    final now = DateTime.now();
+    const weekdays = [
+      'Monday',
+      'Tuesday',
+      'Wednesday',
+      'Thursday',
+      'Friday',
+      'Saturday',
+      'Sunday',
+    ];
+    final weekdayName = weekdays[now.weekday - 1];
+    final todayClasses = academics.timetable
+        .where((d) => d.isToday)
+        .expand((d) => d.slots)
+        .map((s) => '${s.startTime}-${s.endTime}: ${s.subjectName} (${s.room})')
+        .join('; ');
     final lowAtt = academics.attendance
         .where((a) => a.attendancePct < 75)
         .map((a) => '${a.subject} (${a.attendancePct}%)')
@@ -596,7 +612,9 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
         .join('; ');
     final latestNotices = academics.notices.take(3).map((n) => n.title).join('; ');
     return [
-      'Branch: ${academics.selectedBranch} · Sem ${academics.selectedSemester}',
+      'Current Date & Time: $weekdayName ${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')} ${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
+      'Branch: ${academics.selectedBranch} · Sem ${academics.selectedSemester} · Batch: ${academics.selectedBatch}',
+      if (todayClasses.isNotEmpty) "Today's Classes: $todayClasses",
       if (lowAtt.isNotEmpty) 'Below-75% subjects: $lowAtt',
       if (pendingTasks.isNotEmpty) 'Pending tasks: $pendingTasks',
       if (upcomingExams.isNotEmpty) 'Upcoming exams: $upcomingExams',

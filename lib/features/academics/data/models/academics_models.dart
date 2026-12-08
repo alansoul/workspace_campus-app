@@ -1,3 +1,131 @@
+// Shared institutional HTML entity cleaner & IIIT credit rules across Mobile & Desktop
+const Map<String, String> _kHtmlNamedEntities = {
+  'amp': '&',
+  'lt': '<',
+  'gt': '>',
+  'quot': '"',
+  'apos': "'",
+  'nbsp': ' ',
+  'ensp': ' ',
+  'emsp': ' ',
+  'thinsp': ' ',
+  'ndash': '–',
+  'mdash': '—',
+  'lsquo': '‘',
+  'rsquo': '’',
+  'ldquo': '“',
+  'rdquo': '”',
+  'bull': '•',
+  'hellip': '...',
+  'rupee': '₹',
+};
+
+String cleanAcademicMessageText(String? raw) {
+  if (raw == null || raw.isEmpty) return '';
+  var text = raw;
+
+  for (var pass = 0; pass < 2; pass++) {
+    final prev = text;
+    text = text.replaceAllMapped(RegExp(r'&#(\d+);'), (m) {
+      final code = int.tryParse(m.group(1) ?? '');
+      if (code == null || code <= 0 || code > 0x10ffff) return ' ';
+      if (code == 160 ||
+          (code >= 8192 && code <= 8207) ||
+          code == 847 ||
+          code == 65279 ||
+          code == 173) {
+        return ' ';
+      }
+      return String.fromCharCode(code);
+    }).replaceAllMapped(RegExp(r'&#x([0-9a-fA-F]+);'), (m) {
+      final code = int.tryParse(m.group(1) ?? '', radix: 16);
+      if (code == null || code <= 0 || code > 0x10ffff) return ' ';
+      if (code == 0xa0 ||
+          (code >= 0x2000 && code <= 0x200f) ||
+          code == 0x034f ||
+          code == 0xfeff) {
+        return ' ';
+      }
+      return String.fromCharCode(code);
+    }).replaceAllMapped(RegExp(r'&([a-zA-Z]+);'), (m) {
+      final name = (m.group(1) ?? '').toLowerCase();
+      return _kHtmlNamedEntities[name] ?? m.group(0)!;
+    });
+    if (text == prev) break;
+  }
+
+  return text
+      .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
+      .replaceAll(RegExp(r'</(p|div|li|tr|h[1-6])>', caseSensitive: false), '\n')
+      .replaceAll(RegExp(r'<[^>]+>'), ' ')
+      .replaceAll(
+        RegExp(
+          r'[\u034F\u061C\u115F\u1160\u17B4\u17B5\u180E\u2000-\u200F\u202A-\u202F\u205F-\u206F\u2800\u3164\uFEFF]',
+        ),
+        ' ',
+      )
+      .replaceAll(RegExp(r'\r\n?'), '\n')
+      .split('\n')
+      .map((l) => l.replaceFirst(RegExp(r'^>+\s?'), '').replaceAll(RegExp(r'[ \t]{2,}'), ' ').trim())
+      .join('\n')
+      .replaceAll(RegExp(r'\n{3,}'), '\n\n')
+      .trim();
+}
+
+int computeIiitSubjectCredits(
+  String subjectName, {
+  String code = '',
+  int weeklyHours = 4,
+}) {
+  final n = '$subjectName $code'.toLowerCase();
+  if (RegExp(r'\b(music|yoga|sports|nss|ncc|audit|club|co-?curricular)\b|\b(ms101|yg101|cl101|cl102)\b',
+          caseSensitive: false)
+      .hasMatch(n)) {
+    return 0;
+  }
+  if (RegExp(r'\b(entrepreneurship|seminar|colloquium|ethics|environmental|en101|hs102)\b',
+          caseSensitive: false)
+      .hasMatch(n)) {
+    return 1;
+  }
+  if (RegExp(
+          r'\b(workshop|internet of things|iot|international language|ilc|communication skill|cs102|cs103|it101|it102|il101|hs101)\b',
+          caseSensitive: false)
+      .hasMatch(n)) {
+    return 2;
+  }
+  if (RegExp(r'\b(digital electronics|verilog|de101|ec101|management|economics)\b',
+          caseSensitive: false)
+      .hasMatch(n)) {
+    return 3;
+  }
+  if (RegExp(
+          r'\b(linear algebra|calcul[au]s|programming with c|data structure|operating system|dbms|database|algorithm|computer network|discrete|probability|ma101|ma102|cs101|cs2\d\d|ds\d\d\d|ai\d\d\d)\b',
+          caseSensitive: false)
+      .hasMatch(n)) {
+    return 4;
+  }
+  if (weeklyHours <= 1) return 1;
+  if (weeklyHours == 2) return 2;
+  if (weeklyHours == 3) return 3;
+  return 4;
+}
+
+bool _matchesCurrentWeekday(String dayName) {
+  const weekdays = [
+    'monday',
+    'tuesday',
+    'wednesday',
+    'thursday',
+    'friday',
+    'saturday',
+    'sunday',
+  ];
+  final nowIdx = DateTime.now().weekday - 1;
+  if (nowIdx < 0 || nowIdx >= weekdays.length) return false;
+  return dayName.trim().toLowerCase() == weekdays[nowIdx];
+}
+
 class TimetableSlotModel {
   final String id;
   final String subjectName;
@@ -55,12 +183,15 @@ class TimetableDayModel {
         ? rawSlots
             .whereType<Map<String, dynamic>>()
             .map(TimetableSlotModel.fromJson)
+            .where((s) => !RegExp(r'\b(lunch|recess|tea break|break)\b', caseSensitive: false)
+                .hasMatch(s.subjectName))
             .toList()
         : const <TimetableSlotModel>[];
+    final dayLabel = (json['day'] as String?) ?? 'Day';
     return TimetableDayModel(
-      day: (json['day'] as String?) ?? 'Day',
+      day: dayLabel,
       dateStr: (json['dateStr'] as String?) ?? '',
-      isToday: json['isToday'] as bool? ?? false,
+      isToday: _matchesCurrentWeekday(dayLabel),
       slots: parsedSlots,
     );
   }
@@ -181,12 +312,15 @@ class CampusNoticeModel {
         : const <NoticeAttachmentModel>[];
     return CampusNoticeModel(
       id: (json['id'] as String?) ?? '',
-      title: (json['title'] as String?) ?? 'Campus Bulletin',
+      title: cleanAcademicMessageText(json['title'] as String?)
+          .ifEmptyFallback('Campus Bulletin'),
       category: (json['category'] as String?) ?? 'General',
-      summary: (json['summary'] as String?) ?? '',
+      summary: cleanAcademicMessageText(json['summary'] as String?),
       isImportant: json['isImportant'] as bool? ?? false,
       dateStr: (json['dateStr'] as String?) ?? 'Today',
-      sender: json['sender'] as String?,
+      sender: json['sender'] != null
+          ? cleanAcademicMessageText(json['sender'] as String?)
+          : null,
       source: json['source'] as String?,
       attachmentName: json['attachmentName'] as String?,
       attachmentUrl: json['attachmentUrl'] as String?,
@@ -237,11 +371,12 @@ class AssignmentModel {
     final rawAtt = json['attachments'];
     return AssignmentModel(
       id: (json['id'] as String?) ?? '',
-      title: (json['title'] as String?) ?? 'Assignment',
+      title: cleanAcademicMessageText(json['title'] as String?)
+          .ifEmptyFallback('Assignment'),
       subject: (json['subject'] as String?) ?? 'Coursework',
       status: (json['status'] as String?) ?? 'Not Started',
       priority: (json['priority'] as String?) ?? 'Medium',
-      description: (json['description'] as String?) ?? '',
+      description: cleanAcademicMessageText(json['description'] as String?),
       faculty: (json['faculty'] as String?) ?? 'Faculty',
       dueDate: (json['dueDate'] as String?) ?? 'Upcoming',
       attachmentUrl: json['attachmentUrl'] as String?,
@@ -341,14 +476,15 @@ class ExamModel {
 
   factory ExamModel.fromJson(Map<String, dynamic> json) => ExamModel(
         id: (json['id'] as String?) ?? '',
-        title: (json['title'] as String?) ?? 'Examination',
+        title: cleanAcademicMessageText(json['title'] as String?)
+            .ifEmptyFallback('Examination'),
         subject: (json['subject'] as String?) ?? 'Course',
         type: (json['type'] as String?) ?? 'Theory',
         dateStr: (json['dateStr'] as String?) ?? 'TBA',
         timeStr: (json['timeStr'] as String?) ?? '',
         room: (json['room'] as String?) ?? '',
         seatInfo: json['seatInfo'] as String?,
-        syllabus: (json['syllabus'] as String?) ?? '',
+        syllabus: cleanAcademicMessageText(json['syllabus'] as String?),
         attachmentName: json['attachmentName'] as String?,
         attachmentUrl: json['attachmentUrl'] as String?,
         source: json['source'] as String?,
@@ -639,24 +775,37 @@ class SubjectCatalogModel {
     this.nextExam,
   });
 
-  factory SubjectCatalogModel.fromJson(Map<String, dynamic> json) =>
-      SubjectCatalogModel(
-        id: (json['id'] as String?) ?? '',
-        code: (json['code'] as String?) ?? '',
-        name: (json['name'] as String?) ?? 'Course',
-        branch: (json['branch'] as String?) ?? 'CSE',
-        semester: (json['semester'] as num?)?.toInt() ?? 1,
-        credits: (json['credits'] as num?)?.toInt() ?? 4,
-        faculty: (json['faculty'] as String?) ?? 'Faculty Assigned',
-        room: json['room'] as String?,
-        weeklyHours: (json['weeklyHours'] as num?)?.toInt() ?? 4,
-        syllabusTotal: (json['syllabusTotal'] as num?)?.toInt() ?? 4,
-        syllabusDone: (json['syllabusDone'] as num?)?.toInt() ?? 0,
-        assignmentsCount: (json['assignmentsCount'] as num?)?.toInt() ?? 0,
-        notesCount: (json['notesCount'] as num?)?.toInt() ?? 0,
-        attendancePct: (json['attendancePct'] as num?)?.toInt(),
-        nextExam: json['nextExam'] as String?,
-      );
+  factory SubjectCatalogModel.fromJson(Map<String, dynamic> json) {
+    final name = (json['name'] as String?) ?? 'Course';
+    final code = (json['code'] as String?) ?? '';
+    final weeklyHours = (json['weeklyHours'] as num?)?.toInt() ?? 4;
+    final source = (json['source'] as String?) ?? 'manual';
+    final rawCredits = (json['credits'] as num?)?.toInt();
+    final effectiveCredits = source == 'manual' && rawCredits != null
+        ? rawCredits
+        : computeIiitSubjectCredits(name, code: code, weeklyHours: weeklyHours);
+    return SubjectCatalogModel(
+      id: (json['id'] as String?) ?? '',
+      code: code,
+      name: name,
+      branch: (json['branch'] as String?) ?? 'CSE',
+      semester: (json['semester'] as num?)?.toInt() ?? 1,
+      credits: effectiveCredits,
+      faculty: (json['faculty'] as String?) ?? 'Faculty Assigned',
+      room: json['room'] as String?,
+      weeklyHours: weeklyHours,
+      syllabusTotal: (json['syllabusTotal'] as num?)?.toInt() ?? 4,
+      syllabusDone: (json['syllabusDone'] as num?)?.toInt() ?? 0,
+      assignmentsCount: (json['assignmentsCount'] as num?)?.toInt() ?? 0,
+      notesCount: (json['notesCount'] as num?)?.toInt() ?? 0,
+      attendancePct: (json['attendancePct'] as num?)?.toInt(),
+      nextExam: json['nextExam'] as String?,
+    );
+  }
+}
+
+extension _EmptyStringFallback on String {
+  String ifEmptyFallback(String fallback) => trim().isEmpty ? fallback : this;
 }
 
 class StudentProfileFullModel {

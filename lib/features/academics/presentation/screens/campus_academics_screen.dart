@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
@@ -29,9 +30,10 @@ class CampusAcademicsScreen extends ConsumerStatefulWidget {
 
 class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
   static const _branches = ['CSE', 'ECE', 'DSAI', 'MECH'];
+  static const _batches = ['All', 'Batch A', 'Batch B', 'Lab B1', 'Lab B2'];
 
   late int _activeTab;
-  int _selectedDayIndex = 0;
+  int? _selectedDayIndex;
 
   @override
   void initState() {
@@ -138,8 +140,8 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
     final todayIdx = days.indexWhere((d) => d.isToday);
     final effectiveDayIndex = days.isEmpty
         ? 0
-        : (_selectedDayIndex < days.length
-            ? _selectedDayIndex
+        : (_selectedDayIndex != null && _selectedDayIndex! < days.length
+            ? _selectedDayIndex!
             : (todayIdx >= 0 ? todayIdx : 0));
     final activeDay = days.isNotEmpty ? days[effectiveDayIndex] : null;
     final todayClasses = (todayIdx >= 0 ? days[todayIdx].slots.length : 0);
@@ -436,20 +438,28 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
 
             const SizedBox(height: 12),
 
-            // Matrix Controls (Branch & Semester)
+            // Matrix Controls (Branch, Semester & Batch)
             Row(
               children: [
                 Expanded(
                   child: DropdownButtonFormField<String>(
+                    isExpanded: true,
                     initialValue: service.selectedBranch,
                     items: _branches
-                        .map((b) => DropdownMenuItem(value: b, child: Text(b)))
+                        .map((b) => DropdownMenuItem(
+                              value: b,
+                              child: Text(b, overflow: TextOverflow.ellipsis),
+                            ))
                         .toList(),
                     onChanged: (v) {
-                      if (v != null) service.updateMatrix(branch: v);
+                      if (v != null) {
+                        setState(() => _selectedDayIndex = null);
+                        service.updateMatrix(branch: v);
+                      }
                     },
                     decoration: InputDecoration(
                       isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
                       filled: true,
                       fillColor: card,
                       labelText: 'Branch',
@@ -460,26 +470,66 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
                     ),
                   ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 8),
                 Expanded(
                   child: DropdownButtonFormField<int>(
+                    isExpanded: true,
                     initialValue: service.selectedSemester,
                     items: [1, 2, 3, 4, 5, 6, 7, 8]
                         .map(
                           (sem) => DropdownMenuItem(
                             value: sem,
-                            child: Text('Sem $sem'),
+                            child: Text('Sem $sem', overflow: TextOverflow.ellipsis),
                           ),
                         )
                         .toList(),
                     onChanged: (v) {
-                      if (v != null) service.updateMatrix(semester: v);
+                      if (v != null) {
+                        setState(() => _selectedDayIndex = null);
+                        service.updateMatrix(semester: v);
+                      }
                     },
                     decoration: InputDecoration(
                       isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
                       filled: true,
                       fillColor: card,
                       labelText: 'Semester',
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(16),
+                        borderSide: BorderSide(color: border),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    initialValue: _batches.contains(service.selectedBatch)
+                        ? service.selectedBatch
+                        : 'All',
+                    items: _batches
+                        .map(
+                          (b) => DropdownMenuItem(
+                            value: b,
+                            child: Text(b == 'All' ? 'All Batch' : b,
+                                overflow: TextOverflow.ellipsis),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (v) {
+                      if (v != null) {
+                        setState(() => _selectedDayIndex = null);
+                        service.updateMatrix(batch: v);
+                      }
+                    },
+                    decoration: InputDecoration(
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                      filled: true,
+                      fillColor: card,
+                      labelText: 'Batch',
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(16),
                         borderSide: BorderSide(color: border),
@@ -512,18 +562,13 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
                       ),
                       child: Row(
                         children: [
-                          CircleAvatar(
-                            radius: 13,
-                            backgroundColor: AppColors.pastelPeriwinkle(context),
-                            child: Text(
-                              (user?.fullName.isNotEmpty == true ? user!.fullName[0] : 'A')
-                                  .toUpperCase(),
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w800,
-                                color: textMain,
-                              ),
-                            ),
+                          _QuickStudentAvatar(
+                            service: service,
+                            avatarUrl: user?.avatarUrl ??
+                                service.studentProfile?.avatarUrl,
+                            name: user?.fullName ?? 'A',
+                            bgColor: AppColors.pastelPeriwinkle(context),
+                            textColor: textMain,
                           ),
                           const SizedBox(width: 8),
                           Expanded(
@@ -1045,44 +1090,71 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
                 }),
             ] else if (_activeTab == 2) ...[
               Container(
-                margin: const EdgeInsets.only(bottom: 12),
-                padding: const EdgeInsets.all(14),
+                margin: const EdgeInsets.only(bottom: 14),
+                padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: AppColors.pastelSky(context),
-                  borderRadius: BorderRadius.circular(20),
+                  gradient: LinearGradient(
+                    colors: [
+                      AppColors.pastelSky(context),
+                      AppColors.pastelPeriwinkle(context).withValues(alpha: 0.45),
+                    ],
+                  ),
+                  borderRadius: BorderRadius.circular(22),
                   border: Border.all(color: border),
                 ),
-                child: Row(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(Icons.mark_email_read_outlined, color: textMain),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            service.gmailConnected
-                                ? 'Gmail Synced (${service.gmailEmail ?? 'Connected'})'
-                                : 'Campus Gmail Inbox Sync',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w800,
-                              color: textMain,
-                            ),
-                          ),
-                          Text(
-                            service.lastSyncStatus ??
-                                'Scan official college circulars directly into Notices',
-                            style: TextStyle(fontSize: 11.5, color: textMuted),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        FilledButton.tonal(
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: isDark
+                                ? Colors.white.withValues(alpha: 0.12)
+                                : Colors.white.withValues(alpha: 0.85),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Icon(Icons.mark_email_read_outlined,
+                              size: 20, color: textMain),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                service.gmailConnected
+                                    ? 'Gmail Synced (${service.gmailEmail ?? 'Connected'})'
+                                    : 'Campus Gmail Inbox Sync',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w800,
+                                  color: textMain,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                service.lastSyncStatus ??
+                                    'Scan official college circulars directly into Notices & Datesheets',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  height: 1.35,
+                                  color: textMuted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        FilledButton.tonalIcon(
                           onPressed: () async {
                             final msg = await service.runGmailInboxSync();
                             if (!context.mounted) return;
@@ -1090,7 +1162,8 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
                               SnackBar(content: Text(msg)),
                             );
                           },
-                          child: const Text('Sync 30d'),
+                          icon: const Icon(Icons.sync_rounded, size: 16),
+                          label: const Text('Sync 30d'),
                         ),
                         OutlinedButton.icon(
                           onPressed: () =>
@@ -1131,99 +1204,146 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
                       for (final att in notice.attachmentsJson)
                         (name: att.name, url: att.url),
                     ];
-                    return Container(
-                      margin: const EdgeInsets.only(bottom: 12),
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: notice.isImportant
-                            ? AppColors.pastelBlush(context)
-                            : card,
-                        borderRadius: BorderRadius.circular(22),
-                        border: Border.all(
+                    return InkWell(
+                      borderRadius: BorderRadius.circular(22),
+                      onTap: () => _openNoticeReaderSheet(context, service, notice, allFiles),
+                      child: Container(
+                        margin: const EdgeInsets.only(bottom: 12),
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
                           color: notice.isImportant
-                              ? const Color(0xFFFCA5A5)
-                              : border,
-                        ),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 9,
-                                  vertical: 4,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: isDark
-                                      ? Colors.white.withValues(alpha: 0.14)
-                                      : Colors.white.withValues(alpha: 0.85),
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: Text(
-                                  notice.isImportant
-                                      ? 'Priority'
-                                      : notice.category,
-                                  style: TextStyle(
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w800,
-                                    color: notice.isImportant
-                                        ? AppColors.error
-                                        : AppColors.pastelHighlightInk(context),
-                                  ),
-                                ),
-                              ),
-                              const Spacer(),
-                              Text(
-                                notice.dateStr,
-                                style:
-                                    TextStyle(fontSize: 11, color: textMuted),
-                              ),
-                            ],
+                              ? AppColors.pastelBlush(context)
+                              : card,
+                          borderRadius: BorderRadius.circular(22),
+                          border: Border.all(
+                            color: notice.isImportant
+                                ? const Color(0xFFFCA5A5)
+                                : border,
                           ),
-                          const SizedBox(height: 8),
-                          Text(
-                            notice.title,
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w800,
-                              color: textMain,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            notice.summary,
-                            style: TextStyle(fontSize: 12.5, color: textMuted),
-                          ),
-                          if (allFiles.isNotEmpty) ...[
-                            const SizedBox(height: 10),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 6,
-                              children: allFiles
-                                  .map(
-                                    (f) => OutlinedButton.icon(
-                                      onPressed: () async {
-                                        final resolved = await service
-                                            .buildAuthorizedFileUrl(f.url);
-                                        if (!context.mounted) return;
-                                        await openExternalUrlSafely(
-                                            context, resolved);
-                                      },
-                                      icon: const Icon(
-                                          Icons.picture_as_pdf_rounded,
-                                          size: 15),
-                                      label: Text(
-                                        f.name,
-                                        style: const TextStyle(fontSize: 11.5),
-                                      ),
-                                    ),
-                                  )
-                                  .toList(),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: isDark ? 0.14 : 0.03),
+                              blurRadius: 10,
+                              offset: const Offset(0, 3),
                             ),
                           ],
-                        ],
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: isDark
+                                        ? Colors.white.withValues(alpha: 0.14)
+                                        : Colors.white.withValues(alpha: 0.9),
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Text(
+                                    notice.isImportant
+                                        ? 'Important · ${notice.category}'
+                                        : notice.category,
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: notice.isImportant
+                                          ? AppColors.error
+                                          : AppColors.pastelHighlightInk(context),
+                                    ),
+                                  ),
+                                ),
+                                const Spacer(),
+                                Text(
+                                  notice.dateStr,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: textMuted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              cleanAcademicMessageText(notice.title),
+                              style: TextStyle(
+                                fontSize: 15.5,
+                                fontWeight: FontWeight.w800,
+                                height: 1.25,
+                                color: textMain,
+                              ),
+                            ),
+                            if ((notice.sender ?? '').isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                'From: ${cleanAcademicMessageText(notice.sender)}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.pastelHighlightInk(context),
+                                ),
+                              ),
+                            ],
+                            const SizedBox(height: 6),
+                            Text(
+                              cleanAcademicMessageText(notice.summary),
+                              maxLines: 4,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                height: 1.45,
+                                color: textMuted,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                Text(
+                                  'Tap to read formatted circular →',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.pastelHighlightInk(context),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            if (allFiles.isNotEmpty) ...[
+                              const SizedBox(height: 10),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 6,
+                                children: allFiles
+                                    .map(
+                                      (f) => OutlinedButton.icon(
+                                        onPressed: () async {
+                                          final resolved = await service
+                                              .buildAuthorizedFileUrl(f.url);
+                                          if (!context.mounted) return;
+                                          await openExternalUrlSafely(
+                                              context, resolved);
+                                        },
+                                        icon: const Icon(
+                                            Icons.picture_as_pdf_rounded,
+                                            size: 15),
+                                        label: Text(
+                                          f.name,
+                                          style: const TextStyle(fontSize: 11.5),
+                                        ),
+                                      ),
+                                    )
+                                    .toList(),
+                              ),
+                            ],
+                          ],
+                        ),
                       ),
                     );
                   },
@@ -1602,4 +1722,210 @@ class _AcademicTabChip extends StatelessWidget {
       ),
     );
   }
+}
+
+class _QuickStudentAvatar extends StatelessWidget {
+  final AcademicsService service;
+  final String? avatarUrl;
+  final String name;
+  final Color bgColor;
+  final Color textColor;
+
+  const _QuickStudentAvatar({
+    required this.service,
+    required this.avatarUrl,
+    required this.name,
+    required this.bgColor,
+    required this.textColor,
+  });
+
+  Widget _fallback() => CircleAvatar(
+        radius: 13,
+        backgroundColor: bgColor,
+        child: Text(
+          (name.isNotEmpty ? name[0] : 'A').toUpperCase(),
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w800,
+            color: textColor,
+          ),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final clean = (avatarUrl ?? '').trim();
+    if (clean.isEmpty) return _fallback();
+    if (clean.startsWith('data:')) {
+      final comma = clean.indexOf(',');
+      if (comma > 0) {
+        try {
+          final bytes = base64Decode(clean.substring(comma + 1));
+          return ClipOval(
+            child: Image.memory(
+              bytes,
+              width: 26,
+              height: 26,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => _fallback(),
+            ),
+          );
+        } catch (_) {
+          return _fallback();
+        }
+      }
+      return _fallback();
+    }
+
+    return FutureBuilder<String>(
+      future: service.buildAuthorizedFileUrl(clean),
+      builder: (context, snap) {
+        final resolved = snap.data;
+        if (resolved == null || resolved.isEmpty) return _fallback();
+        return ClipOval(
+          child: Image.network(
+            resolved,
+            width: 26,
+            height: 26,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => _fallback(),
+          ),
+        );
+      },
+    );
+  }
+}
+
+void _openNoticeReaderSheet(
+  BuildContext context,
+  AcademicsService service,
+  CampusNoticeModel notice,
+  List<({String name, String url})> files,
+) {
+  final textMain = AppColors.textMain(context);
+  final textMuted = AppColors.textMuted(context);
+  final card = AppColors.card(context);
+
+  showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: card,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+    ),
+    builder: (ctx) => DraggableScrollableSheet(
+      initialChildSize: 0.72,
+      minChildSize: 0.45,
+      maxChildSize: 0.92,
+      expand: false,
+      builder: (_, scrollCtrl) => SafeArea(
+        child: ListView(
+          controller: scrollCtrl,
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
+          children: [
+            Center(
+              child: Container(
+                width: 42,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.cardBorder(ctx),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: AppColors.pastelPeriwinkle(ctx),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    notice.category,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.pastelHighlightInk(ctx),
+                    ),
+                  ),
+                ),
+                const Spacer(),
+                Text(
+                  notice.dateStr,
+                  style: TextStyle(fontSize: 11.5, color: textMuted),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Text(
+              cleanAcademicMessageText(notice.title),
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                height: 1.25,
+                color: textMain,
+              ),
+            ),
+            if ((notice.sender ?? '').isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                'From: ${cleanAcademicMessageText(notice.sender)}',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: textMuted,
+                ),
+              ),
+            ],
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: AppColors.bg(ctx),
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: AppColors.cardBorder(ctx)),
+              ),
+              child: SelectableText(
+                cleanAcademicMessageText(notice.summary),
+                style: TextStyle(
+                  fontSize: 13.5,
+                  height: 1.55,
+                  color: textMain,
+                ),
+              ),
+            ),
+            if (files.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              Text(
+                'Attachments',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                  color: textMain,
+                ),
+              ),
+              const SizedBox(height: 8),
+              ...files.map(
+                (f) => Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: FilledButton.tonalIcon(
+                    onPressed: () async {
+                      final resolved =
+                          await service.buildAuthorizedFileUrl(f.url);
+                      if (!ctx.mounted) return;
+                      await openExternalUrlSafely(ctx, resolved);
+                    },
+                    icon: const Icon(Icons.picture_as_pdf_rounded, size: 17),
+                    label: Text(f.name),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    ),
+  );
 }
