@@ -17,6 +17,7 @@ class AcademicsService extends ChangeNotifier {
 
   String selectedBranch = 'CSE';
   int selectedSemester = 1;
+  String selectedBatch = 'All';
   String roomNo = 'Room 138';
 
   List<TimetableDayModel> timetable = const [];
@@ -106,7 +107,11 @@ class AcademicsService extends ChangeNotifier {
       final coreResults = await Future.wait([
         _safeGet(
           ApiEndpoints.timetable,
-          query: {'branch': selectedBranch, 'semester': selectedSemester},
+          query: {
+            'branch': selectedBranch,
+            'semester': selectedSemester,
+            if (selectedBatch != 'All') 'batch': selectedBatch,
+          },
         ),
         _safeGet(ApiEndpoints.attendance),
         _safeGet(ApiEndpoints.notices),
@@ -213,9 +218,10 @@ class AcademicsService extends ChangeNotifier {
     }
   }
 
-  Future<void> updateMatrix({String? branch, int? semester}) async {
+  Future<void> updateMatrix({String? branch, int? semester, String? batch}) async {
     if (branch != null) selectedBranch = branch;
     if (semester != null) selectedSemester = semester;
+    if (batch != null) selectedBatch = batch;
     await fetchAll();
   }
 
@@ -850,6 +856,7 @@ class AcademicsService extends ChangeNotifier {
         data: {
           'branch': selectedBranch,
           'semester': selectedSemester,
+          if (selectedBatch != 'All') 'batch': selectedBatch,
           'roomNo': roomNo,
           'schedule': updatedDays
               .map((d) => {

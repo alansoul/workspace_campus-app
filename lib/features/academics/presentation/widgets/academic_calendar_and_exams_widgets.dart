@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/utils/external_url_helper.dart';
+import '../../data/models/academics_models.dart';
 import '../../data/services/academics_service.dart';
 import 'academics_dialogs.dart';
 
@@ -784,8 +785,26 @@ class RichExamsBoard extends StatelessWidget {
       );
     }
 
-    final sortedExams = [...service.exams];
-    final nextUp = sortedExams.isNotEmpty ? sortedExams.first : null;
+    final now = DateTime.now();
+    final todayMidnight = DateTime(now.year, now.month, now.day);
+    final sortedExams = [...service.exams]..sort((a, b) {
+        final da = _parseLooseDate(a.dateStr, now.year);
+        final db = _parseLooseDate(b.dateStr, now.year);
+        if (da == null && db == null) return 0;
+        if (da == null) return 1;
+        if (db == null) return -1;
+        return da.compareTo(db);
+      });
+    final nextUp = sortedExams.firstWhere(
+      (ex) {
+        final dt = _parseLooseDate(ex.dateStr, now.year);
+        return dt == null || !dt.isBefore(todayMidnight);
+      },
+      orElse: () => sortedExams.isNotEmpty
+          ? sortedExams.last
+          : const ExamModel(id: '', title: '', subject: '', dateStr: ''),
+    );
+    final effectiveNextUp = nextUp.id.isNotEmpty ? nextUp : null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -815,7 +834,7 @@ class RichExamsBoard extends StatelessWidget {
         ),
         const SizedBox(height: 12),
 
-        if (nextUp != null) ...[
+        if (effectiveNextUp != null) ...[
           Container(
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
@@ -853,7 +872,7 @@ class RichExamsBoard extends StatelessWidget {
                         borderRadius: BorderRadius.circular(999),
                       ),
                       child: Text(
-                        _countdownText(nextUp.dateStr),
+                        _countdownText(effectiveNextUp.dateStr),
                         style: const TextStyle(
                             fontSize: 10.5,
                             fontWeight: FontWeight.w700,
@@ -863,23 +882,23 @@ class RichExamsBoard extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 10),
-                Text(nextUp.title,
+                Text(effectiveNextUp.title,
                     style: const TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w800,
                         color: Colors.white)),
                 const SizedBox(height: 4),
                 Text(
-                  '${nextUp.subject} · ${nextUp.dateStr} · ${nextUp.timeStr} · ${nextUp.room}',
+                  '${effectiveNextUp.subject} · ${effectiveNextUp.dateStr} · ${effectiveNextUp.timeStr} · ${effectiveNextUp.room}',
                   style: const TextStyle(fontSize: 12, color: Colors.white70),
                 ),
-                if (nextUp.syllabus.isNotEmpty) ...[
+                if (effectiveNextUp.syllabus.isNotEmpty) ...[
                   const SizedBox(height: 6),
-                  Text('Syllabus: ${nextUp.syllabus}',
+                  Text('Syllabus: ${effectiveNextUp.syllabus}',
                       style: const TextStyle(fontSize: 11.5, color: Colors.white)),
                 ],
-                if (nextUp.attachmentUrl != null &&
-                    nextUp.attachmentUrl!.isNotEmpty) ...[
+                if (effectiveNextUp.attachmentUrl != null &&
+                    effectiveNextUp.attachmentUrl!.isNotEmpty) ...[
                   const SizedBox(height: 10),
                   FilledButton.icon(
                     style: FilledButton.styleFrom(
@@ -889,11 +908,11 @@ class RichExamsBoard extends StatelessWidget {
                     onPressed: () => _openAcademicAttachment(
                       context,
                       service,
-                      nextUp.attachmentUrl!,
-                      nextUp.attachmentName,
+                      effectiveNextUp.attachmentUrl!,
+                      effectiveNextUp.attachmentName,
                     ),
                     icon: const Icon(Icons.picture_as_pdf_rounded, size: 16),
-                    label: Text(nextUp.attachmentName ?? 'Open Datesheet PDF'),
+                    label: Text(effectiveNextUp.attachmentName ?? 'Open Datesheet PDF'),
                   ),
                 ],
               ],

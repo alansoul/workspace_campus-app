@@ -6,6 +6,7 @@ import '../../../../core/utils/external_url_helper.dart';
 import '../../../auth/data/models/user_model.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../../copilot/presentation/screens/atlas_copilot_screen.dart';
+import '../../data/models/academics_models.dart';
 import '../../data/services/academics_service.dart';
 import 'academic_calendar_and_exams_widgets.dart';
 import 'student_profile_full_view.dart';
@@ -457,6 +458,11 @@ class _AcademicStudentProfileViewState
     return StudentProfileFullView(
       service: widget.service,
       fallbackUser: user,
+      onAvatarSynced: (avatarUrl) {
+        if (!isTestBinding || ref.exists(authControllerProvider)) {
+          ref.read(authControllerProvider.notifier).setAvatarUrl(avatarUrl);
+        }
+      },
     );
   }
 }
@@ -645,13 +651,18 @@ class AcademicSubjectsView extends StatelessWidget {
     }
     for (final s in ttMap.values) {
       seenNames.add(s.name.toLowerCase());
+      final code = s.name.split(' ').first.toUpperCase();
       merged.add((
         id: null,
-        code: s.name.split(' ').first.toUpperCase(),
+        code: code,
         name: s.name,
         faculty: s.faculty,
         slotsPerWeek: s.slotsPerWeek,
-        credits: 4,
+        credits: computeIiitSubjectCredits(
+          s.name,
+          code: code,
+          weeklyHours: s.slotsPerWeek,
+        ),
         att: attMap[s.name.toLowerCase()],
         notesCount: service.notes
             .where((n) => n.subject.toLowerCase() == s.name.toLowerCase())
@@ -663,13 +674,14 @@ class AcademicSubjectsView extends StatelessWidget {
     }
     for (final a in service.attendance) {
       if (seenNames.contains(a.subject.toLowerCase())) continue;
+      final code = a.subject.split(' ').first.toUpperCase();
       merged.add((
         id: null,
-        code: a.subject.split(' ').first.toUpperCase(),
+        code: code,
         name: a.subject,
         faculty: 'Course Faculty',
         slotsPerWeek: 0,
-        credits: 4,
+        credits: computeIiitSubjectCredits(a.subject, code: code, weeklyHours: 3),
         att: a.attendancePct,
         notesCount: 0,
         assignmentsCount: 0,

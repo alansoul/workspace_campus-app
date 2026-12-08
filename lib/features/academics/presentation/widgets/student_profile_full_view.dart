@@ -13,12 +13,65 @@ class StudentProfileFullView extends StatefulWidget {
     super.key,
     required this.service,
     this.fallbackUser,
+    this.onAvatarSynced,
   });
   final AcademicsService service;
   final UserModel? fallbackUser;
+  final void Function(String? avatarUrl)? onAvatarSynced;
 
   @override
   State<StudentProfileFullView> createState() => _StudentProfileFullViewState();
+}
+
+class _CampusAuthImage extends StatelessWidget {
+  const _CampusAuthImage({
+    required this.service,
+    required this.rawUrl,
+    required this.fallback,
+  });
+
+  final AcademicsService service;
+  final String rawUrl;
+  final Widget fallback;
+
+  @override
+  Widget build(BuildContext context) {
+    final clean = rawUrl.trim();
+    if (clean.isEmpty) return fallback;
+    if (clean.startsWith('data:')) {
+      final comma = clean.indexOf(',');
+      if (comma > 0) {
+        try {
+          final bytes = base64Decode(clean.substring(comma + 1));
+          return Image.memory(
+            bytes,
+            fit: BoxFit.cover,
+            width: double.infinity,
+            height: double.infinity,
+            errorBuilder: (_, _, _) => fallback,
+          );
+        } catch (_) {
+          return fallback;
+        }
+      }
+      return fallback;
+    }
+
+    return FutureBuilder<String>(
+      future: service.buildAuthorizedFileUrl(clean),
+      builder: (context, snap) {
+        final resolved = snap.data;
+        if (resolved == null || resolved.isEmpty) return fallback;
+        return Image.network(
+          resolved,
+          fit: BoxFit.cover,
+          width: double.infinity,
+          height: double.infinity,
+          errorBuilder: (_, _, _) => fallback,
+        );
+      },
+    );
+  }
 }
 
 class _StudentProfileFullViewState extends State<StudentProfileFullView> {
@@ -284,6 +337,13 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
         _resumeFileName = res['fileName']?.toString() ?? picked.name;
       }
     });
+    if (kind == 'student_avatar') {
+      await widget.service.updateMyStudentProfile({'avatarUrl': url});
+      widget.onAvatarSynced?.call(url);
+    } else if (kind == 'student_banner') {
+      await widget.service.updateMyStudentProfile({'coverBannerUrl': url});
+    }
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text('Uploaded ${picked.name}')),
     );
@@ -343,6 +403,9 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
     if (!mounted) return;
     if (widget.service.studentProfile != null) {
       _hydrateFrom(widget.service.studentProfile!);
+      widget.onAvatarSynced?.call(widget.service.studentProfile!.avatarUrl);
+    } else {
+      widget.onAvatarSynced?.call(_avatarUrl);
     }
     setState(() {
       _saving = false;
@@ -370,6 +433,9 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
     if (!mounted) return;
     if (widget.service.studentProfile != null) {
       _hydrateFrom(widget.service.studentProfile!);
+      widget.onAvatarSynced?.call(widget.service.studentProfile!.avatarUrl);
+    } else {
+      widget.onAvatarSynced?.call(_avatarUrl);
     }
     setState(() => _submittingId = false);
     ScaffoldMessenger.of(context).showSnackBar(
@@ -471,15 +537,29 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
-                padding: const EdgeInsets.all(16),
                 decoration: const BoxDecoration(
                   gradient: LinearGradient(
                     colors: [Color(0xFF0F766E), Color(0xFF065F46), Color(0xFF0E7490)],
                   ),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                child: Stack(
                   children: [
+                    if ((_bannerUrl ?? '').isNotEmpty)
+                      Positioned.fill(
+                        child: Opacity(
+                          opacity: 0.55,
+                          child: _CampusAuthImage(
+                            service: widget.service,
+                            rawUrl: _bannerUrl!,
+                            fallback: const SizedBox.shrink(),
+                          ),
+                        ),
+                      ),
+                    Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
                     SizedBox(
                       width: double.infinity,
                       child: Wrap(
@@ -509,11 +589,28 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
                             ),
                           ),
                           if (!_publicPreview)
-                            TextButton.icon(
-                              style: TextButton.styleFrom(foregroundColor: Colors.white),
-                              onPressed: () => _uploadAsset('student_banner'),
-                              icon: const Icon(Icons.camera_alt_outlined, size: 15),
-                              label: const Text('Banner', style: TextStyle(fontSize: 11)),
+                            Wrap(
+                              spacing: 6,
+                              children: [
+                                TextButton.icon(
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: Colors.white,
+                                    backgroundColor: Colors.black26,
+                                  ),
+                                  onPressed: () => _uploadAsset('student_avatar'),
+                                  icon: const Icon(Icons.face_retouching_natural, size: 15),
+                                  label: const Text('Change DP', style: TextStyle(fontSize: 11)),
+                                ),
+                                TextButton.icon(
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: Colors.white,
+                                    backgroundColor: Colors.black26,
+                                  ),
+                                  onPressed: () => _uploadAsset('student_banner'),
+                                  icon: const Icon(Icons.camera_alt_outlined, size: 15),
+                                  label: const Text('Banner', style: TextStyle(fontSize: 11)),
+                                ),
+                              ],
                             ),
                         ],
                       ),
@@ -521,18 +618,68 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
                     const SizedBox(height: 12),
                     Row(
                       children: [
-                        CircleAvatar(
-                          radius: 26,
-                          backgroundColor: Colors.white24,
-                          child: Text(
-                            (_fullNameCtrl.text.isNotEmpty
-                                    ? _fullNameCtrl.text[0]
-                                    : 'N')
-                                .toUpperCase(),
-                            style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 20,
-                                fontWeight: FontWeight.w800),
+                        InkWell(
+                          onTap: _publicPreview ? null : () => _uploadAsset('student_avatar'),
+                          borderRadius: BorderRadius.circular(32),
+                          child: Stack(
+                            children: [
+                              Container(
+                                width: 58,
+                                height: 58,
+                                clipBehavior: Clip.antiAlias,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: Colors.white24,
+                                  border: Border.all(color: Colors.white54, width: 2),
+                                ),
+                                child: (_avatarUrl ?? '').isNotEmpty
+                                    ? _CampusAuthImage(
+                                        service: widget.service,
+                                        rawUrl: _avatarUrl!,
+                                        fallback: Center(
+                                          child: Text(
+                                            (_fullNameCtrl.text.isNotEmpty
+                                                    ? _fullNameCtrl.text[0]
+                                                    : 'N')
+                                                .toUpperCase(),
+                                            style: const TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 20,
+                                                fontWeight: FontWeight.w800),
+                                          ),
+                                        ),
+                                      )
+                                    : Center(
+                                        child: Text(
+                                          (_fullNameCtrl.text.isNotEmpty
+                                                  ? _fullNameCtrl.text[0]
+                                                  : 'N')
+                                              .toUpperCase(),
+                                          style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 20,
+                                              fontWeight: FontWeight.w800),
+                                        ),
+                                      ),
+                              ),
+                              if (!_publicPreview)
+                                Positioned(
+                                  right: 0,
+                                  bottom: 0,
+                                  child: Container(
+                                    padding: const EdgeInsets.all(3),
+                                    decoration: const BoxDecoration(
+                                      color: Color(0xFF14B8A6),
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: const Icon(
+                                      Icons.camera_alt,
+                                      size: 11,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
                         const SizedBox(width: 12),
@@ -604,6 +751,9 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
                           ),
                         ),
                       ],
+                    ),
+                        ],
+                      ),
                     ),
                   ],
                 ),
