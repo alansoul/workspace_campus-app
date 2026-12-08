@@ -1,11 +1,14 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../../core/constants/api_endpoints.dart';
 import '../../../../core/network/api_client.dart';
 import '../models/freelance_models.dart';
 
-final freelanceServiceProvider = ChangeNotifierProvider<FreelanceService>((ref) {
+final freelanceServiceProvider = ChangeNotifierProvider<FreelanceService>((
+  ref,
+) {
   return FreelanceService(dio: ref.watch(apiClientProvider));
 });
 
@@ -37,14 +40,14 @@ class FreelanceService extends ChangeNotifier {
   double reviewsAverageRating = 0;
   Map<String, dynamic>? freelancerProfile;
   Map<String, dynamic>? clientProfile;
+  Map<String, dynamic>? profileAccount;
+  List<Map<String, dynamic>> portfolioProjects = const [];
+  Map<String, dynamic>? profileCompleteness;
   String activeWorkspaceMode = 'FREELANCER';
   bool isLoadingGigs = false;
   String? errorMessage;
 
-  FreelanceService({
-    required this.dio,
-    bool autoInit = true,
-  }) {
+  FreelanceService({required this.dio, bool autoInit = true}) {
     if (autoInit && !_isWidgetTestEnvironment()) {
       fetchGigs();
     }
@@ -68,23 +71,47 @@ class FreelanceService extends ChangeNotifier {
     }
 
     try {
-      Response<dynamic> safeResponse() => Response<dynamic>(requestOptions: RequestOptions());
+      Response<dynamic> safeResponse() =>
+          Response<dynamic>(requestOptions: RequestOptions());
       final results = await Future.wait([
         dio.get<dynamic>(ApiEndpoints.gigs).catchError((_) => safeResponse()),
-        dio.get<dynamic>(ApiEndpoints.freelanceContracts).catchError((_) => safeResponse()),
-        dio.get<dynamic>(ApiEndpoints.jobs).catchError((_) => safeResponse()),
-        dio.get<dynamic>(ApiEndpoints.myProposals).catchError((_) => safeResponse()),
-        dio.get<dynamic>(ApiEndpoints.financeOverview).catchError((_) => safeResponse()),
-        dio.get<dynamic>(ApiEndpoints.myOrganizations).catchError((_) => safeResponse()),
         dio
-            .get<dynamic>(ApiEndpoints.jobs, queryParameters: {'mine': true, 'limit': 30})
+            .get<dynamic>(ApiEndpoints.freelanceContracts)
             .catchError((_) => safeResponse()),
-        dio.get<dynamic>(ApiEndpoints.savedJobs).catchError((_) => safeResponse()),
-        dio.get<dynamic>(ApiEndpoints.publicTalent).catchError((_) => safeResponse()),
-        dio.get<dynamic>(ApiEndpoints.savedTalent).catchError((_) => safeResponse()),
-        dio.get<dynamic>(ApiEndpoints.freelanceAnalytics).catchError((_) => safeResponse()),
-        dio.get<dynamic>(ApiEndpoints.freelanceReviews).catchError((_) => safeResponse()),
-        dio.get<dynamic>(ApiEndpoints.profilesMe).catchError((_) => safeResponse()),
+        dio.get<dynamic>(ApiEndpoints.jobs).catchError((_) => safeResponse()),
+        dio
+            .get<dynamic>(ApiEndpoints.myProposals)
+            .catchError((_) => safeResponse()),
+        dio
+            .get<dynamic>(ApiEndpoints.financeOverview)
+            .catchError((_) => safeResponse()),
+        dio
+            .get<dynamic>(ApiEndpoints.myOrganizations)
+            .catchError((_) => safeResponse()),
+        dio
+            .get<dynamic>(
+              ApiEndpoints.jobs,
+              queryParameters: {'mine': true, 'limit': 30},
+            )
+            .catchError((_) => safeResponse()),
+        dio
+            .get<dynamic>(ApiEndpoints.savedJobs)
+            .catchError((_) => safeResponse()),
+        dio
+            .get<dynamic>(ApiEndpoints.publicTalent)
+            .catchError((_) => safeResponse()),
+        dio
+            .get<dynamic>(ApiEndpoints.savedTalent)
+            .catchError((_) => safeResponse()),
+        dio
+            .get<dynamic>(ApiEndpoints.freelanceAnalytics)
+            .catchError((_) => safeResponse()),
+        dio
+            .get<dynamic>(ApiEndpoints.freelanceReviews)
+            .catchError((_) => safeResponse()),
+        dio
+            .get<dynamic>(ApiEndpoints.profilesMe)
+            .catchError((_) => safeResponse()),
       ]);
 
       final gigsData = results[0].data;
@@ -123,14 +150,21 @@ class FreelanceService extends ChangeNotifier {
       if (finData is Map<String, dynamic>) {
         financeSummary = FinanceBalanceSummary.fromOverviewJson(finData);
         final rawPay = finData['payments'];
-        payments = rawPay is List ? rawPay.whereType<Map<String, dynamic>>().toList() : const [];
+        payments = rawPay is List
+            ? rawPay.whereType<Map<String, dynamic>>().toList()
+            : const [];
         final rawPo = finData['payouts'];
-        payouts = rawPo is List ? rawPo.whereType<Map<String, dynamic>>().toList() : const [];
+        payouts = rawPo is List
+            ? rawPo.whereType<Map<String, dynamic>>().toList()
+            : const [];
         final rawInv = finData['invoices'];
-        invoices = rawInv is List ? rawInv.whereType<Map<String, dynamic>>().toList() : const [];
+        invoices = rawInv is List
+            ? rawInv.whereType<Map<String, dynamic>>().toList()
+            : const [];
         final rawAcc = finData['providerAccounts'];
-        providerAccounts =
-            rawAcc is List ? rawAcc.whereType<Map<String, dynamic>>().toList() : const [];
+        providerAccounts = rawAcc is List
+            ? rawAcc.whereType<Map<String, dynamic>>().toList()
+            : const [];
       }
 
       final orgData = results[5].data;
@@ -153,7 +187,10 @@ class FreelanceService extends ChangeNotifier {
       if (savedJobsData is List) {
         savedJobIds = savedJobsData
             .whereType<Map<String, dynamic>>()
-            .map((e) => (e['job'] as Map<String, dynamic>?)?['id']?.toString() ?? '')
+            .map(
+              (e) =>
+                  (e['job'] as Map<String, dynamic>?)?['id']?.toString() ?? '',
+            )
             .where((id) => id.isNotEmpty)
             .toSet();
       }
@@ -184,16 +221,27 @@ class FreelanceService extends ChangeNotifier {
       if (reviewsData is Map<String, dynamic>) {
         final rec = reviewsData['received'];
         final auth = reviewsData['authored'];
-        reviewsReceived = rec is List ? rec.whereType<Map<String, dynamic>>().toList() : const [];
-        reviewsAuthored = auth is List ? auth.whereType<Map<String, dynamic>>().toList() : const [];
+        reviewsReceived = rec is List
+            ? rec.whereType<Map<String, dynamic>>().toList()
+            : const [];
+        reviewsAuthored = auth is List
+            ? auth.whereType<Map<String, dynamic>>().toList()
+            : const [];
         reviewsAverageRating =
             (reviewsData['averageRating'] as num?)?.toDouble() ?? 0.0;
       }
 
       final profData = results[12].data;
       if (profData is Map<String, dynamic>) {
-        freelancerProfile = profData['freelancerProfile'] as Map<String, dynamic>?;
+        profileAccount = Map<String, dynamic>.from(profData);
+        freelancerProfile =
+            profData['freelancerProfile'] as Map<String, dynamic>?;
         clientProfile = profData['clientProfile'] as Map<String, dynamic>?;
+        final pfList = profData['portfolioProjects'];
+        portfolioProjects = pfList is List
+            ? pfList.whereType<Map<String, dynamic>>().toList()
+            : const [];
+        profileCompleteness = profData['completeness'] as Map<String, dynamic>?;
         final mode = profData['activeWorkspaceMode'] as String?;
         if (mode != null && mode.isNotEmpty) {
           activeWorkspaceMode = mode;
@@ -216,16 +264,14 @@ class FreelanceService extends ChangeNotifier {
     String? organizationId,
   }) async {
     try {
-      final resolvedOrgId = organizationId ??
+      final resolvedOrgId =
+          organizationId ??
           (mode == 'AGENCY' && organizations.isNotEmpty
               ? organizations.first['id'] as String?
               : null);
       await dio.post<dynamic>(
         ApiEndpoints.switchWorkspaceMode,
-        data: {
-          'mode': mode,
-          'organizationId': ?resolvedOrgId,
-        },
+        data: {'mode': mode, 'organizationId': ?resolvedOrgId},
       );
       activeWorkspaceMode = mode;
       _safeNotify();
@@ -301,17 +347,24 @@ class FreelanceService extends ChangeNotifier {
     }
   }
 
-  Future<String?> fundMilestoneSandbox(String milestoneId, String provider) async {
+  Future<String?> fundMilestoneSandbox(
+    String milestoneId,
+    String provider,
+  ) async {
     try {
       final orderRes = await dio.post<dynamic>(
         ApiEndpoints.milestoneFundOrder(milestoneId),
         data: {'provider': provider},
       );
       final data = orderRes.data;
-      if (data is Map<String, dynamic> && data['payment'] is Map<String, dynamic>) {
-        final paymentId = (data['payment'] as Map<String, dynamic>)['id'] as String?;
+      if (data is Map<String, dynamic> &&
+          data['payment'] is Map<String, dynamic>) {
+        final paymentId =
+            (data['payment'] as Map<String, dynamic>)['id'] as String?;
         if (paymentId != null) {
-          await dio.post<dynamic>(ApiEndpoints.sandboxCapturePayment(paymentId));
+          await dio.post<dynamic>(
+            ApiEndpoints.sandboxCapturePayment(paymentId),
+          );
         }
       }
       await fetchGigs();
@@ -511,8 +564,9 @@ class FreelanceService extends ChangeNotifier {
         },
       );
       if (res.data is Map<String, dynamic>) {
-        final created =
-            CampusGigModel.fromJson(res.data as Map<String, dynamic>);
+        final created = CampusGigModel.fromJson(
+          res.data as Map<String, dynamic>,
+        );
         gigs = [created, ...gigs];
         _safeNotify();
         return null;
@@ -538,7 +592,9 @@ class FreelanceService extends ChangeNotifier {
     if (e is DioException && e.response?.data is Map) {
       final msg = (e.response!.data as Map)['message'];
       if (msg is List && msg.isNotEmpty) return msg.join(', ');
-      if (msg != null && msg.toString().trim().isNotEmpty) return msg.toString();
+      if (msg != null && msg.toString().trim().isNotEmpty) {
+        return msg.toString();
+      }
     }
     return fallback;
   }
@@ -591,7 +647,10 @@ class FreelanceService extends ChangeNotifier {
 
   Future<String?> acceptJobProposal(String proposalId) async {
     try {
-      await dio.post<dynamic>(ApiEndpoints.acceptJobProposal(proposalId), data: {});
+      await dio.post<dynamic>(
+        ApiEndpoints.acceptJobProposal(proposalId),
+        data: {},
+      );
       await fetchGigs();
       return null;
     } catch (e) {
@@ -624,7 +683,9 @@ class FreelanceService extends ChangeNotifier {
       } else {
         await dio.post<dynamic>(
           ApiEndpoints.saveTalent(userId),
-          data: {if (note != null && note.trim().isNotEmpty) 'note': note.trim()},
+          data: {
+            if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+          },
         );
       }
       await fetchGigs();
@@ -634,12 +695,16 @@ class FreelanceService extends ChangeNotifier {
     }
   }
 
-  Future<void> fetchPublicTalent({String? search, String scope = 'GLOBAL'}) async {
+  Future<void> fetchPublicTalent({
+    String? search,
+    String scope = 'GLOBAL',
+  }) async {
     try {
       final res = await dio.get<dynamic>(
         ApiEndpoints.publicTalent,
         queryParameters: {
-          if (search != null && search.trim().isNotEmpty) 'search': search.trim(),
+          if (search != null && search.trim().isNotEmpty)
+            'search': search.trim(),
           'scope': scope,
         },
       );
@@ -661,22 +726,109 @@ class FreelanceService extends ChangeNotifier {
     String experienceLevel = 'INTERMEDIATE',
     String availability = 'AVAILABLE',
   }) async {
+    return upsertFullFreelancerProfile({
+      'headline': headline.trim(),
+      'hourlyRateMinor': (hourlyRateRupees < 0 ? 0 : hourlyRateRupees) * 100,
+      'skills': skills,
+      if (bio != null && bio.trim().isNotEmpty) 'bio': bio.trim(),
+      'experienceLevel': experienceLevel,
+      'availability': availability,
+    });
+  }
+
+  Future<String?> upsertFullFreelancerProfile(
+    Map<String, dynamic> payload,
+  ) async {
     try {
-      await dio.put<dynamic>(
-        ApiEndpoints.freelancerProfile,
-        data: {
-          'headline': headline.trim(),
-          'hourlyRateMinor': (hourlyRateRupees < 0 ? 0 : hourlyRateRupees) * 100,
-          'skills': skills,
-          if (bio != null && bio.trim().isNotEmpty) 'bio': bio.trim(),
-          'experienceLevel': experienceLevel,
-          'availability': availability,
-        },
-      );
-      await fetchGigs();
+      await dio.put<dynamic>(ApiEndpoints.freelancerProfile, data: payload);
+      await fetchGigs(silent: true);
       return null;
     } catch (e) {
-      return _extractDioError(e, 'Could not update specialist profile.');
+      return _extractDioError(e, 'Could not save full freelancer profile.');
+    }
+  }
+
+  Future<String?> publishFreelancerProfile({
+    bool? isPublished,
+    String? profileVisibility,
+  }) async {
+    try {
+      await dio.post<dynamic>(
+        ApiEndpoints.publishFreelancerProfile,
+        data: {
+          if (isPublished != null) 'isPublished': isPublished,
+          if (profileVisibility != null) 'profileVisibility': profileVisibility,
+        },
+      );
+      await fetchGigs(silent: true);
+      return null;
+    } catch (e) {
+      return _extractDioError(e, 'Could not update publish visibility.');
+    }
+  }
+
+  Future<Map<String, dynamic>?> fetchPublicPortfolioProfile(
+    String slugOrUserId,
+  ) async {
+    try {
+      final res = await dio.get<dynamic>(
+        ApiEndpoints.publicPortfolioProfile(slugOrUserId),
+      );
+      if (res.data is Map<String, dynamic>) {
+        return res.data as Map<String, dynamic>;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<String?> uploadProfileMedia({
+    required List<int> bytes,
+    required String fileName,
+    required String mediaRole,
+  }) async {
+    try {
+      final formData = FormData.fromMap({
+        'file': MultipartFile.fromBytes(bytes, filename: fileName),
+        'mediaRole': mediaRole,
+      });
+      final res = await dio.post<dynamic>(
+        ApiEndpoints.uploadProfileMedia,
+        data: formData,
+      );
+      if (res.data is Map<String, dynamic>) {
+        return res.data['fileUrl']?.toString();
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<String?> savePortfolioProject({
+    String? projectId,
+    required Map<String, dynamic> payload,
+  }) async {
+    try {
+      if (projectId != null && projectId.isNotEmpty) {
+        await dio.patch<dynamic>(
+          ApiEndpoints.portfolioById(projectId),
+          data: payload,
+        );
+      } else {
+        await dio.post<dynamic>(ApiEndpoints.portfolio, data: payload);
+      }
+      await fetchGigs(silent: true);
+      return null;
+    } catch (e) {
+      return _extractDioError(e, 'Could not save portfolio project.');
+    }
+  }
+
+  Future<String?> deletePortfolioProject(String projectId) async {
+    try {
+      await dio.delete<dynamic>(ApiEndpoints.portfolioById(projectId));
+      await fetchGigs(silent: true);
+      return null;
+    } catch (e) {
+      return _extractDioError(e, 'Could not delete portfolio project.');
     }
   }
 
@@ -691,9 +843,12 @@ class FreelanceService extends ChangeNotifier {
         ApiEndpoints.clientProfile,
         data: {
           'companyName': companyName.trim(),
-          if (industry != null && industry.trim().isNotEmpty) 'industry': industry.trim(),
-          if (website != null && website.trim().isNotEmpty) 'website': website.trim(),
-          if (companyDescription != null && companyDescription.trim().isNotEmpty)
+          if (industry != null && industry.trim().isNotEmpty)
+            'industry': industry.trim(),
+          if (website != null && website.trim().isNotEmpty)
+            'website': website.trim(),
+          if (companyDescription != null &&
+              companyDescription.trim().isNotEmpty)
             'companyDescription': companyDescription.trim(),
         },
       );
@@ -755,8 +910,9 @@ class FreelanceService extends ChangeNotifier {
   ) async {
     try {
       final now = DateTime.now().toUtc();
-      final startedAt =
-          now.subtract(Duration(minutes: minutes)).toIso8601String();
+      final startedAt = now
+          .subtract(Duration(minutes: minutes))
+          .toIso8601String();
       await dio.post<dynamic>(
         ApiEndpoints.contractTimeEntries(contractId),
         data: {
@@ -832,7 +988,9 @@ class FreelanceService extends ChangeNotifier {
 
   Future<void> fetchOrganizationOverview(String orgId) async {
     try {
-      final res = await dio.get<dynamic>(ApiEndpoints.organizationOverview(orgId));
+      final res = await dio.get<dynamic>(
+        ApiEndpoints.organizationOverview(orgId),
+      );
       if (res.data is Map<String, dynamic>) {
         selectedOrgDetail = res.data as Map<String, dynamic>;
         _safeNotify();

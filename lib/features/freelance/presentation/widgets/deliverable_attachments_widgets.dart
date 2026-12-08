@@ -1,7 +1,8 @@
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
+
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/utils/external_url_helper.dart';
 
 class DeliverableAttachmentItem {
   const DeliverableAttachmentItem({
@@ -23,15 +24,15 @@ class DeliverableAttachmentItem {
   final String? provider;
 
   Map<String, dynamic> toJson() => {
-        'name': name,
-        'url': url,
-        if (relativePath != null && relativePath!.isNotEmpty)
-          'relativePath': relativePath,
-        if (mimeType != null && mimeType!.isNotEmpty) 'mimeType': mimeType,
-        if (size != null && size! > 0) 'size': size,
-        'kind': kind,
-        if (provider != null && provider!.isNotEmpty) 'provider': provider,
-      };
+    'name': name,
+    'url': url,
+    if (relativePath != null && relativePath!.isNotEmpty)
+      'relativePath': relativePath,
+    if (mimeType != null && mimeType!.isNotEmpty) 'mimeType': mimeType,
+    if (size != null && size! > 0) 'size': size,
+    'kind': kind,
+    if (provider != null && provider!.isNotEmpty) 'provider': provider,
+  };
 }
 
 bool _matchesHost(String host, String domain) =>
@@ -52,15 +53,21 @@ String detectDeliverableProvider(String url) {
   }
   if (_matchesHost(host, 'figma.com')) return 'Figma';
   if (_matchesHost(host, 'github.com')) return 'GitHub';
-  if (_matchesHost(host, 'youtube.com') || _matchesHost(host, 'youtu.be')) return 'YouTube';
+  if (_matchesHost(host, 'youtube.com') || _matchesHost(host, 'youtu.be')) {
+    return 'YouTube';
+  }
   if (_matchesHost(host, 'loom.com')) return 'Loom Video';
   if (_matchesHost(host, 'dropbox.com')) return 'Dropbox';
-  if (_matchesHost(host, 'onedrive.live.com') || _matchesHost(host, 'sharepoint.com')) {
+  if (_matchesHost(host, 'onedrive.live.com') ||
+      _matchesHost(host, 'sharepoint.com')) {
     return 'OneDrive';
   }
-  if (_matchesHost(host, 'notion.so') || _matchesHost(host, 'notion.site')) return 'Notion';
+  if (_matchesHost(host, 'notion.so') || _matchesHost(host, 'notion.site')) {
+    return 'Notion';
+  }
   if (_matchesHost(host, 'canva.com')) return 'Canva';
-  if (_matchesHost(host, 'res.cloudinary.com') || path.contains('/api/chat/files/')) {
+  if (_matchesHost(host, 'res.cloudinary.com') ||
+      path.contains('/api/chat/files/')) {
     return 'Uploaded File';
   }
   return host.replaceFirst('www.', '');
@@ -95,8 +102,9 @@ String classifyDeliverableKind(String name, String url, {String? mimeType}) {
   if (RegExp(r'\.(zip|rar|7z|tar|gz|tgz|bz2|xz)([?#].*)?$').hasMatch(probe)) {
     return 'archive';
   }
-  if (RegExp(r'\.(docx?|xlsx?|pptx?|csv|txt|md|rtf|odt|pages|key|epub)([?#].*)?$')
-      .hasMatch(probe)) {
+  if (RegExp(
+    r'\.(docx?|xlsx?|pptx?|csv|txt|md|rtf|odt|pages|key|epub)([?#].*)?$',
+  ).hasMatch(probe)) {
     return 'document';
   }
   if (detectDeliverableProvider(url) != 'Uploaded File') return 'link';
@@ -104,7 +112,7 @@ String classifyDeliverableKind(String name, String url, {String? mimeType}) {
 }
 
 ({String summary, List<DeliverableAttachmentItem> items})
-    parseDeliverableAttachments(String? rawNotes, dynamic rawRefs) {
+parseDeliverableAttachments(String? rawNotes, dynamic rawRefs) {
   final items = <DeliverableAttachmentItem>[];
   final seen = <String>{};
 
@@ -127,8 +135,8 @@ String classifyDeliverableKind(String name, String url, {String? mimeType}) {
           kind: (kind != null && kind.isNotEmpty && kind != 'other')
               ? kind
               : classifyDeliverableKind(name ?? '', url, mimeType: mime),
-          provider: (entry['provider'] as String?) ??
-              detectDeliverableProvider(url),
+          provider:
+              (entry['provider'] as String?) ?? detectDeliverableProvider(url),
         ),
       );
     }
@@ -178,11 +186,7 @@ String classifyDeliverableKind(String name, String url, {String? mimeType}) {
 /// Rich Cross-Platform Deliverable Viewer (Images, Inline Audio Playback, PDFs,
 /// Folder Trees, Video, Docs, Archives & Google Drive / Figma / GitHub / YouTube links).
 class DeliverableAttachmentViewer extends StatefulWidget {
-  const DeliverableAttachmentViewer({
-    super.key,
-    this.notes,
-    this.fileRefs,
-  });
+  const DeliverableAttachmentViewer({super.key, this.notes, this.fileRefs});
 
   final String? notes;
   final dynamic fileRefs;
@@ -223,10 +227,7 @@ class _DeliverableAttachmentViewerState
   }
 
   Future<void> _openExternal(String url) async {
-    final uri = Uri.tryParse(url);
-    if (uri != null) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    }
+    await openExternalUrlSafely(context, url);
   }
 
   IconData _iconForKind(String kind) {
@@ -357,8 +358,8 @@ class _DeliverableAttachmentViewerState
                             child: Icon(
                               item.kind == 'audio'
                                   ? (isPlaying
-                                      ? Icons.stop_rounded
-                                      : Icons.play_arrow_rounded)
+                                        ? Icons.stop_rounded
+                                        : Icons.play_arrow_rounded)
                                   : _iconForKind(item.kind),
                               size: 18,
                               color: tint,
@@ -380,12 +381,16 @@ class _DeliverableAttachmentViewerState
                                   ),
                                 ),
                                 Text(
-                                  '${item.provider ?? item.kind.toUpperCase()}${item.kind == 'audio' ? (isPlaying ? ' · Playing' : ' · Tap to play') : ''}',
+                                  isPlaceholderExternalUrl(item.url)
+                                      ? '${item.provider ?? item.kind.toUpperCase()} · Sample placeholder link'
+                                      : '${item.provider ?? item.kind.toUpperCase()}${item.kind == 'audio' ? (isPlaying ? ' · Playing' : ' · Tap to play') : ''}',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     fontSize: 10.5,
-                                    color: textMuted,
+                                    color: isPlaceholderExternalUrl(item.url)
+                                        ? const Color(0xFFD97706)
+                                        : textMuted,
                                   ),
                                 ),
                               ],

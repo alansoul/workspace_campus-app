@@ -7,18 +7,18 @@
 
 | Status | File | What It Is For |
 | :--- | :--- | :--- |
-| `✏️ Edited` | [`lib/features/admin/presentation/views/admin_console_view.dart`](../lib/features/admin/presentation/views/admin_console_view.dart) | 🎨 Widget (AdminConsoleView) |
-| `✏️ Edited` | [`lib/features/dashboard/presentation/widgets/mobile_pastel_home.dart`](../lib/features/dashboard/presentation/widgets/mobile_pastel_home.dart) | 🎨 UI widget (MobilePastelHome) |
+| `✏️ Edited` | [`lib/features/chat/presentation/widgets/adaptive_video_call_sheet.dart`](../lib/features/chat/presentation/widgets/adaptive_video_call_sheet.dart) | 🎨 UI widget |
+| `✏️ Edited` | [`lib/features/freelance/data/services/freelance_service.dart`](../lib/features/freelance/data/services/freelance_service.dart) | ✅ Service (FreelanceService) |
 | `✏️ Edited` | [`lib/features/freelance/presentation/screens/campus_freelance_screen.dart`](../lib/features/freelance/presentation/screens/campus_freelance_screen.dart) | 🎨 Screen UI (CampusFreelanceScreen) |
-| `🆕 New` | [`lib/features/freelance/presentation/widgets/northstar_web_nav.dart`](../lib/features/freelance/presentation/widgets/northstar_web_nav.dart) | 🎨 UI widget (NorthstarSidebarItem) |
-| `✏️ Edited` | [`lib/features/freelance/presentation/widgets/workflow_v2_panels.dart`](../lib/features/freelance/presentation/widgets/workflow_v2_panels.dart) | 🎨 Unified Upwork × Fiverr Mobile V2 Panel: |
-| `✏️ Edited` | [`test/admin_control_centre_test.dart`](../test/admin_control_centre_test.dart) | 🧪 Tests |
+| `✏️ Edited` | [`lib/features/freelance/presentation/widgets/deliverable_attachments_widgets.dart`](../lib/features/freelance/presentation/widgets/deliverable_attachments_widgets.dart) | 🎨 UI widget (DeliverableAttachmentItem) |
 | `✏️ Edited` | [`test/freelance_screen_test.dart`](../test/freelance_screen_test.dart) | 🧪 Tests |
-| `✏️ Edited` | [`.github/workflows/build-flutter.yml`](../.github/workflows/build-flutter.yml) | ⚙️ Cloud build Android .apk & Windows .exe |
 | `✏️ Edited` | [`lib/core/constants/api_endpoints.dart`](../lib/core/constants/api_endpoints.dart) | ✅ Backend base URL & auth/university API routes |
-| `✏️ Edited` | [`lib/features/admin/data/services/admin_service.dart`](../lib/features/admin/data/services/admin_service.dart) | ✅ Service (AdminUserRow) |
-| `🆕 New` | [`lib/features/admin/presentation/views/admin_finance_security_tab.dart`](../lib/features/admin/presentation/views/admin_finance_security_tab.dart) | 🎨 Widget (AdminFinanceSecurityTab) |
-| `🆕 New` | [`lib/features/admin/presentation/views/admin_marketplace_work_tab.dart`](../lib/features/admin/presentation/views/admin_marketplace_work_tab.dart) | 🎨 Widget (AdminMarketplaceWorkTab) |
+| `🆕 New` | [`lib/core/utils/external_url_helper.dart`](../lib/core/utils/external_url_helper.dart) | ✅ Dart module |
+| `🆕 New` | [`lib/features/chat/data/services/rtc_provider_adapter.dart`](../lib/features/chat/data/services/rtc_provider_adapter.dart) | ✅ Dart module (RtcProviderKind) |
+| `🆕 New` | [`lib/features/freelance/presentation/screens/freelancer_profile_editor_screen.dart`](../lib/features/freelance/presentation/screens/freelancer_profile_editor_screen.dart) | 🎨 Screen UI |
+| `🆕 New` | [`lib/features/freelance/presentation/screens/public_freelancer_profile_screen.dart`](../lib/features/freelance/presentation/screens/public_freelancer_profile_screen.dart) | 🎨 Screen UI (PublicFreelancerProfileScreen) |
+| `✏️ Edited` | [`lib/features/freelance/presentation/widgets/northstar_contract_room_sheet.dart`](../lib/features/freelance/presentation/widgets/northstar_contract_room_sheet.dart) | 🎨 UI widget (NorthstarContractRoomPanel) |
+| `🆕 New` | [`lib/features/freelance/presentation/widgets/northstar_modal_sheet.dart`](../lib/features/freelance/presentation/widgets/northstar_modal_sheet.dart) | 🎨 Clean rounded white/dark modal card replacing dated Material AlertDialogs. |
 
 ---
 
@@ -41,8 +41,10 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │   └── activity_tracker.dart                  # ✅ day ("Mon".."Sun") -> category ("AI","Academics","Marketplace","Communication") -> count
 │   │   ├── storage/                                   # Encrypted local storage
 │   │   │   └── secure_storage_service.dart            # ✅ Secure JWT token persistence (Keystore / Credential Vault)
-│   │   └── theme/                                     # Feature module folder
-│   │       └── app_theme.dart                         # ✅ Dart module (ObsidianToggleAccent)
+│   │   ├── theme/                                     # Feature module folder
+│   │   │   └── app_theme.dart                         # ✅ Dart module (ObsidianToggleAccent)
+│   │   └── utils/                                     # Feature module folder
+│   │       └── external_url_helper.dart               # ✅ Dart module [New]
 │   ├── features/                                      # Feature modules (active code only; empty scaffolds summarized below)
 │   │   ├── academics/                                 # Feature module folder
 │   │   │   ├── data/                                  # Data layer
@@ -52,7 +54,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │   │       └── academics_service.dart         # ✅ Service (AcademicsService)
 │   │   │   └── presentation/                          # UI presentation layer
 │   │   │       ├── screens/                           # 🎨 Screen UI pages
-│   │   │       │   └── campus_academics_screen.dart   # 🎨 Screen UI (CampusAcademicsScreen) [Edited]
+│   │   │       │   └── campus_academics_screen.dart   # 🎨 Screen UI (CampusAcademicsScreen)
 │   │   │       └── widgets/                           # 🎨 Reusable UI widgets
 │   │   │           ├── academics_dialogs.dart         # 🎨 UI widget
 │   │   │           ├── academics_extended_views.dart  # 🎨 UI widget (_EmptyStateCard)
@@ -100,12 +102,13 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │   │   ├── models/                            # Data models
 │   │   │   │   │   └── chat_models.dart               # ✅ Model (ChatSenderModel)
 │   │   │   │   └── services/                          # API & platform services
-│   │   │   │       └── chat_service.dart              # ✅ Service (ChatService)
+│   │   │   │       ├── chat_service.dart              # ✅ Service (ChatService)
+│   │   │   │       └── rtc_provider_adapter.dart      # ✅ Dart module (RtcProviderKind) [New]
 │   │   │   └── presentation/                          # UI presentation layer
 │   │   │       ├── screens/                           # 🎨 Screen UI pages
 │   │   │       │   └── campus_chat_screen.dart        # 🎨 Screen UI (CampusChatScreen)
 │   │   │       └── widgets/                           # 🎨 Reusable UI widgets
-│   │   │           ├── adaptive_video_call_sheet.dart   # 🎨 UI widget
+│   │   │           ├── adaptive_video_call_sheet.dart   # 🎨 UI widget [Edited]
 │   │   │           ├── calls_and_status_widgets.dart  # 🎨 UI widget (FlutterCallsHistoryAndLinksSection)
 │   │   │           ├── commerce_event_widgets.dart    # 🎨 UI widget
 │   │   │           ├── northstar_circle_panels.dart   # 🎨 UI widget
@@ -141,13 +144,16 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │   │   ├── models/                            # Data models
 │   │   │   │   │   └── freelance_models.dart          # ✅ Model (GigProposalModel)
 │   │   │   │   └── services/                          # API & platform services
-│   │   │   │       └── freelance_service.dart         # ✅ Service (FreelanceService)
+│   │   │   │       └── freelance_service.dart         # ✅ Service (FreelanceService) [Edited]
 │   │   │   └── presentation/                          # UI presentation layer
 │   │   │       ├── screens/                           # 🎨 Screen UI pages
-│   │   │       │   └── campus_freelance_screen.dart   # 🎨 Screen UI (CampusFreelanceScreen) [Edited]
+│   │   │       │   ├── campus_freelance_screen.dart   # 🎨 Screen UI (CampusFreelanceScreen) [Edited]
+│   │   │       │   ├── freelancer_profile_editor_screen.dart   # 🎨 Screen UI [New]
+│   │   │       │   └── public_freelancer_profile_screen.dart   # 🎨 Screen UI (PublicFreelancerProfileScreen) [New]
 │   │   │       └── widgets/                           # 🎨 Reusable UI widgets
 │   │   │           ├── deliverable_attachments_widgets.dart   # 🎨 UI widget (DeliverableAttachmentItem) [Edited]
-│   │   │           ├── northstar_contract_room_sheet.dart   # 🎨 UI widget (NorthstarContractRoomPanel)
+│   │   │           ├── northstar_contract_room_sheet.dart   # 🎨 UI widget (NorthstarContractRoomPanel) [Edited]
+│   │   │           ├── northstar_modal_sheet.dart     # 🎨 Clean rounded white/dark modal card replacing dated Material AlertDialogs. [New]
 │   │   │           ├── northstar_role_panels.dart     # 🎨 UI widget (NorthstarClientPanel) [Edited]
 │   │   │           ├── northstar_web_nav.dart         # 🎨 UI widget (NorthstarSidebarItem) [New]
 │   │   │           └── workflow_v2_panels.dart        # 🎨 Unified Upwork × Fiverr Mobile V2 Panel: [Edited]
@@ -176,6 +182,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   ├── chat_screen_test.dart                          # 🧪 Tests (_StubAuthRepository)
 │   ├── desktop_performance_test.dart                  # 🧪 Tests (_SignedInDesktopUserRepo)
 │   ├── desktop_theme_test.dart                        # 🧪 Tests (_SignedInFakeAuthRepository)
+│   ├── freelance_full_profile_and_rtc_test.dart       # 🧪 Tests [New]
 │   ├── freelance_screen_test.dart                     # 🧪 Tests [Edited]
 │   ├── mochi_settings_test.dart                       # 🧪 Tests
 │   ├── university_pastel_test.dart                    # 🧪 Tests (_StudentFakeAuthRepo)

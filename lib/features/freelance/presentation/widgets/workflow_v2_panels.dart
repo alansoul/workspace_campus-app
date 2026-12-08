@@ -1,20 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../../chat/presentation/widgets/commerce_event_widgets.dart'
     show CircleAvatarWidget;
 import 'deliverable_attachments_widgets.dart';
+import 'northstar_modal_sheet.dart';
 
 /// Unified Upwork × Fiverr Mobile V2 Panel:
 /// Explore Services (3-tier packages + instant order), Service Orders,
 /// Portfolio & Reputation Levels, Paid Consultations, Gateway Status & Workflow AI.
 class NorthstarWorkflowV2Panel extends ConsumerStatefulWidget {
-  const NorthstarWorkflowV2Panel({
-    super.key,
-    this.initialSubTab = 0,
-  });
+  const NorthstarWorkflowV2Panel({super.key, this.initialSubTab = 0});
 
   final int initialSubTab;
 
@@ -53,6 +52,7 @@ class _NorthstarWorkflowV2PanelState
       setState(() => _subTab = widget.initialSubTab);
     }
   }
+
   bool _loading = false;
   String _scope = 'GLOBAL';
   String _selectedCategory = 'All';
@@ -142,7 +142,9 @@ class _NorthstarWorkflowV2PanelState
         if (gwRaw is Map<String, dynamic>) {
           final rzp = gwRaw['razorpay'];
           final isLive = rzp is Map && rzp['mode'] == 'LIVE';
-          _gatewayLabel = isLive ? 'Live Gateway Ready' : 'Sandbox Payment Mode';
+          _gatewayLabel = isLive
+              ? 'Live Gateway Ready'
+              : 'Sandbox Payment Mode';
         }
         if (pfRaw is List) {
           _portfolio = pfRaw.whereType<Map<String, dynamic>>().toList();
@@ -166,91 +168,118 @@ class _NorthstarWorkflowV2PanelState
     await showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlg) => AlertDialog(
-          title: const Text('Publish 3-Tier Service'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
+        builder: (ctx, setDlg) => NorthstarModalCard(
+          title: 'Publish 3-Tier Service',
+          subtitle:
+              'Offer fixed-price Basic, Standard & Premium tiers cleanly.',
+          icon: Icons.storefront_outlined,
+          body: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: titleCtrl,
+                decoration: northstarFieldDecoration(
+                  ctx,
+                  labelText: 'Service Title',
+                  hintText:
+                      'e.g. I will edit your video, design UI, or build an app',
+                ),
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                initialValue: cat,
+                isExpanded: true,
+                items: [
+                  ..._categories
+                      .where((c) => c != 'All')
+                      .map(
+                        (c) => DropdownMenuItem(
+                          value: c,
+                          child: Text(c, overflow: TextOverflow.ellipsis),
+                        ),
+                      ),
+                  const DropdownMenuItem(
+                    value: '__CUSTOM__',
+                    child: Text('Other (Enter custom work type)'),
+                  ),
+                ],
+                onChanged: (v) => setDlg(() => cat = v ?? _categories[1]),
+                decoration: northstarFieldDecoration(
+                  ctx,
+                  labelText: 'Category (any work type)',
+                ),
+              ),
+              if (cat == '__CUSTOM__') ...[
+                const SizedBox(height: 10),
                 TextField(
-                  controller: titleCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Service Title',
-                    hintText: 'e.g. I will edit your video, design UI, or build an app',
+                  controller: customCatCtrl,
+                  decoration: northstarFieldDecoration(
+                    ctx,
+                    labelText: 'Custom category',
+                    hintText: 'e.g. Tax Filing, Podcast Editing, CAD',
                   ),
                 ),
-                const SizedBox(height: 8),
-                DropdownButtonFormField<String>(
-                  initialValue: cat,
-                  isExpanded: true,
-                  items: [
-                    ..._categories
-                        .where((c) => c != 'All')
-                        .map((c) => DropdownMenuItem(value: c, child: Text(c, overflow: TextOverflow.ellipsis))),
-                    const DropdownMenuItem(
-                      value: '__CUSTOM__',
-                      child: Text('Other (Enter custom work type)'),
-                    ),
-                  ],
-                  onChanged: (v) => setDlg(() => cat = v ?? _categories[1]),
-                  decoration: const InputDecoration(labelText: 'Category (any work type)'),
+              ],
+              const SizedBox(height: 10),
+              TextField(
+                controller: descCtrl,
+                maxLines: 3,
+                decoration: northstarFieldDecoration(
+                  ctx,
+                  labelText: 'Description',
+                  hintText: 'Explain deliverables & turnaround...',
                 ),
-                if (cat == '__CUSTOM__') ...[
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: customCatCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Custom category',
-                      hintText: 'e.g. Tax Filing, Podcast Editing, CAD',
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: basicCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: northstarFieldDecoration(
+                        ctx,
+                        labelText: 'Basic ₹',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      controller: stdCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: northstarFieldDecoration(
+                        ctx,
+                        labelText: 'Std ₹',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      controller: premCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: northstarFieldDecoration(
+                        ctx,
+                        labelText: 'Pro ₹',
+                      ),
                     ),
                   ),
                 ],
-                const SizedBox(height: 8),
-                TextField(
-                  controller: descCtrl,
-                  maxLines: 3,
-                  decoration: const InputDecoration(
-                    labelText: 'Description',
-                    hintText: 'Explain deliverables & turnaround...',
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: basicCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(labelText: 'Basic ₹'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: TextField(
-                        controller: stdCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(labelText: 'Std ₹'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: TextField(
-                        controller: premCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(labelText: 'Pro ₹'),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
           actions: [
             TextButton(
               onPressed: saving ? null : () => Navigator.pop(ctx),
               child: const Text('Cancel'),
             ),
+            const SizedBox(width: 8),
             FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: _emerald,
+                foregroundColor: Colors.white,
+              ),
               onPressed: saving
                   ? null
                   : () async {
@@ -266,8 +295,8 @@ class _NorthstarWorkflowV2PanelState
                         final p = (int.tryParse(premCtrl.text) ?? 6999) * 100;
                         final resolvedCategory = cat == '__CUSTOM__'
                             ? (customCatCtrl.text.trim().isEmpty
-                                ? 'Events, Campus Logistics & General Work'
-                                : customCatCtrl.text.trim())
+                                  ? 'Events, Campus Logistics & General Work'
+                                  : customCatCtrl.text.trim())
                             : cat;
                         await dio.post<dynamic>(
                           '/freelance/services',
@@ -297,7 +326,8 @@ class _NorthstarWorkflowV2PanelState
                               {
                                 'tier': 'PREMIUM',
                                 'name': 'Premium Complete',
-                                'description': 'End-to-end solution + deployment',
+                                'description':
+                                    'End-to-end solution + deployment',
                                 'priceMinor': p,
                                 'deliveryDays': 7,
                                 'revisions': 6,
@@ -346,57 +376,65 @@ class _NorthstarWorkflowV2PanelState
   Future<void> _openAddPortfolioDialog() async {
     final titleCtrl = TextEditingController();
     final descCtrl = TextEditingController();
-    final skillsCtrl = TextEditingController(text: 'Flutter, NestJS, TypeScript');
+    final skillsCtrl = TextEditingController(
+      text: 'Flutter, NestJS, TypeScript',
+    );
     final linkCtrl = TextEditingController();
     bool saving = false;
 
     await showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlg) => AlertDialog(
-          title: const Text('Add Portfolio Case Study'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: titleCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Project Title',
-                    hintText: 'e.g. Campus Hostel Billing & Escrow App',
-                  ),
+        builder: (ctx, setDlg) => NorthstarModalCard(
+          title: 'Add Portfolio Case Study',
+          subtitle:
+              'Showcase verifiable deliverables, tech stack, and demo links.',
+          icon: Icons.folder_special_outlined,
+          body: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: titleCtrl,
+                decoration: northstarFieldDecoration(
+                  ctx,
+                  labelText: 'Project Title',
+                  hintText: 'e.g. Campus Hostel Billing & Escrow App',
                 ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: descCtrl,
-                  maxLines: 3,
-                  decoration: const InputDecoration(
-                    labelText: 'Summary & Impact',
-                    hintText: 'What you built and measurable outcome...',
-                  ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: descCtrl,
+                maxLines: 3,
+                decoration: northstarFieldDecoration(
+                  ctx,
+                  labelText: 'Summary & Impact',
+                  hintText: 'What you built and measurable outcome...',
                 ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: skillsCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Skills (comma separated)',
-                  ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: skillsCtrl,
+                decoration: northstarFieldDecoration(
+                  ctx,
+                  labelText: 'Skills (comma separated)',
                 ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: linkCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Live / GitHub URL (optional)',
-                  ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: linkCtrl,
+                decoration: northstarFieldDecoration(
+                  ctx,
+                  labelText: 'Live / GitHub URL (optional)',
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
           actions: [
             TextButton(
               onPressed: saving ? null : () => Navigator.pop(ctx),
               child: const Text('Cancel'),
             ),
+            const SizedBox(width: 8),
             FilledButton(
               style: FilledButton.styleFrom(
                 backgroundColor: _emerald,
@@ -417,13 +455,13 @@ class _NorthstarWorkflowV2PanelState
                           data: {
                             'title': titleCtrl.text.trim(),
                             'description': descCtrl.text.trim(),
-                            'skills': skillsCtrl.text
+                            'techStack': skillsCtrl.text
                                 .split(',')
                                 .map((s) => s.trim())
                                 .where((s) => s.isNotEmpty)
                                 .toList(),
                             if (linkCtrl.text.trim().isNotEmpty)
-                              'liveUrl': linkCtrl.text.trim(),
+                              'liveDemoUrl': linkCtrl.text.trim(),
                           },
                         );
                         if (ctx.mounted) Navigator.pop(ctx);
@@ -452,83 +490,84 @@ class _NorthstarWorkflowV2PanelState
     final sent = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-          title: const Text('Deliver Service Order'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: noteCtrl,
-                  maxLines: 3,
-                  decoration: const InputDecoration(
-                    labelText: 'Delivery note / Drive, Figma, GitHub or media links',
-                    border: OutlineInputBorder(),
-                  ),
+        builder: (ctx, setDialogState) => NorthstarModalCard(
+          title: 'Deliver Service Order',
+          subtitle: 'Attach delivery notes, Drive/Figma/GitHub links, or uploaded deliverables.',
+          icon: Icons.cloud_done_outlined,
+          body: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: noteCtrl,
+                maxLines: 3,
+                decoration: northstarFieldDecoration(
+                  ctx,
+                  labelText:
+                      'Delivery note / Drive, Figma, GitHub or media links',
                 ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: linkCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'Add Drive / Folder / PDF / Audio URL',
-                          isDense: true,
-                          border: OutlineInputBorder(),
-                        ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: linkCtrl,
+                      decoration: northstarFieldDecoration(
+                        ctx,
+                        labelText: 'Add Drive / Folder / PDF / Audio URL',
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    FilledButton.tonal(
-                      onPressed: () {
-                        final raw = linkCtrl.text.trim();
-                        if (raw.isEmpty) return;
-                        final normalized = raw.startsWith('http://') ||
-                                raw.startsWith('https://')
-                            ? raw
-                            : 'https://$raw';
-                        final provider = detectDeliverableProvider(normalized);
-                        setDialogState(() {
-                          staged.add(
-                            DeliverableAttachmentItem(
-                              name: provider,
-                              url: normalized,
-                              kind: classifyDeliverableKind(provider, normalized),
-                              provider: provider,
-                            ),
-                          );
-                          linkCtrl.clear();
-                        });
-                      },
-                      child: const Text('Add'),
-                    ),
-                  ],
-                ),
-                if (staged.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      for (int i = 0; i < staged.length; i++)
-                        InputChip(
-                          label: Text(staged[i].name),
-                          onDeleted: () =>
-                              setDialogState(() => staged.removeAt(i)),
-                        ),
-                    ],
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton.tonal(
+                    onPressed: () {
+                      final raw = linkCtrl.text.trim();
+                      if (raw.isEmpty) return;
+                      final normalized =
+                          raw.startsWith('http://') ||
+                              raw.startsWith('https://')
+                          ? raw
+                          : 'https://$raw';
+                      final provider = detectDeliverableProvider(normalized);
+                      setDialogState(() {
+                        staged.add(
+                          DeliverableAttachmentItem(
+                            name: provider,
+                            url: normalized,
+                            kind: classifyDeliverableKind(provider, normalized),
+                            provider: provider,
+                          ),
+                        );
+                        linkCtrl.clear();
+                      });
+                    },
+                    child: const Text('Add'),
                   ),
                 ],
+              ),
+              if (staged.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (int i = 0; i < staged.length; i++)
+                      InputChip(
+                        label: Text(staged[i].name),
+                        onDeleted: () =>
+                            setDialogState(() => staged.removeAt(i)),
+                      ),
+                  ],
+                ),
               ],
-            ),
+            ],
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
               child: const Text('Cancel'),
             ),
+            const SizedBox(width: 8),
             FilledButton(
               style: FilledButton.styleFrom(
                 backgroundColor: _emerald,
@@ -550,13 +589,19 @@ class _NorthstarWorkflowV2PanelState
       await dio.post<dynamic>(
         '/freelance/service-orders/$orderId/deliver',
         data: {
-          'notes': note.isNotEmpty ? note : 'Delivered ${staged.length} attachment(s).',
+          'notes': note.isNotEmpty
+              ? note
+              : 'Delivered ${staged.length} attachment(s).',
           'files': staged.map((e) => e.toJson()).toList(),
         },
       );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Deliverable sent! 7-day auto-approve protection active.')),
+          const SnackBar(
+            content: Text(
+              'Deliverable sent! 7-day auto-approve protection active.',
+            ),
+          ),
         );
       }
       await _loadAll();
@@ -578,58 +623,71 @@ class _NorthstarWorkflowV2PanelState
 
     final sent = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-        title: const Text('Create Custom Offer'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: recipientCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Client @username, email, name, or User ID',
+      builder: (ctx) => NorthstarModalCard(
+        title: 'Create Custom Offer',
+        subtitle: 'Send a custom fixed-price offer directly to a client.',
+        icon: Icons.local_offer_outlined,
+        body: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: recipientCtrl,
+              decoration: northstarFieldDecoration(
+                ctx,
+                labelText: 'Client @username, email, name, or User ID',
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: titleCtrl,
+              decoration: northstarFieldDecoration(
+                ctx,
+                labelText: 'Offer title',
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: descCtrl,
+              maxLines: 3,
+              decoration: northstarFieldDecoration(
+                ctx,
+                labelText: 'Scope & deliverables',
+              ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: priceCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: northstarFieldDecoration(
+                      ctx,
+                      labelText: 'Price (₹)',
+                    ),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: titleCtrl,
-                decoration: const InputDecoration(labelText: 'Offer title'),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: descCtrl,
-                maxLines: 2,
-                decoration: const InputDecoration(labelText: 'Scope & deliverables'),
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: priceCtrl,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: 'Price (₹)'),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: TextField(
+                    controller: daysCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: northstarFieldDecoration(
+                      ctx,
+                      labelText: 'Days',
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: TextField(
-                      controller: daysCtrl,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: 'Days'),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
+                ),
+              ],
+            ),
+          ],
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
             child: const Text('Cancel'),
           ),
+          const SizedBox(width: 8),
           FilledButton(
             style: FilledButton.styleFrom(
               backgroundColor: _emerald,
@@ -675,7 +733,9 @@ class _NorthstarWorkflowV2PanelState
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Could not send custom offer — verify recipient @username, email, or name.'),
+            content: Text(
+              'Could not send custom offer — verify recipient @username, email, or name.',
+            ),
           ),
         );
       }
@@ -735,7 +795,9 @@ class _NorthstarWorkflowV2PanelState
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not update service order status.')),
+          const SnackBar(
+            content: Text('Could not update service order status.'),
+          ),
         );
       }
     }
@@ -826,7 +888,10 @@ class _NorthstarWorkflowV2PanelState
               Row(
                 children: [
                   ChoiceChip(
-                    label: const Text('Global', style: TextStyle(fontSize: 11.5)),
+                    label: const Text(
+                      'Global',
+                      style: TextStyle(fontSize: 11.5),
+                    ),
                     selected: _scope == 'GLOBAL',
                     selectedColor: _emeraldSoft,
                     onSelected: (_) {
@@ -836,7 +901,10 @@ class _NorthstarWorkflowV2PanelState
                   ),
                   const SizedBox(width: 6),
                   ChoiceChip(
-                    label: const Text('My Campus', style: TextStyle(fontSize: 11.5)),
+                    label: const Text(
+                      'My Campus',
+                      style: TextStyle(fontSize: 11.5),
+                    ),
                     selected: _scope == 'CAMPUS_ONLY',
                     selectedColor: _emeraldSoft,
                     onSelected: (_) {
@@ -853,9 +921,10 @@ class _NorthstarWorkflowV2PanelState
                 ],
               ),
               const SizedBox(height: 8),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
+              if (MediaQuery.sizeOf(context).width >= 760)
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
                   children: [
                     for (final tab in const [
                       (0, 'Explore Services'),
@@ -863,13 +932,15 @@ class _NorthstarWorkflowV2PanelState
                       (2, 'Custom Offers'),
                       (3, 'Portfolio & Level'),
                       (4, 'Workflow AI'),
-                    ]) ...[
+                    ])
                       ChoiceChip(
                         label: Text(
                           tab.$2,
                           style: TextStyle(
                             fontSize: 12,
-                            fontWeight: _subTab == tab.$1 ? FontWeight.w700 : FontWeight.w500,
+                            fontWeight: _subTab == tab.$1
+                                ? FontWeight.w700
+                                : FontWeight.w500,
                             color: _subTab == tab.$1 ? _emeraldDeep : textMain,
                           ),
                         ),
@@ -877,11 +948,43 @@ class _NorthstarWorkflowV2PanelState
                         selectedColor: _emeraldSoft,
                         onSelected: (_) => setState(() => _subTab = tab.$1),
                       ),
-                      const SizedBox(width: 6),
-                    ],
                   ],
+                )
+              else
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.only(right: 20),
+                  child: Row(
+                    children: [
+                      for (final tab in const [
+                        (0, 'Explore Services'),
+                        (1, 'Service Orders'),
+                        (2, 'Custom Offers'),
+                        (3, 'Portfolio & Level'),
+                        (4, 'Workflow AI'),
+                      ]) ...[
+                        ChoiceChip(
+                          label: Text(
+                            tab.$2,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: _subTab == tab.$1
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                              color: _subTab == tab.$1
+                                  ? _emeraldDeep
+                                  : textMain,
+                            ),
+                          ),
+                          selected: _subTab == tab.$1,
+                          selectedColor: _emeraldSoft,
+                          onSelected: (_) => setState(() => _subTab = tab.$1),
+                        ),
+                        const SizedBox(width: 6),
+                      ],
+                    ],
+                  ),
                 ),
-              ),
             ],
           ),
         ),
@@ -934,7 +1037,8 @@ class _NorthstarWorkflowV2PanelState
             filled: true,
             fillColor: card,
             prefixIcon: const Icon(Icons.search_rounded, size: 18),
-            hintText: 'Search Fiverr-style services (e.g., Flutter app, Figma UI)...',
+            hintText:
+                'Search Fiverr-style services (e.g., Flutter app, Figma UI)...',
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(16),
               borderSide: BorderSide(color: border),
@@ -978,7 +1082,11 @@ class _NorthstarWorkflowV2PanelState
             ),
             child: Column(
               children: [
-                const Icon(Icons.auto_awesome_outlined, size: 32, color: _emerald),
+                const Icon(
+                  Icons.auto_awesome_outlined,
+                  size: 32,
+                  color: _emerald,
+                ),
                 const SizedBox(height: 8),
                 Text(
                   'No services published in this category yet',
@@ -1009,7 +1117,9 @@ class _NorthstarWorkflowV2PanelState
           )
         else
           ...filtered.map((svc) {
-            final seller = svc['seller'] is Map ? svc['seller'] as Map : const {};
+            final seller = svc['seller'] is Map
+                ? svc['seller'] as Map
+                : const {};
             final packages = (svc['packages'] is List)
                 ? (svc['packages'] as List).whereType<Map>().toList()
                 : <Map>[];
@@ -1046,13 +1156,19 @@ class _NorthstarWorkflowV2PanelState
                             ),
                             Text(
                               '${seller['fullName'] ?? 'Specialist'} · ${svc['category'] ?? 'General'}',
-                              style: TextStyle(fontSize: 11.5, color: textMuted),
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: textMuted,
+                              ),
                             ),
                           ],
                         ),
                       ),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
                         decoration: BoxDecoration(
                           color: _emeraldSoft,
                           borderRadius: BorderRadius.circular(999),
@@ -1128,8 +1244,10 @@ class _NorthstarWorkflowV2PanelState
       children: _orders.map((ord) {
         final svc = ord['service'] is Map ? ord['service'] as Map : const {};
         final status = ord['status']?.toString() ?? '';
-        final isSeller = currentUserId != null && ord['sellerId'] == currentUserId;
-        final isBuyer = currentUserId != null && ord['buyerId'] == currentUserId;
+        final isSeller =
+            currentUserId != null && ord['sellerId'] == currentUserId;
+        final isBuyer =
+            currentUserId != null && ord['buyerId'] == currentUserId;
         return Container(
           margin: const EdgeInsets.only(bottom: 10),
           padding: const EdgeInsets.all(14),
@@ -1172,7 +1290,8 @@ class _NorthstarWorkflowV2PanelState
                   ),
                 ],
               ),
-              if ((ord['deliveryNotes']?.toString().trim().isNotEmpty ?? false) ||
+              if ((ord['deliveryNotes']?.toString().trim().isNotEmpty ??
+                      false) ||
                   (ord['deliveryFilesJson'] is List &&
                       (ord['deliveryFilesJson'] as List).isNotEmpty)) ...[
                 const SizedBox(height: 10),
@@ -1190,20 +1309,25 @@ class _NorthstarWorkflowV2PanelState
                   ),
                 ),
               ],
-              if ((isSeller && status != 'DELIVERED' && status != 'COMPLETED') ||
+              if ((isSeller &&
+                      status != 'DELIVERED' &&
+                      status != 'COMPLETED') ||
                   (isBuyer && status == 'DELIVERED')) ...[
                 const SizedBox(height: 10),
                 Wrap(
                   spacing: 8,
                   children: [
-                    if (isSeller && status != 'DELIVERED' && status != 'COMPLETED')
+                    if (isSeller &&
+                        status != 'DELIVERED' &&
+                        status != 'COMPLETED')
                       FilledButton(
                         style: FilledButton.styleFrom(
                           backgroundColor: _emerald,
                           foregroundColor: Colors.white,
                           visualDensity: VisualDensity.compact,
                         ),
-                        onPressed: () => _deliverServiceOrder(ord['id'].toString()),
+                        onPressed: () =>
+                            _deliverServiceOrder(ord['id'].toString()),
                         child: const Text('Deliver Work'),
                       ),
                     if (isBuyer && status == 'DELIVERED') ...[
@@ -1213,12 +1337,16 @@ class _NorthstarWorkflowV2PanelState
                           foregroundColor: Colors.white,
                           visualDensity: VisualDensity.compact,
                         ),
-                        onPressed: () => _reviewServiceOrder(ord['id'].toString(), true),
+                        onPressed: () =>
+                            _reviewServiceOrder(ord['id'].toString(), true),
                         child: const Text('Approve & Release'),
                       ),
                       OutlinedButton(
-                        style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
-                        onPressed: () => _reviewServiceOrder(ord['id'].toString(), false),
+                        style: OutlinedButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        onPressed: () =>
+                            _reviewServiceOrder(ord['id'].toString(), false),
                         child: const Text('Request Revision'),
                       ),
                     ],
@@ -1413,7 +1541,10 @@ class _NorthstarWorkflowV2PanelState
               ),
               child: SelectableText(
                 _aiOutput,
-                style: const TextStyle(fontSize: 12.5, color: Color(0xFF18181B)),
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  color: Color(0xFF18181B),
+                ),
               ),
             ),
           ],
@@ -1475,10 +1606,12 @@ class _NorthstarWorkflowV2PanelState
             final status = offer['status']?.toString() ?? 'PENDING';
             final isRecipient =
                 currentUserId != null && offer['recipientId'] == currentUserId;
-            final senderMap =
-                offer['sender'] is Map ? offer['sender'] as Map : const {};
-            final recipientMap =
-                offer['recipient'] is Map ? offer['recipient'] as Map : const {};
+            final senderMap = offer['sender'] is Map
+                ? offer['sender'] as Map
+                : const {};
+            final recipientMap = offer['recipient'] is Map
+                ? offer['recipient'] as Map
+                : const {};
             final partyLabel = isRecipient
                 ? 'From: ${senderMap['fullName'] ?? 'Specialist'}'
                 : 'To: ${recipientMap['fullName'] ?? 'Client'}';
@@ -1510,7 +1643,10 @@ class _NorthstarWorkflowV2PanelState
                             const SizedBox(height: 2),
                             Text(
                               '$partyLabel · $status · ${offer['deliveryDays'] ?? 5}d',
-                              style: TextStyle(fontSize: 11.5, color: textMuted),
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: textMuted,
+                              ),
                             ),
                           ],
                         ),
@@ -1524,7 +1660,8 @@ class _NorthstarWorkflowV2PanelState
                       ),
                     ],
                   ),
-                  if ((offer['description']?.toString().trim().isNotEmpty ?? false)) ...[
+                  if ((offer['description']?.toString().trim().isNotEmpty ??
+                      false)) ...[
                     const SizedBox(height: 6),
                     Text(
                       offer['description'].toString(),
@@ -1542,16 +1679,20 @@ class _NorthstarWorkflowV2PanelState
                             foregroundColor: Colors.white,
                             visualDensity: VisualDensity.compact,
                           ),
-                          onPressed: () =>
-                              _respondCustomOffer(offer['id'].toString(), 'ACCEPT'),
+                          onPressed: () => _respondCustomOffer(
+                            offer['id'].toString(),
+                            'ACCEPT',
+                          ),
                           child: const Text('Accept & Open Contract'),
                         ),
                         OutlinedButton(
                           style: OutlinedButton.styleFrom(
                             visualDensity: VisualDensity.compact,
                           ),
-                          onPressed: () =>
-                              _respondCustomOffer(offer['id'].toString(), 'DECLINE'),
+                          onPressed: () => _respondCustomOffer(
+                            offer['id'].toString(),
+                            'DECLINE',
+                          ),
                           child: const Text('Decline'),
                         ),
                       ],

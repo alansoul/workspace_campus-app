@@ -3,9 +3,17 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
+
 import '../../../../core/constants/app_colors.dart';
 import '../../data/models/chat_models.dart';
 import '../../data/services/chat_service.dart';
+import '../../data/services/rtc_provider_adapter.dart';
+
+const _defaultAudioCapture = lk.AudioCaptureOptions(
+  echoCancellation: true,
+  noiseSuppression: true,
+  autoGainControl: true,
+);
 
 lk.RoomOptions buildAdaptiveRoomOptions(CallNetworkProfile profile) {
   switch (profile) {
@@ -13,6 +21,7 @@ lk.RoomOptions buildAdaptiveRoomOptions(CallNetworkProfile profile) {
       return const lk.RoomOptions(
         adaptiveStream: true,
         dynacast: true,
+        defaultAudioCaptureOptions: _defaultAudioCapture,
         defaultCameraCaptureOptions: lk.CameraCaptureOptions(
           params: lk.VideoParametersPresets.h1080_169,
           maxFrameRate: 30,
@@ -35,6 +44,7 @@ lk.RoomOptions buildAdaptiveRoomOptions(CallNetworkProfile profile) {
       return const lk.RoomOptions(
         adaptiveStream: true,
         dynacast: true,
+        defaultAudioCaptureOptions: _defaultAudioCapture,
         defaultCameraCaptureOptions: lk.CameraCaptureOptions(
           params: lk.VideoParametersPresets.h216_169,
           maxFrameRate: 15,
@@ -42,10 +52,7 @@ lk.RoomOptions buildAdaptiveRoomOptions(CallNetworkProfile profile) {
         defaultVideoPublishOptions: lk.VideoPublishOptions(
           simulcast: true,
           degradationPreference: lk.DegradationPreference.maintainFramerate,
-          videoEncoding: lk.VideoEncoding(
-            maxBitrate: 220000,
-            maxFramerate: 15,
-          ),
+          videoEncoding: lk.VideoEncoding(maxBitrate: 220000, maxFramerate: 15),
         ),
         defaultAudioPublishOptions: lk.AudioPublishOptions(
           dtx: true,
@@ -57,6 +64,7 @@ lk.RoomOptions buildAdaptiveRoomOptions(CallNetworkProfile profile) {
       return const lk.RoomOptions(
         adaptiveStream: true,
         dynacast: true,
+        defaultAudioCaptureOptions: _defaultAudioCapture,
         defaultCameraCaptureOptions: lk.CameraCaptureOptions(
           params: lk.VideoParametersPresets.h180_169,
           maxFrameRate: 10,
@@ -64,10 +72,7 @@ lk.RoomOptions buildAdaptiveRoomOptions(CallNetworkProfile profile) {
         defaultVideoPublishOptions: lk.VideoPublishOptions(
           simulcast: false,
           degradationPreference: lk.DegradationPreference.maintainFramerate,
-          videoEncoding: lk.VideoEncoding(
-            maxBitrate: 100000,
-            maxFramerate: 10,
-          ),
+          videoEncoding: lk.VideoEncoding(maxBitrate: 100000, maxFramerate: 10),
         ),
         defaultAudioPublishOptions: lk.AudioPublishOptions(
           dtx: true,
@@ -80,6 +85,7 @@ lk.RoomOptions buildAdaptiveRoomOptions(CallNetworkProfile profile) {
       return const lk.RoomOptions(
         adaptiveStream: true,
         dynacast: true,
+        defaultAudioCaptureOptions: _defaultAudioCapture,
         defaultCameraCaptureOptions: lk.CameraCaptureOptions(
           params: lk.VideoParametersPresets.h720_169,
           maxFrameRate: 24,
@@ -114,14 +120,19 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
   final Map<String, lk.Room> _rooms = {};
   final Map<String, lk.EventsListener<lk.RoomEvent>> _listeners = {};
   final Set<String> _connectingSessions = {};
+  final Set<String> _reconnectingSessions = {};
   final Map<String, String> _sessionErrors = {};
   final Map<String, String> _sessionWarnings = {};
   final Map<String, lk.ConnectionQuality> _sessionQualities = {};
+  final Map<String, int> _poorSamplesBySession = {};
   final Map<String, bool> _wasHeldBySession = {};
   final Map<String, bool> _micMutedBySession = {};
   final Map<String, bool> _camOffBySession = {};
   final Map<String, bool> _screenShareBySession = {};
+  final RtcProviderAdapter _rtcAdapter = createRtcProviderAdapter();
   bool _frontCamera = true;
+  bool _speakerphoneOn = true;
+  bool _showDiagnostics = false;
 
   bool get _isWidgetTest {
     try {
@@ -148,7 +159,9 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
     final activeIds = activeEntries.map((c) => c.sessionId).toSet();
 
     // Dispose rooms that are no longer in activeCalls (leaveCall / call:ended)
-    final staleIds = _rooms.keys.where((id) => !activeIds.contains(id)).toList();
+    final staleIds = _rooms.keys
+        .where((id) => !activeIds.contains(id))
+        .toList();
     for (final staleId in staleIds) {
       await _disposeSingleRoom(staleId);
     }
@@ -166,7 +179,9 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
       if (_isWidgetTest || entry.token == null || entry.serverUrl == null) {
         _camOffBySession.putIfAbsent(
           sid,
-          () => !entry.isVideo || entry.networkProfile == CallNetworkProfile.audioOnly,
+          () =>
+              !entry.isVideo ||
+              entry.networkProfile == CallNetworkProfile.audioOnly,
         );
         continue;
       }
@@ -174,18 +189,29 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
       _connectingSessions.add(sid);
       _sessionErrors.remove(sid);
       _camOffBySession[sid] =
-          !entry.isVideo || entry.networkProfile == CallNetworkProfile.audioOnly;
+          !entry.isVideo ||
+          entry.networkProfile == CallNetworkProfile.audioOnly;
       _micMutedBySession[sid] = entry.isOnHold;
       if (mounted) setState(() {});
 
-      final room = lk.Room(roomOptions: buildAdaptiveRoomOptions(entry.networkProfile));
+      final room = lk.Room(
+        roomOptions: buildAdaptiveRoomOptions(entry.networkProfile),
+      );
       final listener = room.createListener();
       listener
         ..on<lk.RoomConnectedEvent>((_) {
           _connectingSessions.remove(sid);
+          _reconnectingSessions.remove(sid);
           if (mounted) setState(() {});
         })
+        ..on<lk.RoomReconnectingEvent>((_) {
+          if (mounted) setState(() => _reconnectingSessions.add(sid));
+        })
+        ..on<lk.RoomReconnectedEvent>((_) {
+          if (mounted) setState(() => _reconnectingSessions.remove(sid));
+        })
         ..on<lk.RoomDisconnectedEvent>((_) {
+          _reconnectingSessions.remove(sid);
           if (mounted) setState(() {});
         })
         ..on<lk.ParticipantConnectedEvent>((_) {
@@ -207,6 +233,20 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
         ..on<lk.ParticipantConnectionQualityUpdatedEvent>((ev) {
           if (ev.participant is lk.LocalParticipant && mounted) {
             setState(() => _sessionQualities[sid] = ev.connectionQuality);
+            if (ev.connectionQuality == lk.ConnectionQuality.poor &&
+                entry.networkProfile == CallNetworkProfile.auto) {
+              final count = (_poorSamplesBySession[sid] ?? 0) + 1;
+              _poorSamplesBySession[sid] = count;
+              if (count >= 3) {
+                _poorSamplesBySession[sid] = 0;
+                widget.chat.setCallNetworkProfile(
+                  sid,
+                  CallNetworkProfile.lowBandwidth,
+                );
+              }
+            } else {
+              _poorSamplesBySession[sid] = 0;
+            }
           }
         });
 
@@ -216,7 +256,8 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
       try {
         await room.connect(entry.serverUrl!, entry.token!);
         _connectingSessions.remove(sid);
-        final latestEntry = widget.chat.activeCalls
+        final latestEntry =
+            widget.chat.activeCalls
                 .where((c) => c.sessionId == sid)
                 .firstOrNull ??
             entry;
@@ -245,8 +286,7 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
             await room.localParticipant?.setCameraEnabled(true);
             camEnabled = true;
           } catch (_) {
-            mediaWarning ??=
-                'Camera permission blocked or busy. Connected in audio/listen mode.';
+            mediaWarning ??= 'Camera permission blocked or busy. Connected in audio/listen mode.';
           }
         }
 
@@ -344,7 +384,9 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
   Future<void> _toggleMic(String sessionId) async {
     final nextMuted = !(_micMutedBySession[sessionId] ?? false);
     try {
-      await _rooms[sessionId]?.localParticipant?.setMicrophoneEnabled(!nextMuted);
+      await _rooms[sessionId]?.localParticipant?.setMicrophoneEnabled(
+        !nextMuted,
+      );
       _micMutedBySession[sessionId] = nextMuted;
       if (!nextMuted) _sessionWarnings.remove(sessionId);
     } catch (e) {
@@ -421,16 +463,20 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
     final connecting = _connectingSessions.contains(focused.sessionId);
     final connectionError = _sessionErrors[focused.sessionId];
     final mediaWarning = _sessionWarnings[focused.sessionId];
-    final quality = _sessionQualities[focused.sessionId] ?? lk.ConnectionQuality.good;
+    final quality =
+        _sessionQualities[focused.sessionId] ?? lk.ConnectionQuality.good;
     final micMuted = _micMutedBySession[focused.sessionId] ?? focused.isOnHold;
     final camOff =
         _camOffBySession[focused.sessionId] ??
-        (!focused.isVideo || focused.networkProfile == CallNetworkProfile.audioOnly);
+        (!focused.isVideo ||
+            focused.networkProfile == CallNetworkProfile.audioOnly);
     final screenSharing = _screenShareBySession[focused.sessionId] ?? false;
 
-    final remoteParticipants = room?.remoteParticipants.values.toList() ?? const [];
+    final remoteParticipants =
+        room?.remoteParticipants.values.toList() ?? const [];
     final localParticipant = room?.localParticipant;
-    final isLowQuality = quality == lk.ConnectionQuality.poor ||
+    final isLowQuality =
+        quality == lk.ConnectionQuality.poor ||
         focused.networkProfile == CallNetworkProfile.lowBandwidth ||
         focused.networkProfile == CallNetworkProfile.audioOnly;
 
@@ -442,7 +488,10 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
             children: [
               // Top bar: Title + Connection Health + Network Quality + Minimize
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
                 decoration: const BoxDecoration(
                   color: Color(0xFF111B21),
                   border: Border(bottom: BorderSide(color: Color(0x1FFFFFFF))),
@@ -479,7 +528,10 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
                             '${focused.isOnHold ? " · ON HOLD" : ""}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(color: Colors.white70, fontSize: 11.5),
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 11.5,
+                            ),
                           ),
                         ],
                       ),
@@ -487,8 +539,8 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
                     PopupMenuButton<CallNetworkProfile>(
                       tooltip: 'Adaptive Network Profile',
                       initialValue: focused.networkProfile,
-                      onSelected: (profile) =>
-                          widget.chat.setCallNetworkProfile(focused.sessionId, profile),
+                      onSelected: (profile) => widget.chat
+                          .setCallNetworkProfile(focused.sessionId, profile),
                       itemBuilder: (context) => CallNetworkProfile.values
                           .map(
                             (p) => PopupMenuItem<CallNetworkProfile>(
@@ -498,7 +550,10 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
                           )
                           .toList(),
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
                         decoration: BoxDecoration(
                           color: Colors.white.withValues(alpha: 0.1),
                           borderRadius: BorderRadius.circular(14),
@@ -510,7 +565,9 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
                             Icon(
                               Icons.network_check_rounded,
                               size: 16,
-                              color: isLowQuality ? Colors.amber : Colors.greenAccent,
+                              color: isLowQuality
+                                  ? Colors.amber
+                                  : Colors.greenAccent,
                             ),
                             const SizedBox(width: 6),
                             Text(
@@ -527,13 +584,106 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
                     ),
                     const SizedBox(width: 6),
                     IconButton(
+                      tooltip: 'Call diagnostics',
+                      onPressed: () =>
+                          setState(() => _showDiagnostics = !_showDiagnostics),
+                      icon: Icon(
+                        Icons.analytics_outlined,
+                        color: _showDiagnostics
+                            ? const Color(0xFFD4FF52)
+                            : Colors.white70,
+                        size: 20,
+                      ),
+                    ),
+                    IconButton(
                       tooltip: 'Minimize call',
                       onPressed: () => widget.chat.setCallMinimized(true),
-                      icon: const Icon(Icons.picture_in_picture_alt_rounded, color: Colors.white),
+                      icon: const Icon(
+                        Icons.picture_in_picture_alt_rounded,
+                        color: Colors.white,
+                      ),
                     ),
                   ],
                 ),
               ),
+
+              if (_reconnectingSessions.contains(focused.sessionId))
+                Container(
+                  width: double.infinity,
+                  color: Colors.amber.shade800.withValues(alpha: 0.9),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 7,
+                  ),
+                  child: const Row(
+                    children: [
+                      SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      ),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Reconnecting WebRTC media stream smoothly...',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+              if (_showDiagnostics)
+                Container(
+                  width: double.infinity,
+                  color: const Color(0xFF0F172A),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 8,
+                  ),
+                  child: Wrap(
+                    spacing: 12,
+                    runSpacing: 4,
+                    children: [
+                      Text(
+                        '${_rtcAdapter.kind.name.toUpperCase()} · ${quality.name.toUpperCase()}',
+                        style: const TextStyle(
+                          color: Color(0xFFD4FF52),
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        'Profile: ${focused.networkProfile.shortLabel}',
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 11,
+                        ),
+                      ),
+                      Text(
+                        'Participants: ${remoteParticipants.length + 1}',
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 11,
+                        ),
+                      ),
+                      Text(
+                        'Audio: AEC ${_rtcAdapter.audioCaptureConfig.echoCancellation ? "ON" : "OFF"} · NS/AGC · DTX/RED',
+                        style: const TextStyle(
+                          color: Colors.greenAccent,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
 
               // Simultaneous Multi-Call Switcher Strip
               if (widget.chat.activeCalls.length > 1)
@@ -550,10 +700,14 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
                       final isFocused = entry.sessionId == focused.sessionId;
                       return ChoiceChip(
                         selected: isFocused,
-                        onSelected: (_) => widget.chat.switchFocusedCall(entry.sessionId),
+                        onSelected: (_) =>
+                            widget.chat.switchFocusedCall(entry.sessionId),
                         label: Text(
                           '${entry.title}${entry.isOnHold ? " (Hold)" : ""}',
-                          style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       );
                     },
@@ -567,15 +721,25 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
                 Container(
                   width: double.infinity,
                   color: Colors.amber.withValues(alpha: 0.16),
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 8,
+                  ),
                   child: Row(
                     children: [
-                      const Icon(Icons.signal_wifi_bad_rounded, color: Colors.amber, size: 18),
+                      const Icon(
+                        Icons.signal_wifi_bad_rounded,
+                        color: Colors.amber,
+                        size: 18,
+                      ),
                       const SizedBox(width: 8),
                       const Expanded(
                         child: Text(
                           'Weak network detected — switch to Low Bandwidth Safe (240p + RED audio) for stability.',
-                          style: TextStyle(color: Colors.amberAccent, fontSize: 12),
+                          style: TextStyle(
+                            color: Colors.amberAccent,
+                            fontSize: 12,
+                          ),
                         ),
                       ),
                       TextButton(
@@ -593,19 +757,31 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
                 Container(
                   width: double.infinity,
                   color: Colors.deepOrange.withValues(alpha: 0.25),
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 8,
+                  ),
                   child: Row(
                     children: [
-                      const Icon(Icons.pause_circle_outline_rounded, color: Colors.orangeAccent, size: 18),
+                      const Icon(
+                        Icons.pause_circle_outline_rounded,
+                        color: Colors.orangeAccent,
+                        size: 18,
+                      ),
                       const SizedBox(width: 8),
                       const Expanded(
                         child: Text(
                           'Call is currently on hold on this device.',
-                          style: TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w600),
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                       FilledButton.tonal(
-                        onPressed: () => widget.chat.toggleHoldCall(focused.sessionId),
+                        onPressed: () =>
+                            widget.chat.toggleHoldCall(focused.sessionId),
                         child: const Text('Resume'),
                       ),
                     ],
@@ -616,24 +792,35 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
                 Container(
                   width: double.infinity,
                   color: Colors.amber.withValues(alpha: 0.16),
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 8,
+                  ),
                   child: Row(
                     children: [
-                      const Icon(Icons.mic_off_rounded, color: Colors.amber, size: 18),
+                      const Icon(
+                        Icons.mic_off_rounded,
+                        color: Colors.amber,
+                        size: 18,
+                      ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           mediaWarning,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: Colors.amberAccent, fontSize: 12),
+                          style: const TextStyle(
+                            color: Colors.amberAccent,
+                            fontSize: 12,
+                          ),
                         ),
                       ),
                       TextButton(
                         onPressed: () => _retryMediaPermissions(
                           focused.sessionId,
                           focused.isVideo &&
-                              focused.networkProfile != CallNetworkProfile.audioOnly,
+                              focused.networkProfile !=
+                                  CallNetworkProfile.audioOnly,
                         ),
                         child: const Text('Retry'),
                       ),
@@ -658,32 +845,32 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
                         ),
                       )
                     : connectionError != null
-                        ? Center(
-                            child: Padding(
-                              padding: const EdgeInsets.all(24),
-                              child: Text(
-                                connectionError,
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(color: Colors.redAccent),
-                              ),
-                            ),
-                          )
-                        : focused.isDirect
-                            ? _buildOneToOneCinemaStage(
-                                focused,
-                                remoteParticipants.firstOrNull,
-                                localParticipant,
-                                camOff,
-                              )
-                            : _buildGroupGrid(
-                                remoteParticipants,
-                                localParticipant,
-                              ),
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Text(
+                            connectionError,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(color: Colors.redAccent),
+                          ),
+                        ),
+                      )
+                    : focused.isDirect
+                    ? _buildOneToOneCinemaStage(
+                        focused,
+                        remoteParticipants.firstOrNull,
+                        localParticipant,
+                        camOff,
+                      )
+                    : _buildGroupGrid(remoteParticipants, localParticipant),
               ),
 
               // Call Control Deck
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 14,
+                ),
                 decoration: const BoxDecoration(
                   color: Color(0xFF111B21),
                   border: Border(top: BorderSide(color: Color(0x1FFFFFFF))),
@@ -694,26 +881,45 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
                   runSpacing: 8,
                   children: [
                     _CallActionButton(
-                      icon: micMuted ? Icons.mic_off_rounded : Icons.mic_rounded,
+                      icon: micMuted
+                          ? Icons.mic_off_rounded
+                          : Icons.mic_rounded,
                       label: micMuted ? 'Unmute' : 'Mute',
                       active: !micMuted,
                       onPressed: () => _toggleMic(focused.sessionId),
                     ),
                     _CallActionButton(
-                      icon: camOff ? Icons.videocam_off_rounded : Icons.videocam_rounded,
+                      icon: camOff
+                          ? Icons.videocam_off_rounded
+                          : Icons.videocam_rounded,
                       label: camOff ? 'Start Cam' : 'Cam Off',
                       active: !camOff,
                       onPressed: () => _toggleCam(focused.sessionId),
                     ),
                     if (!kIsWeb &&
                         (defaultTargetPlatform == TargetPlatform.android ||
-                            defaultTargetPlatform == TargetPlatform.iOS))
+                            defaultTargetPlatform == TargetPlatform.iOS)) ...[
                       _CallActionButton(
                         icon: Icons.flip_camera_ios_rounded,
                         label: 'Flip',
                         active: true,
                         onPressed: () => _switchCamera(focused.sessionId),
                       ),
+                      _CallActionButton(
+                        icon: _speakerphoneOn
+                            ? Icons.volume_up_rounded
+                            : Icons.hearing_rounded,
+                        label: _speakerphoneOn ? 'Speaker' : 'Earpiece',
+                        active: _speakerphoneOn,
+                        onPressed: () async {
+                          final next = !_speakerphoneOn;
+                          setState(() => _speakerphoneOn = next);
+                          try {
+                            await lk.Hardware.instance.setSpeakerphoneOn(next);
+                          } catch (_) {}
+                        },
+                      ),
+                    ],
                     _CallActionButton(
                       icon: screenSharing
                           ? Icons.stop_screen_share_rounded
@@ -724,22 +930,31 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
                       onPressed: () => _toggleScreenShare(focused.sessionId),
                     ),
                     _CallActionButton(
-                      icon: focused.isOnHold ? Icons.play_arrow_rounded : Icons.pause_rounded,
+                      icon: focused.isOnHold
+                          ? Icons.play_arrow_rounded
+                          : Icons.pause_rounded,
                       label: focused.isOnHold ? 'Resume' : 'Hold',
                       active: !focused.isOnHold,
-                      onPressed: () => widget.chat.toggleHoldCall(focused.sessionId),
+                      onPressed: () =>
+                          widget.chat.toggleHoldCall(focused.sessionId),
                     ),
                     _CallActionButton(
                       icon: Icons.call_end_rounded,
                       label: 'Leave',
                       destructive: true,
-                      onPressed: () => widget.chat.leaveCall(focused.sessionId, endForAll: false),
+                      onPressed: () => widget.chat.leaveCall(
+                        focused.sessionId,
+                        endForAll: false,
+                      ),
                     ),
                     _CallActionButton(
                       icon: Icons.power_settings_new_rounded,
                       label: 'End All',
                       destructive: true,
-                      onPressed: () => widget.chat.leaveCall(focused.sessionId, endForAll: true),
+                      onPressed: () => widget.chat.leaveCall(
+                        focused.sessionId,
+                        endForAll: true,
+                      ),
                     ),
                   ],
                 ),
@@ -784,8 +999,14 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
                 ),
                 const SizedBox(height: 14),
                 Text(
-                  remote == null ? 'Waiting for ${entry.title} to join…' : '${remote.name} (Audio / Cam off)',
-                  style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600),
+                  remote == null
+                      ? 'Waiting for ${entry.title} to join…'
+                      : '${remote.name} (Audio / Cam off)',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ],
             ),
@@ -805,9 +1026,16 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
                 border: Border.all(color: Colors.white30, width: 1.5),
               ),
               child: localTrack != null && !camOff
-                  ? lk.VideoTrackRenderer(localTrack, fit: lk.VideoViewFit.cover)
+                  ? lk.VideoTrackRenderer(
+                      localTrack,
+                      fit: lk.VideoViewFit.cover,
+                    )
                   : const Center(
-                      child: Icon(Icons.person_rounded, color: Colors.white70, size: 36),
+                      child: Icon(
+                        Icons.person_rounded,
+                        color: Colors.white70,
+                        size: 36,
+                      ),
                     ),
             ),
           ),
@@ -820,10 +1048,7 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
     List<lk.RemoteParticipant> remotes,
     lk.LocalParticipant? local,
   ) {
-    final all = <lk.Participant>[
-      ?local,
-      ...remotes,
-    ];
+    final all = <lk.Participant>[?local, ...remotes];
     if (all.isEmpty) {
       return const Center(
         child: Text(
@@ -857,7 +1082,10 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
                   fit: StackFit.expand,
                   children: [
                     if (videoTrack != null)
-                      lk.VideoTrackRenderer(videoTrack, fit: lk.VideoViewFit.cover)
+                      lk.VideoTrackRenderer(
+                        videoTrack,
+                        fit: lk.VideoViewFit.cover,
+                      )
                     else
                       Center(
                         child: CircleAvatar(
@@ -865,7 +1093,10 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
                           backgroundColor: AppColors.accentEmerald,
                           child: Text(
                             p.name.isNotEmpty ? p.name[0].toUpperCase() : 'U',
-                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
                         ),
                       ),
@@ -873,14 +1104,20 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
                       left: 10,
                       bottom: 8,
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
                         decoration: BoxDecoration(
                           color: Colors.black54,
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Text(
                           p is lk.LocalParticipant ? '${p.name} (You)' : p.name,
-                          style: const TextStyle(color: Colors.white, fontSize: 11.5),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 11.5,
+                          ),
                         ),
                       ),
                     ),
@@ -954,7 +1191,10 @@ class FloatingCallDock extends StatelessWidget {
               if (chat.activeCalls.length > 1) ...[
                 const SizedBox(width: 6),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
                   decoration: BoxDecoration(
                     color: AppColors.accentTeal.withValues(alpha: 0.35),
                     borderRadius: BorderRadius.circular(8),
@@ -968,13 +1208,22 @@ class FloatingCallDock extends StatelessWidget {
               const SizedBox(width: 6),
               IconButton(
                 tooltip: 'Expand call',
-                icon: const Icon(Icons.open_in_full_rounded, color: Colors.white, size: 18),
+                icon: const Icon(
+                  Icons.open_in_full_rounded,
+                  color: Colors.white,
+                  size: 18,
+                ),
                 onPressed: () => chat.setCallMinimized(false),
               ),
               IconButton(
                 tooltip: 'Leave call',
-                icon: const Icon(Icons.call_end_rounded, color: Colors.redAccent, size: 18),
-                onPressed: () => chat.leaveCall(focused.sessionId, endForAll: false),
+                icon: const Icon(
+                  Icons.call_end_rounded,
+                  color: Colors.redAccent,
+                  size: 18,
+                ),
+                onPressed: () =>
+                    chat.leaveCall(focused.sessionId, endForAll: false),
               ),
             ],
           ),
@@ -1006,8 +1255,10 @@ class _CallActionButton extends StatelessWidget {
     final bg = destructive
         ? AppColors.error
         : (highlight
-            ? AppColors.accentEmerald
-            : (active ? Colors.white.withValues(alpha: 0.14) : Colors.white.withValues(alpha: 0.08)));
+              ? AppColors.accentEmerald
+              : (active
+                    ? Colors.white.withValues(alpha: 0.14)
+                    : Colors.white.withValues(alpha: 0.08)));
 
     return InkWell(
       borderRadius: BorderRadius.circular(14),

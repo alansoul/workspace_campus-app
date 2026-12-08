@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../../core/constants/app_colors.dart';
 import '../../../../shared/widgets/interactive_spline_chart.dart';
 import '../../data/models/freelance_models.dart';
 import '../../data/services/freelance_service.dart';
+import '../screens/freelancer_profile_editor_screen.dart';
+import '../screens/public_freelancer_profile_screen.dart';
+import 'northstar_modal_sheet.dart';
 
 void showNorthstarSnack(BuildContext context, String msg) {
   if (!context.mounted) return;
@@ -137,7 +141,9 @@ class _NorthstarClientPanelState extends ConsumerState<NorthstarClientPanel> {
                   );
                   if (context.mounted) {
                     showNorthstarSnack(
-                        context, err ?? 'Client company profile saved.');
+                      context,
+                      err ?? 'Client company profile saved.',
+                    );
                   }
                 },
                 child: const Text('Save Client Profile'),
@@ -203,7 +209,9 @@ class _NorthstarClientPanelState extends ConsumerState<NorthstarClientPanel> {
                         ),
                         Container(
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 3),
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
                           decoration: BoxDecoration(
                             color: card,
                             borderRadius: BorderRadius.circular(999),
@@ -231,42 +239,60 @@ class _NorthstarClientPanelState extends ConsumerState<NorthstarClientPanel> {
                         if (job.status == 'OPEN')
                           OutlinedButton(
                             onPressed: () async {
-                              final err =
-                                  await service.updateJobStatus(job.id, 'DRAFT');
+                              final err = await service.updateJobStatus(
+                                job.id,
+                                'DRAFT',
+                              );
                               if (context.mounted) {
                                 showNorthstarSnack(
-                                    context, err ?? 'Job paused to Draft.');
+                                  context,
+                                  err ?? 'Job paused to Draft.',
+                                );
                               }
                             },
-                            child: const Text('Pause',
-                                style: TextStyle(fontSize: 11)),
+                            child: const Text(
+                              'Pause',
+                              style: TextStyle(fontSize: 11),
+                            ),
                           )
                         else if (job.status != 'COMPLETED')
                           OutlinedButton(
                             onPressed: () async {
-                              final err =
-                                  await service.updateJobStatus(job.id, 'OPEN');
+                              final err = await service.updateJobStatus(
+                                job.id,
+                                'OPEN',
+                              );
                               if (context.mounted) {
                                 showNorthstarSnack(
-                                    context, err ?? 'Job reopened live.');
+                                  context,
+                                  err ?? 'Job reopened live.',
+                                );
                               }
                             },
-                            child: const Text('Reopen',
-                                style: TextStyle(fontSize: 11)),
+                            child: const Text(
+                              'Reopen',
+                              style: TextStyle(fontSize: 11),
+                            ),
                           ),
                         if (job.status != 'COMPLETED' &&
                             job.status != 'CANCELLED')
                           OutlinedButton(
                             onPressed: () async {
                               final err = await service.updateJobStatus(
-                                  job.id, 'COMPLETED');
+                                job.id,
+                                'COMPLETED',
+                              );
                               if (context.mounted) {
                                 showNorthstarSnack(
-                                    context, err ?? 'Marked Completed.');
+                                  context,
+                                  err ?? 'Marked Completed.',
+                                );
                               }
                             },
-                            child: const Text('Complete',
-                                style: TextStyle(fontSize: 11)),
+                            child: const Text(
+                              'Complete',
+                              style: TextStyle(fontSize: 11),
+                            ),
                           ),
                       ],
                     ),
@@ -314,7 +340,9 @@ class _NorthstarClientPanelState extends ConsumerState<NorthstarClientPanel> {
                       if (prop.matchScore != null)
                         Container(
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 3),
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
                           decoration: BoxDecoration(
                             color: const Color(0xFFD1FAE5),
                             borderRadius: BorderRadius.circular(999),
@@ -356,10 +384,14 @@ class _NorthstarClientPanelState extends ConsumerState<NorthstarClientPanel> {
                           OutlinedButton(
                             onPressed: () async {
                               final err = await service.updateProposalStatus(
-                                  prop.id, 'SHORTLISTED');
+                                prop.id,
+                                'SHORTLISTED',
+                              );
                               if (context.mounted) {
                                 showNorthstarSnack(
-                                    context, err ?? 'Applicant shortlisted.');
+                                  context,
+                                  err ?? 'Applicant shortlisted.',
+                                );
                               }
                             },
                             child: const Text('Shortlist'),
@@ -367,23 +399,28 @@ class _NorthstarClientPanelState extends ConsumerState<NorthstarClientPanel> {
                         OutlinedButton(
                           onPressed: () async {
                             final err = await service.updateProposalStatus(
-                                prop.id, 'DECLINED');
+                              prop.id,
+                              'DECLINED',
+                            );
                             if (context.mounted) {
                               showNorthstarSnack(
-                                  context, err ?? 'Applicant declined.');
+                                context,
+                                err ?? 'Applicant declined.',
+                              );
                             }
                           },
                           child: const Text('Decline'),
                         ),
                         FilledButton(
                           onPressed: () async {
-                            final err =
-                                await service.acceptJobProposal(prop.id);
+                            final err = await service.acceptJobProposal(
+                              prop.id,
+                            );
                             if (context.mounted) {
                               showNorthstarSnack(
-                                  context,
-                                  err ??
-                                      'Hired! Escrow contract & workroom created.');
+                                context,
+                                err ?? 'Hired! Escrow contract & workroom created.',
+                              );
                               if (err == null) widget.onContractCreated();
                             }
                           },
@@ -438,7 +475,9 @@ class _NorthstarTalentPanelState extends ConsumerState<NorthstarTalentPanel> {
                     child: Text(
                       person.fullName,
                       style: const TextStyle(
-                          fontSize: 18, fontWeight: FontWeight.w800),
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                   ),
                   Text(
@@ -455,7 +494,9 @@ class _NorthstarTalentPanelState extends ConsumerState<NorthstarTalentPanel> {
               Text(
                 '${person.headline} · ${person.experienceLevel} · ${person.averageRating.toStringAsFixed(1)} ★ (${person.completedJobs} jobs)',
                 style: TextStyle(
-                    fontSize: 12.5, color: AppColors.textMuted(context)),
+                  fontSize: 12.5,
+                  color: AppColors.textMuted(context),
+                ),
               ),
               if (person.bio.isNotEmpty) ...[
                 const SizedBox(height: 10),
@@ -466,29 +507,60 @@ class _NorthstarTalentPanelState extends ConsumerState<NorthstarTalentPanel> {
                 spacing: 6,
                 runSpacing: 6,
                 children: person.skills
-                    .map((s) => Chip(
-                        label: Text(s, style: const TextStyle(fontSize: 11))))
+                    .map(
+                      (s) => Chip(
+                        label: Text(s, style: const TextStyle(fontSize: 11)),
+                      ),
+                    )
                     .toList(),
               ),
               const SizedBox(height: 14),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  onPressed: () async {
-                    Navigator.pop(ctx);
-                    final err = await service.toggleSaveTalent(person.userId);
-                    if (mounted) {
-                      showNorthstarSnack(
-                          context, err ?? 'Shortlist updated cleanly.');
-                    }
-                  },
-                  icon: Icon(service.savedTalentUserIds.contains(person.userId)
-                      ? Icons.bookmark_remove_rounded
-                      : Icons.bookmark_add_rounded),
-                  label: Text(service.savedTalentUserIds.contains(person.userId)
-                      ? 'Remove from Shortlist'
-                      : 'Save to Hiring Shortlist'),
-                ),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => PublicFreelancerProfileScreen(
+                              slugOrUserId: person.userId,
+                            ),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.person_search_outlined, size: 17),
+                      label: const Text('Full Portfolio'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: () async {
+                        Navigator.pop(ctx);
+                        final err = await service.toggleSaveTalent(
+                          person.userId,
+                        );
+                        if (mounted) {
+                          showNorthstarSnack(
+                            context,
+                            err ?? 'Shortlist updated cleanly.',
+                          );
+                        }
+                      },
+                      icon: Icon(
+                        service.savedTalentUserIds.contains(person.userId)
+                            ? Icons.bookmark_remove_rounded
+                            : Icons.bookmark_add_rounded,
+                      ),
+                      label: Text(
+                        service.savedTalentUserIds.contains(person.userId)
+                            ? 'Saved'
+                            : 'Save Talent',
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -601,7 +673,10 @@ class _NorthstarTalentPanelState extends ConsumerState<NorthstarTalentPanel> {
                                 person.headline,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: TextStyle(fontSize: 12, color: textMuted),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: textMuted,
+                                ),
                               ),
                             ],
                           ),
@@ -609,11 +684,14 @@ class _NorthstarTalentPanelState extends ConsumerState<NorthstarTalentPanel> {
                         IconButton(
                           tooltip: isSaved ? 'Saved' : 'Save Specialist',
                           onPressed: () async {
-                            final err =
-                                await service.toggleSaveTalent(person.userId);
+                            final err = await service.toggleSaveTalent(
+                              person.userId,
+                            );
                             if (context.mounted) {
                               showNorthstarSnack(
-                                  context, err ?? 'Shortlist updated.');
+                                context,
+                                err ?? 'Shortlist updated.',
+                              );
                             }
                           },
                           icon: Icon(
@@ -631,22 +709,26 @@ class _NorthstarTalentPanelState extends ConsumerState<NorthstarTalentPanel> {
                       runSpacing: 6,
                       children: person.skills
                           .take(5)
-                          .map((s) => Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 8, vertical: 3),
-                                decoration: BoxDecoration(
-                                  color: AppColors.pastelSky(context),
-                                  borderRadius: BorderRadius.circular(8),
+                          .map(
+                            (s) => Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.pastelSky(context),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                s,
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: textMain,
                                 ),
-                                child: Text(
-                                  s,
-                                  style: TextStyle(
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: textMain,
-                                  ),
-                                ),
-                              ))
+                              ),
+                            ),
+                          )
                           .toList(),
                     ),
                     const SizedBox(height: 8),
@@ -696,36 +778,50 @@ class _NorthstarAgencyPanelState extends ConsumerState<NorthstarAgencyPanel> {
 
     await showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Launch Agency Studio'),
-        content: Column(
+      builder: (ctx) => NorthstarModalCard(
+        title: 'Launch Agency Studio',
+        subtitle:
+            'Create a shared team workspace for multi-specialist projects.',
+        icon: Icons.groups_rounded,
+        body: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
               controller: nameCtrl,
-              decoration: const InputDecoration(labelText: 'Agency Name'),
+              decoration: northstarFieldDecoration(
+                ctx,
+                labelText: 'Agency Name',
+              ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
             TextField(
               controller: slugCtrl,
-              decoration:
-                  const InputDecoration(labelText: 'Slug (e.g. northstar-labs)'),
+              decoration: northstarFieldDecoration(
+                ctx,
+                labelText: 'Slug (e.g. northstar-labs)',
+              ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
             TextField(
               controller: descCtrl,
-              decoration: const InputDecoration(labelText: 'Focus'),
+              decoration: northstarFieldDecoration(ctx, labelText: 'Focus'),
             ),
           ],
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          const SizedBox(width: 8),
           FilledButton(
             onPressed: () async {
               if (nameCtrl.text.trim().length < 2 ||
                   slugCtrl.text.trim().length < 2) {
-                showNorthstarSnack(context, 'Enter valid agency name and slug.');
+                showNorthstarSnack(
+                  context,
+                  'Enter valid agency name and slug.',
+                );
                 return;
               }
               Navigator.pop(ctx);
@@ -736,7 +832,9 @@ class _NorthstarAgencyPanelState extends ConsumerState<NorthstarAgencyPanel> {
               );
               if (mounted) {
                 showNorthstarSnack(
-                    context, err ?? 'Agency studio launched cleanly.');
+                  context,
+                  err ?? 'Agency studio launched cleanly.',
+                );
               }
             },
             child: const Text('Create'),
@@ -767,12 +865,16 @@ class _NorthstarAgencyPanelState extends ConsumerState<NorthstarAgencyPanel> {
       }
     }
 
-    final activeOrg = orgs.where((o) => o['id']?.toString() == _selectedOrgId).firstOrNull;
+    final activeOrg = orgs
+        .where((o) => o['id']?.toString() == _selectedOrgId)
+        .firstOrNull;
     final detailOrg =
         (service.selectedOrgDetail?['organization'] as Map<String, dynamic>?) ??
-            activeOrg;
+        activeOrg;
     final members = (detailOrg?['members'] is List)
-        ? (detailOrg!['members'] as List).whereType<Map<String, dynamic>>().toList()
+        ? (detailOrg!['members'] as List)
+              .whereType<Map<String, dynamic>>()
+              .toList()
         : const <Map<String, dynamic>>[];
 
     return Column(
@@ -897,9 +999,18 @@ class _NorthstarAgencyPanelState extends ConsumerState<NorthstarAgencyPanel> {
                     DropdownButton<String>(
                       value: _inviteRole,
                       items: const [
-                        DropdownMenuItem(value: 'MANAGER', child: Text('MANAGER')),
-                        DropdownMenuItem(value: 'MEMBER', child: Text('MEMBER')),
-                        DropdownMenuItem(value: 'FINANCE', child: Text('FINANCE')),
+                        DropdownMenuItem(
+                          value: 'MANAGER',
+                          child: Text('MANAGER'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'MEMBER',
+                          child: Text('MEMBER'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'FINANCE',
+                          child: Text('FINANCE'),
+                        ),
                       ],
                       onChanged: (v) {
                         if (v != null) setState(() => _inviteRole = v);
@@ -923,7 +1034,9 @@ class _NorthstarAgencyPanelState extends ConsumerState<NorthstarAgencyPanel> {
                         if (context.mounted) {
                           _inviteEmailCtrl.clear();
                           showNorthstarSnack(
-                              context, err ?? 'Collaborator invited.');
+                            context,
+                            err ?? 'Collaborator invited.',
+                          );
                         }
                       },
                       child: const Text('Send Invite'),
@@ -939,7 +1052,8 @@ class _NorthstarAgencyPanelState extends ConsumerState<NorthstarAgencyPanel> {
                       contentPadding: EdgeInsets.zero,
                       title: Text(u['fullName']?.toString() ?? 'Member'),
                       subtitle: Text(
-                          '${m['role']} · ${((m['revenueShareBps'] as num?)?.toDouble() ?? 0) / 100}% split'),
+                        '${m['role']} · ${((m['revenueShareBps'] as num?)?.toDouble() ?? 0) / 100}% split',
+                      ),
                     );
                   }),
                 ],
@@ -1030,11 +1144,13 @@ class _NorthstarInsightsProfilePanelState
                 children: [
                   _MetricMini(
                     label: 'Freelancer Win Rate',
-                    value: '${a.winRatePct}% (${a.acceptedProposals}/${a.proposalsSent})',
+                    value:
+                        '${a.winRatePct}% (${a.acceptedProposals}/${a.proposalsSent})',
                   ),
                   _MetricMini(
                     label: 'Client Hire Rate',
-                    value: '${a.clientConversionPct}% (${a.clientHiredCount}/${a.jobsPosted})',
+                    value:
+                        '${a.clientConversionPct}% (${a.clientHiredCount}/${a.jobsPosted})',
                   ),
                   _MetricMini(
                     label: 'Verified Earned',
@@ -1042,7 +1158,8 @@ class _NorthstarInsightsProfilePanelState
                   ),
                   _MetricMini(
                     label: 'Tracked Time / Rating',
-                    value: '${(a.loggedMinutes / 60).toStringAsFixed(1)}h · ${service.reviewsAverageRating.toStringAsFixed(1)} ★',
+                    value:
+                        '${(a.loggedMinutes / 60).toStringAsFixed(1)}h · ${service.reviewsAverageRating.toStringAsFixed(1)} ★',
                   ),
                 ],
               ),
@@ -1106,7 +1223,7 @@ class _NorthstarInsightsProfilePanelState
                 ...service.reviewsReceived.take(4).map((rev) {
                   final author =
                       (rev['author'] as Map<String, dynamic>?)?['fullName'] ??
-                          'User';
+                      'User';
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Text(
@@ -1129,15 +1246,75 @@ class _NorthstarInsightsProfilePanelState
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'Specialist Public Profile & Rate',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                  color: textMain,
-                ),
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Specialist Public Profile & Rate',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            color: textMain,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '${(service.profileCompleteness?['score'] as num?)?.toInt() ?? 30}% complete · Banner, bio, portfolio & 24+ social links',
+                          style: TextStyle(fontSize: 11.5, color: textMuted),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFF101010),
+                      foregroundColor: const Color(0xFFD4FF52),
+                    ),
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const FreelancerProfileEditorScreen(),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.tune_rounded, size: 16),
+                    label: const Text('Open Full Profile Editor'),
+                  ),
+                  if ((service.profileAccount?['id'] ?? '')
+                      .toString()
+                      .isNotEmpty)
+                    OutlinedButton.icon(
+                      onPressed: () {
+                        final slug =
+                            (service.freelancerProfile?['profileSlug'] ??
+                                    service.profileAccount?['username'] ??
+                                    service.profileAccount?['id'] ??
+                                    '')
+                                .toString();
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => PublicFreelancerProfileScreen(
+                              slugOrUserId: slug,
+                            ),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.visibility_outlined, size: 16),
+                      label: const Text('View Public Portfolio'),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
               TextField(
                 controller: _headlineCtrl,
                 decoration: const InputDecoration(
@@ -1203,7 +1380,9 @@ class _NorthstarInsightsProfilePanelState
                   );
                   if (context.mounted) {
                     showNorthstarSnack(
-                        context, err ?? 'Specialist profile saved.');
+                      context,
+                      err ?? 'Specialist profile saved.',
+                    );
                   }
                 },
                 child: const Text('Save Specialist Profile'),
@@ -1238,7 +1417,10 @@ class _MetricMini extends StatelessWidget {
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 10.5, color: AppColors.textMuted(context)),
+            style: TextStyle(
+              fontSize: 10.5,
+              color: AppColors.textMuted(context),
+            ),
           ),
           const SizedBox(height: 2),
           Text(
@@ -1327,7 +1509,10 @@ class _MilestoneBreakdownStrip extends StatelessWidget {
             ),
             Text(
               '$total milestones',
-              style: TextStyle(fontSize: 11, color: AppColors.textMuted(context)),
+              style: TextStyle(
+                fontSize: 11,
+                color: AppColors.textMuted(context),
+              ),
             ),
           ],
         ),
@@ -1395,7 +1580,10 @@ class _RateBarRow extends StatelessWidget {
           children: [
             Text(
               label,
-              style: TextStyle(fontSize: 11.5, color: AppColors.textMuted(context)),
+              style: TextStyle(
+                fontSize: 11.5,
+                color: AppColors.textMuted(context),
+              ),
             ),
             Text(
               '$safePct%',
