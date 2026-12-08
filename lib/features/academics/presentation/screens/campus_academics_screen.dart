@@ -111,7 +111,7 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
               ),
               ListTile(
                 leading: const Icon(Icons.upload_file_rounded),
-                title: const Text('Share Notes / PYQ URL'),
+                title: const Text('Upload Notes / PYQ File'),
                 onTap: () {
                   Navigator.pop(ctx);
                   showCreateNoteDialog(context, service);

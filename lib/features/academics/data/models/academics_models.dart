@@ -179,20 +179,32 @@ class TimetableDayModel {
 
   factory TimetableDayModel.fromJson(Map<String, dynamic> json) {
     final rawSlots = json['slots'];
-    final parsedSlots = rawSlots is List
+    final seen = <String>{};
+    final filtered = rawSlots is List
         ? rawSlots
             .whereType<Map<String, dynamic>>()
             .map(TimetableSlotModel.fromJson)
-            .where((s) => !RegExp(r'\b(lunch|recess|tea break|break)\b', caseSensitive: false)
-                .hasMatch(s.subjectName))
+            .where((s) {
+              if (RegExp(r'\b(lunch|recess|tea break|break)\b', caseSensitive: false)
+                  .hasMatch(s.subjectName)) {
+                return false;
+              }
+              final key =
+                  '${s.startTime.trim().toLowerCase()}::${s.subjectName.trim().toLowerCase()}';
+              if (seen.contains(key)) return false;
+              seen.add(key);
+              return true;
+            })
             .toList()
-        : const <TimetableSlotModel>[];
+        : <TimetableSlotModel>[];
+    filtered.sort((a, b) => a.startTime.compareTo(b.startTime));
+    final cappedSlots = filtered.take(8).toList(growable: false);
     final dayLabel = (json['day'] as String?) ?? 'Day';
     return TimetableDayModel(
       day: dayLabel,
       dateStr: (json['dateStr'] as String?) ?? '',
       isToday: _matchesCurrentWeekday(dayLabel),
-      slots: parsedSlots,
+      slots: cappedSlots,
     );
   }
 }

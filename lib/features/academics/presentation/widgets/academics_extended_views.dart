@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/utils/external_url_helper.dart';
 import '../../data/services/academics_service.dart';
@@ -438,22 +437,46 @@ class _AssignmentsSectionState extends State<AssignmentsSection> {
                   ],
                   const SizedBox(height: 10),
                   if (a.attachmentUrl != null && a.attachmentUrl!.isNotEmpty) ...[
-                    OutlinedButton.icon(
-                      onPressed: () async {
-                        final url = await widget.service
-                            .buildAuthorizedFileUrl(a.attachmentUrl!);
-                        if (context.mounted) {
-                          await openExternalUrlSafely(context, url,
-                              label: a.title);
-                        }
-                      },
-                      icon: const Icon(Icons.picture_as_pdf_rounded, size: 15),
-                      label: Text(
-                        a.attachments.isNotEmpty
-                            ? a.attachments.first
-                            : 'Open Attachment PDF',
-                        style: const TextStyle(fontSize: 11.5),
-                      ),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: () async {
+                            final url = await widget.service
+                                .buildAuthorizedFileUrl(a.attachmentUrl!);
+                            if (context.mounted) {
+                              await openExternalUrlSafely(context, url,
+                                  label: a.title);
+                            }
+                          },
+                          icon: const Icon(Icons.picture_as_pdf_rounded, size: 15),
+                          label: Text(
+                            a.attachments.isNotEmpty
+                                ? a.attachments.first
+                                : 'Open Attachment',
+                            style: const TextStyle(fontSize: 11.5),
+                          ),
+                        ),
+                        FilledButton.tonalIcon(
+                          onPressed: () async {
+                            final url = await widget.service
+                                .buildAuthorizedFileUrl(a.attachmentUrl!);
+                            if (context.mounted) {
+                              await downloadCampusFileSafely(
+                                context,
+                                widget.service.dio,
+                                url,
+                                fileName: a.attachments.isNotEmpty
+                                    ? a.attachments.first
+                                    : '${a.title}.pdf',
+                              );
+                            }
+                          },
+                          icon: const Icon(Icons.download_rounded, size: 15),
+                          label: const Text('Save', style: TextStyle(fontSize: 11.5)),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 6),
                   ],
@@ -644,22 +667,56 @@ class _NotesAndForumSectionState extends State<NotesAndForumSection> {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      FilledButton.tonalIcon(
-                        onPressed: () async {
-                          await widget.service.recordNoteDownload(n.id);
-                          final uri = Uri.tryParse(n.fileUrl);
-                          if (uri != null && await canLaunchUrl(uri)) {
-                            await launchUrl(uri,
-                                mode: LaunchMode.externalApplication);
-                          }
-                        },
-                        icon: const Icon(Icons.open_in_new_rounded, size: 15),
-                        label: const Text('Open', style: TextStyle(fontSize: 12)),
-                        style: FilledButton.styleFrom(
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(13),
+                      Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          FilledButton.tonalIcon(
+                            onPressed: () async {
+                              await widget.service.recordNoteDownload(n.id);
+                              final authorized = await widget.service
+                                  .buildAuthorizedFileUrl(n.fileUrl);
+                              if (context.mounted) {
+                                await openExternalUrlSafely(context, authorized,
+                                    label: n.title);
+                              }
+                            },
+                            icon: const Icon(Icons.open_in_new_rounded, size: 14),
+                            label: const Text('Open', style: TextStyle(fontSize: 11.5)),
+                            style: FilledButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(11),
+                              ),
+                            ),
                           ),
-                        ),
+                          const SizedBox(height: 4),
+                          OutlinedButton.icon(
+                            onPressed: () async {
+                              await widget.service.recordNoteDownload(n.id);
+                              final authorized = await widget.service
+                                  .buildAuthorizedFileUrl(n.fileUrl);
+                              if (context.mounted) {
+                                await downloadCampusFileSafely(
+                                  context,
+                                  widget.service.dio,
+                                  authorized,
+                                  fileName: n.title.endsWith('.pdf')
+                                      ? n.title
+                                      : '${n.title}.pdf',
+                                );
+                              }
+                            },
+                            icon: const Icon(Icons.download_rounded, size: 14),
+                            label: const Text('Save', style: TextStyle(fontSize: 11.5)),
+                            style: OutlinedButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(11),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),

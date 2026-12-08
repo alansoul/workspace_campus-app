@@ -1,9 +1,144 @@
 import 'dart:convert';
+import 'dart:typed_data';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/utils/device_file_picker_helper.dart';
 import '../../../../core/utils/external_url_helper.dart';
+import '../../data/models/academics_models.dart';
 import '../../data/services/academics_service.dart';
+
+Future<void> _showLostFoundPhotoDialog(
+  BuildContext context,
+  AcademicsService service,
+  LostFoundModel item,
+) async {
+  final rawUrl = (item.photoUrl ?? '').trim();
+  if (rawUrl.isEmpty) return;
+
+  final authorizedUrl = await service.buildAuthorizedFileUrl(rawUrl);
+  if (!context.mounted) return;
+
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) => Dialog(
+      insetPadding: const EdgeInsets.all(16),
+      backgroundColor: AppColors.card(ctx),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 520, maxHeight: 620),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 12, 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          item.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.textMain(ctx),
+                          ),
+                        ),
+                        Text(
+                          '${item.status} · ${item.location}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: AppColors.textMuted(ctx),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  FilledButton.tonalIcon(
+                    onPressed: () => downloadCampusFileSafely(
+                      ctx,
+                      service.dio,
+                      authorizedUrl,
+                      fileName: '${item.title.replaceAll(RegExp(r'\s+'), '_')}.jpg',
+                    ),
+                    icon: const Icon(Icons.download_rounded, size: 16),
+                    label: const Text('Save'),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close_rounded),
+                    onPressed: () => Navigator.of(ctx).pop(),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            Flexible(
+              child: Container(
+                color: Colors.black,
+                alignment: Alignment.center,
+                child: FutureBuilder<Response<List<int>>>(
+                  future: service.dio.get<List<int>>(
+                    authorizedUrl,
+                    options: Options(responseType: ResponseType.bytes),
+                  ),
+                  builder: (ctx, snap) {
+                    if (snap.connectionState == ConnectionState.waiting) {
+                      return const Padding(
+                        padding: EdgeInsets.all(36),
+                        child: CircularProgressIndicator(),
+                      );
+                    }
+                    final bytes = snap.data?.data;
+                    if (bytes != null && bytes.isNotEmpty) {
+                      return InteractiveViewer(
+                        child: Image.memory(
+                          Uint8List.fromList(bytes),
+                          fit: BoxFit.contain,
+                        ),
+                      );
+                    }
+                    return Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.broken_image_outlined,
+                              size: 40, color: Colors.white54),
+                          const SizedBox(height: 10),
+                          const Text(
+                            'Could not load photo preview inside app.',
+                            style: TextStyle(color: Colors.white70, fontSize: 12.5),
+                          ),
+                          const SizedBox(height: 10),
+                          OutlinedButton.icon(
+                            onPressed: () => openExternalUrlSafely(
+                              ctx,
+                              authorizedUrl,
+                              label: item.title,
+                            ),
+                            icon: const Icon(Icons.open_in_new_rounded, size: 16),
+                            label: const Text('Open in Browser'),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
 
 /// 2-Step WhatsApp Selective Group Chat Importer (Excludes personal/DM chats)
 Future<void> showWhatsAppGroupImportDialog(
@@ -502,18 +637,37 @@ class _EnhancedLostFoundBoardState extends State<EnhancedLostFoundBoard> {
                         ),
                         const Spacer(),
                         if (item.photoUrl != null && item.photoUrl!.isNotEmpty)
-                          TextButton.icon(
-                            onPressed: () async {
-                              final url = await widget.service
-                                  .buildAuthorizedFileUrl(item.photoUrl!);
-                              if (context.mounted) {
-                                await openExternalUrlSafely(context, url,
-                                    label: item.title);
-                              }
-                            },
-                            icon: const Icon(Icons.image_outlined, size: 16),
-                            label: const Text('Photo',
-                                style: TextStyle(fontSize: 11.5)),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              TextButton.icon(
+                                onPressed: () => _showLostFoundPhotoDialog(
+                                  context,
+                                  widget.service,
+                                  item,
+                                ),
+                                icon: const Icon(Icons.image_outlined, size: 16),
+                                label: const Text('Photo',
+                                    style: TextStyle(fontSize: 11.5)),
+                              ),
+                              IconButton(
+                                tooltip: 'Download Photo',
+                                onPressed: () async {
+                                  final url = await widget.service
+                                      .buildAuthorizedFileUrl(item.photoUrl!);
+                                  if (context.mounted) {
+                                    await downloadCampusFileSafely(
+                                      context,
+                                      widget.service.dio,
+                                      url,
+                                      fileName:
+                                          '${item.title.replaceAll(RegExp(r'\s+'), '_')}.jpg',
+                                    );
+                                  }
+                                },
+                                icon: const Icon(Icons.download_rounded, size: 16),
+                              ),
+                            ],
                           ),
                       ],
                     ),

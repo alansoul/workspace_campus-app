@@ -755,7 +755,7 @@ class RichExamsBoard extends StatelessWidget {
                                           ? TextDecoration.lineThrough
                                           : null,
                                     )),
-                                Text('${p.subject} · ${p.labName} · ${p.dueInDaysText}',
+                                Text('${p.subject} · ${p.labName} · ${p.dueDateStr != null && p.dueDateStr!.isNotEmpty ? '${p.dueDateStr} · ' : ''}${p.dueInDaysText}',
                                     style:
                                         TextStyle(fontSize: 12, color: textMuted)),
                               ],
@@ -766,16 +766,38 @@ class RichExamsBoard extends StatelessWidget {
                       if (p.attachmentUrl != null && p.attachmentUrl!.isNotEmpty)
                         Padding(
                           padding: const EdgeInsets.only(left: 12, top: 4),
-                          child: OutlinedButton.icon(
-                            onPressed: () => _openAcademicAttachment(
-                              context,
-                              service,
-                              p.attachmentUrl!,
-                              p.attachmentName,
-                            ),
-                            icon: const Icon(Icons.picture_as_pdf_rounded, size: 15),
-                            label: Text(p.attachmentName ?? 'Open Lab Manual PDF',
-                                style: const TextStyle(fontSize: 11.5)),
+                          child: Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            children: [
+                              OutlinedButton.icon(
+                                onPressed: () => _openAcademicAttachment(
+                                  context,
+                                  service,
+                                  p.attachmentUrl!,
+                                  p.attachmentName,
+                                ),
+                                icon: const Icon(Icons.picture_as_pdf_rounded, size: 15),
+                                label: Text(p.attachmentName ?? 'Open Lab Manual',
+                                    style: const TextStyle(fontSize: 11.5)),
+                              ),
+                              FilledButton.tonalIcon(
+                                onPressed: () async {
+                                  final authorized = await service
+                                      .buildAuthorizedFileUrl(p.attachmentUrl!);
+                                  if (context.mounted) {
+                                    await downloadCampusFileSafely(
+                                      context,
+                                      service.dio,
+                                      authorized,
+                                      fileName: p.attachmentName ?? '${p.title}.pdf',
+                                    );
+                                  }
+                                },
+                                icon: const Icon(Icons.download_rounded, size: 15),
+                                label: const Text('Save', style: TextStyle(fontSize: 11.5)),
+                              ),
+                            ],
                           ),
                         ),
                     ],
@@ -900,19 +922,42 @@ class RichExamsBoard extends StatelessWidget {
                 if (effectiveNextUp.attachmentUrl != null &&
                     effectiveNextUp.attachmentUrl!.isNotEmpty) ...[
                   const SizedBox(height: 10),
-                  FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFFFBBF24),
-                      foregroundColor: const Color(0xFF0F172A),
-                    ),
-                    onPressed: () => _openAcademicAttachment(
-                      context,
-                      service,
-                      effectiveNextUp.attachmentUrl!,
-                      effectiveNextUp.attachmentName,
-                    ),
-                    icon: const Icon(Icons.picture_as_pdf_rounded, size: 16),
-                    label: Text(effectiveNextUp.attachmentName ?? 'Open Datesheet PDF'),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFFFBBF24),
+                          foregroundColor: const Color(0xFF0F172A),
+                        ),
+                        onPressed: () => _openAcademicAttachment(
+                          context,
+                          service,
+                          effectiveNextUp.attachmentUrl!,
+                          effectiveNextUp.attachmentName,
+                        ),
+                        icon: const Icon(Icons.picture_as_pdf_rounded, size: 16),
+                        label: Text(effectiveNextUp.attachmentName ?? 'Open Datesheet PDF'),
+                      ),
+                      FilledButton.tonalIcon(
+                        onPressed: () async {
+                          final authorized = await service
+                              .buildAuthorizedFileUrl(effectiveNextUp.attachmentUrl!);
+                          if (context.mounted) {
+                            await downloadCampusFileSafely(
+                              context,
+                              service.dio,
+                              authorized,
+                              fileName: effectiveNextUp.attachmentName ??
+                                  '${effectiveNextUp.title}.pdf',
+                            );
+                          }
+                        },
+                        icon: const Icon(Icons.download_rounded, size: 16),
+                        label: const Text('Save PDF'),
+                      ),
+                    ],
                   ),
                 ],
               ],
@@ -1029,16 +1074,38 @@ class RichExamsBoard extends StatelessWidget {
                     if (ex.attachmentUrl != null &&
                         ex.attachmentUrl!.isNotEmpty) ...[
                       const SizedBox(height: 8),
-                      OutlinedButton.icon(
-                        onPressed: () => _openAcademicAttachment(
-                          context,
-                          service,
-                          ex.attachmentUrl!,
-                          ex.attachmentName,
-                        ),
-                        icon: const Icon(Icons.picture_as_pdf_rounded, size: 16),
-                        label: Text(ex.attachmentName ?? 'Download Datesheet PDF',
-                            style: const TextStyle(fontSize: 12)),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          OutlinedButton.icon(
+                            onPressed: () => _openAcademicAttachment(
+                              context,
+                              service,
+                              ex.attachmentUrl!,
+                              ex.attachmentName,
+                            ),
+                            icon: const Icon(Icons.picture_as_pdf_rounded, size: 16),
+                            label: Text(ex.attachmentName ?? 'Open Datesheet',
+                                style: const TextStyle(fontSize: 12)),
+                          ),
+                          FilledButton.tonalIcon(
+                            onPressed: () async {
+                              final authorized = await service
+                                  .buildAuthorizedFileUrl(ex.attachmentUrl!);
+                              if (context.mounted) {
+                                await downloadCampusFileSafely(
+                                  context,
+                                  service.dio,
+                                  authorized,
+                                  fileName: ex.attachmentName ?? '${ex.title}.pdf',
+                                );
+                              }
+                            },
+                            icon: const Icon(Icons.download_rounded, size: 16),
+                            label: const Text('Save PDF', style: TextStyle(fontSize: 12)),
+                          ),
+                        ],
                       ),
                     ],
                   ],
