@@ -707,10 +707,9 @@ class ChatService extends ChangeNotifier {
       final actorId = data['actorUserId'] as String?;
       messages = messages.map((m) {
         if (m.id != msgId && m.eventCard?.id != updated.id) return m;
-        final preservedResponse =
-            actorId != null && actorId == circleMe?.userId
-                ? updated.myResponse
-                : m.eventCard?.myResponse;
+        final preservedResponse = actorId != null && actorId == circleMe?.userId
+            ? updated.myResponse
+            : m.eventCard?.myResponse;
         return m.copyWith(
           eventCard: ChatEventCardModel(
             id: updated.id,
@@ -740,7 +739,9 @@ class ChatService extends ChangeNotifier {
     try {
       bool loadedFromCircle = false;
       try {
-        final convRes = await dio.get<dynamic>(ApiEndpoints.circleConversations);
+        final convRes = await dio.get<dynamic>(
+          ApiEndpoints.circleConversations,
+        );
         final convData = convRes.data;
         if (convData is Map<String, dynamic>) {
           final chData = convData['channels'];
@@ -2085,6 +2086,115 @@ class ChatService extends ChangeNotifier {
     _safeNotify();
   }
 
+  Future<List<Map<String, dynamic>>> searchLocations(
+    String query, {
+    int limit = 8,
+  }) async {
+    try {
+      final q = query.trim();
+      final res = await dio.get<dynamic>(
+        ApiEndpoints.circleLocationsSearch,
+        queryParameters: {if (q.isNotEmpty) 'q': q, 'limit': limit},
+      );
+      final data = res.data;
+      if (data is Map<String, dynamic> && data['results'] is List) {
+        return (data['results'] as List)
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList();
+      }
+    } catch (_) {
+      // Fallback handled cleanly in caller sheet
+    }
+    return const [];
+  }
+
+  Future<Map<String, dynamic>?> reverseLocation(double lat, double lng) async {
+    try {
+      final res = await dio.get<dynamic>(
+        ApiEndpoints.circleLocationsReverse,
+        queryParameters: {'lat': lat, 'lng': lng},
+      );
+      if (res.data is Map) {
+        return Map<String, dynamic>.from(res.data as Map);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<({int sentCount, String? error})> sendLocationShare({
+    required String label,
+    String address = '',
+    required double lat,
+    required double lng,
+    bool isLive = false,
+    int? accuracyMeters,
+    String? source,
+    bool includeCurrentChannel = true,
+    List<String> recipientUserIds = const [],
+    String? replyToId,
+  }) async {
+    final activeChannelId = includeCurrentChannel ? currentChannel?.id : null;
+    if ((activeChannelId == null || activeChannelId.isEmpty) &&
+        recipientUserIds.isEmpty) {
+      return (
+        sentCount: 0,
+        error: 'Select the current chat or at least one person.',
+      );
+    }
+
+    if (activeChannelId != null &&
+        activeChannelId.isNotEmpty &&
+        recipientUserIds.isEmpty) {
+      await sendMessage(
+        label,
+        replyToId: replyToId,
+        messageType: 'LOCATION',
+        metadata: {
+          'kind': 'LOCATION',
+          'label': label,
+          'address': address,
+          'lat': lat,
+          'lng': lng,
+          'isLive': isLive,
+          'accuracyMeters': ?accuracyMeters,
+          'source': ?source,
+        },
+      );
+      return (sentCount: 1, error: null);
+    }
+
+    try {
+      final res = await dio.post<dynamic>(
+        ApiEndpoints.circleLocationsSend,
+        data: {
+          'label': label,
+          'address': address,
+          'lat': lat,
+          'lng': lng,
+          'isLive': isLive,
+          'accuracyMeters': ?accuracyMeters,
+          'source': ?source,
+          if (activeChannelId != null && activeChannelId.isNotEmpty)
+            'channelId': activeChannelId,
+          if (recipientUserIds.isNotEmpty) 'recipientUserIds': recipientUserIds,
+          if (replyToId != null && replyToId.isNotEmpty) 'replyToId': replyToId,
+        },
+      );
+      final data = res.data;
+      final count = (data is Map && data['sentCount'] is num)
+          ? (data['sentCount'] as num).toInt()
+          : (recipientUserIds.length +
+                (activeChannelId != null && activeChannelId.isNotEmpty
+                    ? 1
+                    : 0));
+      await fetchRooms();
+      return (sentCount: count, error: null);
+    } catch (e) {
+      return (sentCount: 0, error: 'Could not send location: $e');
+    }
+  }
+
   Future<void> searchCircleMessages(String query, {String? channelId}) async {
     if (query.trim().isEmpty) {
       circleSearchHits = const [];
@@ -2876,7 +2986,9 @@ class ChatService extends ChangeNotifier {
         myPermissions: curr.myPermissions,
         categories: curr.categories,
         roles: curr.roles,
-        channels: curr.channels.map((ch) => ch.copyWith(unreadCount: 0)).toList(),
+        channels: curr.channels
+            .map((ch) => ch.copyWith(unreadCount: 0))
+            .toList(),
         members: curr.members,
       );
     }
@@ -2884,7 +2996,10 @@ class ChatService extends ChangeNotifier {
 
     if (_isDetachedTestClient) return;
     try {
-      await dio.post<dynamic>(ApiEndpoints.circleCommunityRead(communityId), data: {});
+      await dio.post<dynamic>(
+        ApiEndpoints.circleCommunityRead(communityId),
+        data: {},
+      );
     } catch (_) {
       // Best-effort offline tolerance
     }
@@ -3008,7 +3123,10 @@ class ChatService extends ChangeNotifier {
   Future<void> markStatusViewed(String statusId) async {
     if (_isDetachedTestClient) return;
     try {
-      await dio.post<dynamic>(ApiEndpoints.circleStatusView(statusId), data: {});
+      await dio.post<dynamic>(
+        ApiEndpoints.circleStatusView(statusId),
+        data: {},
+      );
     } catch (_) {}
   }
 
@@ -3019,11 +3137,17 @@ class ChatService extends ChangeNotifier {
     } catch (_) {}
   }
 
-  Future<void> toggleMuteStatusAuthor(String userId, {required bool mute}) async {
+  Future<void> toggleMuteStatusAuthor(
+    String userId, {
+    required bool mute,
+  }) async {
     if (_isDetachedTestClient) return;
     try {
       if (mute) {
-        await dio.post<dynamic>(ApiEndpoints.circleStatusMute(userId), data: {});
+        await dio.post<dynamic>(
+          ApiEndpoints.circleStatusMute(userId),
+          data: {},
+        );
       } else {
         await dio.delete<dynamic>(ApiEndpoints.circleStatusMute(userId));
       }

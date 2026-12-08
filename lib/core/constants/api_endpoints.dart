@@ -130,6 +130,9 @@ class ApiEndpoints {
       '/circle/calls/${Uri.encodeComponent(sessionId)}/leave';
   static const String circleSearchMessages = '/circle/search/messages';
   static const String circleSearchUsers = '/circle/search/users';
+  static const String circleLocationsSearch = '/circle/locations/search';
+  static const String circleLocationsReverse = '/circle/locations/reverse';
+  static const String circleLocationsSend = '/circle/locations/send';
 
   // Phase 3: Communities, Categories, Roles, Overrides, Invites, Moderation, Threads & Forums
   static const String circleCommunities = '/circle/communities';
