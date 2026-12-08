@@ -7,18 +7,18 @@
 
 | Status | File | What It Is For |
 | :--- | :--- | :--- |
-| `✏️ Edited` | [`lib/features/chat/presentation/widgets/adaptive_video_call_sheet.dart`](./lib/features/chat/presentation/widgets/adaptive_video_call_sheet.dart) | 🎨 UI widget |
-| `✏️ Edited` | [`lib/features/freelance/data/services/freelance_service.dart`](./lib/features/freelance/data/services/freelance_service.dart) | ✅ Service (FreelanceService) |
-| `✏️ Edited` | [`lib/features/freelance/presentation/screens/campus_freelance_screen.dart`](./lib/features/freelance/presentation/screens/campus_freelance_screen.dart) | 🎨 Screen UI (CampusFreelanceScreen) |
-| `✏️ Edited` | [`lib/features/freelance/presentation/widgets/deliverable_attachments_widgets.dart`](./lib/features/freelance/presentation/widgets/deliverable_attachments_widgets.dart) | 🎨 UI widget (DeliverableAttachmentItem) |
-| `✏️ Edited` | [`test/freelance_screen_test.dart`](./test/freelance_screen_test.dart) | 🧪 Tests |
+| `✏️ Edited` | [`android/app/src/main/AndroidManifest.xml`](./android/app/src/main/AndroidManifest.xml) | 📱 Android permissions, deep links & app name |
+| `✏️ Edited` | [`android/app/src/main/kotlin/in/edu/iiitnr/campus_mobile/MainActivity.kt`](./android/app/src/main/kotlin/in/edu/iiitnr/campus_mobile/MainActivity.kt) | Project file |
 | `✏️ Edited` | [`lib/core/constants/api_endpoints.dart`](./lib/core/constants/api_endpoints.dart) | ✅ Backend base URL & auth/university API routes |
+| `🆕 New` | [`lib/core/utils/device_location_helper.dart`](./lib/core/utils/device_location_helper.dart) | ✅ Dart module (DeviceLocationFix) |
+| `🆕 New` | [`lib/core/utils/device_location_helper_io.dart`](./lib/core/utils/device_location_helper_io.dart) | ✅ Dart module |
+| `🆕 New` | [`lib/core/utils/device_location_helper_stub.dart`](./lib/core/utils/device_location_helper_stub.dart) | ✅ Dart module (PlatformLocationResult) |
+| `✏️ Edited` | [`lib/features/chat/data/services/chat_service.dart`](./lib/features/chat/data/services/chat_service.dart) | ✅ Service (ChatService) |
+| `✏️ Edited` | [`lib/features/chat/presentation/widgets/northstar_circle_panels.dart`](./lib/features/chat/presentation/widgets/northstar_circle_panels.dart) | 🎨 UI widget |
+| `✏️ Edited` | [`lib/features/chat/presentation/widgets/rich_media_sheets.dart`](./lib/features/chat/presentation/widgets/rich_media_sheets.dart) | 🎨 UI widget |
+| `🆕 New` | [`test/location_sharing_test.dart`](./test/location_sharing_test.dart) | 🧪 Tests |
 | `🆕 New` | [`lib/core/utils/external_url_helper.dart`](./lib/core/utils/external_url_helper.dart) | ✅ Dart module |
 | `🆕 New` | [`lib/features/chat/data/services/rtc_provider_adapter.dart`](./lib/features/chat/data/services/rtc_provider_adapter.dart) | ✅ Dart module (RtcProviderKind) |
-| `🆕 New` | [`lib/features/freelance/presentation/screens/freelancer_profile_editor_screen.dart`](./lib/features/freelance/presentation/screens/freelancer_profile_editor_screen.dart) | 🎨 Screen UI |
-| `🆕 New` | [`lib/features/freelance/presentation/screens/public_freelancer_profile_screen.dart`](./lib/features/freelance/presentation/screens/public_freelancer_profile_screen.dart) | 🎨 Screen UI (PublicFreelancerProfileScreen) |
-| `✏️ Edited` | [`lib/features/freelance/presentation/widgets/northstar_contract_room_sheet.dart`](./lib/features/freelance/presentation/widgets/northstar_contract_room_sheet.dart) | 🎨 UI widget (NorthstarContractRoomPanel) |
-| `🆕 New` | [`lib/features/freelance/presentation/widgets/northstar_modal_sheet.dart`](./lib/features/freelance/presentation/widgets/northstar_modal_sheet.dart) | 🎨 Clean rounded white/dark modal card replacing dated Material AlertDialogs. |
 
 ---
 
@@ -44,6 +44,9 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   ├── theme/                                     # Feature module folder
 │   │   │   └── app_theme.dart                         # ✅ Dart module (ObsidianToggleAccent)
 │   │   └── utils/                                     # Feature module folder
+│   │       ├── device_location_helper_io.dart         # ✅ Dart module [New]
+│   │       ├── device_location_helper_stub.dart       # ✅ Dart module (PlatformLocationResult) [New]
+│   │       ├── device_location_helper.dart            # ✅ Dart module (DeviceLocationFix) [New]
 │   │       └── external_url_helper.dart               # ✅ Dart module [New]
 │   ├── features/                                      # Feature modules (active code only; empty scaffolds summarized below)
 │   │   ├── academics/                                 # Feature module folder
@@ -102,7 +105,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │   │   ├── models/                            # Data models
 │   │   │   │   │   └── chat_models.dart               # ✅ Model (ChatSenderModel)
 │   │   │   │   └── services/                          # API & platform services
-│   │   │   │       ├── chat_service.dart              # ✅ Service (ChatService)
+│   │   │   │       ├── chat_service.dart              # ✅ Service (ChatService) [Edited]
 │   │   │   │       └── rtc_provider_adapter.dart      # ✅ Dart module (RtcProviderKind) [New]
 │   │   │   └── presentation/                          # UI presentation layer
 │   │   │       ├── screens/                           # 🎨 Screen UI pages
@@ -111,9 +114,9 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │           ├── adaptive_video_call_sheet.dart   # 🎨 UI widget [Edited]
 │   │   │           ├── calls_and_status_widgets.dart  # 🎨 UI widget (FlutterCallsHistoryAndLinksSection)
 │   │   │           ├── commerce_event_widgets.dart    # 🎨 UI widget
-│   │   │           ├── northstar_circle_panels.dart   # 🎨 UI widget
+│   │   │           ├── northstar_circle_panels.dart   # 🎨 UI widget [Edited]
 │   │   │           ├── northstar_communities_workbench.dart   # 🎨 UI widget
-│   │   │           ├── rich_media_sheets.dart         # 🎨 UI widget
+│   │   │           ├── rich_media_sheets.dart         # 🎨 UI widget [Edited]
 │   │   │           ├── voice_note_widgets.dart        # 🎨 UI widget (FlutterVoiceRecorderBar)
 │   │   │           └── whatsapp_emoji_picker.dart     # 🎨 UI widget (_EmojiItem)
 │   │   ├── copilot/                                   # Feature module folder
@@ -184,6 +187,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   ├── desktop_theme_test.dart                        # 🧪 Tests (_SignedInFakeAuthRepository)
 │   ├── freelance_full_profile_and_rtc_test.dart       # 🧪 Tests [New]
 │   ├── freelance_screen_test.dart                     # 🧪 Tests [Edited]
+│   ├── location_sharing_test.dart                     # 🧪 Tests [New]
 │   ├── mochi_settings_test.dart                       # 🧪 Tests
 │   ├── university_pastel_test.dart                    # 🧪 Tests (_StudentFakeAuthRepo)
 │   └── widget_test.dart                               # 🧪 App boot & login screen smoke tests
@@ -210,7 +214,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   ├── security.yml                                   # ⚙️ Secret scan & client security hardening checks
 │   ├── stale.yml                                      # ⚙️ Closes stale issues/PRs
 │   └── sync-docs.yml                                  # ⚙️ Auto-updates this doc on PRs if files change
-├── android/app/src/main/AndroidManifest.xml           # 📱 Android permissions, deep links & app name
+├── android/app/src/main/AndroidManifest.xml           # 📱 Android permissions, deep links & app name [Edited]
 ├── android/app/src/main/res/xml/network_security_config.xml   # 🔒 Forces HTTPS (loopback allowed for OAuth)
 ├── windows/runner/resources/app_icon.ico              # 🖼️ Windows desktop app & taskbar icon
 └── web/manifest.json                                  # 🌐 Flutter Web / PWA app icon & name config

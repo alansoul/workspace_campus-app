@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/utils/device_location_helper.dart';
 import '../../data/models/chat_models.dart';
 import '../../data/services/chat_service.dart';
 import 'commerce_event_widgets.dart';
@@ -101,7 +105,7 @@ Future<void> showAttachmentTraySheet({
                   color: const Color(0xFF059669),
                   onTap: () async {
                     Navigator.of(sheetCtx).pop();
-                    await _showLocationSheet(
+                    await showLocationShareSheet(
                       context: context,
                       chat: chat,
                       replyToId: replyToId,
@@ -150,10 +154,7 @@ Future<void> showAttachmentTraySheet({
                   color: const Color(0xFF4F46E5),
                   onTap: () async {
                     Navigator.of(sheetCtx).pop();
-                    await showCreateEventDialog(
-                      context: context,
-                      chat: chat,
-                    );
+                    await showCreateEventDialog(context: context, chat: chat);
                   },
                 ),
                 _TrayOption(
@@ -492,11 +493,13 @@ Future<void> _showDocumentSheet({
   linkCtrl.dispose();
 }
 
-Future<void> _showLocationSheet({
+Future<void> showLocationShareSheet({
   required BuildContext context,
   required ChatService chat,
   String? replyToId,
   VoidCallback? onSentClearReply,
+  List<CircleSearchUserModel> preselectedUsers = const [],
+  Map<String, dynamic>? initialLocation,
 }) async {
   const presets = [
     (
@@ -524,7 +527,65 @@ Future<void> _showLocationSheet({
       lng: 81.7659,
     ),
   ];
-  final customLabelCtrl = TextEditingController();
+
+  final hasActiveChannel = chat.currentChannel != null;
+  int modeIndex = initialLocation != null
+      ? 2
+      : 0; // 0: My, 1: Search, 2: Coords
+  double? selectedLat = (initialLocation?['lat'] as num?)?.toDouble();
+  double? selectedLng = (initialLocation?['lng'] as num?)?.toDouble();
+  int? accuracyMeters = (initialLocation?['accuracyMeters'] as num?)?.toInt();
+  bool isLivePin = initialLocation?['isLive'] == true;
+  String sourceTag = isLivePin ? 'device_gps' : 'selected_pin';
+  bool locating = false;
+  bool searchingPlaces = false;
+  bool searchingUsers = false;
+  bool sending = false;
+  String? statusError;
+  bool includeCurrentChat =
+      hasActiveChannel && preselectedUsers.isEmpty && initialLocation == null;
+
+  final labelCtrl = TextEditingController(
+    text: initialLocation?['label']?.toString() ?? 'My Current Location',
+  );
+  final addressCtrl = TextEditingController(
+    text: initialLocation?['address']?.toString() ?? '',
+  );
+  final placeSearchCtrl = TextEditingController();
+  final manualInputCtrl = TextEditingController();
+  final latCtrl = TextEditingController(
+    text: selectedLat != null ? selectedLat.toString() : '',
+  );
+  final lngCtrl = TextEditingController(
+    text: selectedLng != null ? selectedLng.toString() : '',
+  );
+  final userSearchCtrl = TextEditingController();
+
+  List<Map<String, dynamic>> placeResults = [
+    for (final p in presets)
+      {
+        'label': p.label,
+        'address': p.address,
+        'lat': p.lat,
+        'lng': p.lng,
+        'source': 'landmark',
+      },
+  ];
+  final selectedRecipients = <CircleSearchUserModel>[...preselectedUsers];
+  Timer? placeDebounce;
+  Timer? userDebounce;
+
+  await chat.searchUsers('');
+  if (!context.mounted) {
+    labelCtrl.dispose();
+    addressCtrl.dispose();
+    placeSearchCtrl.dispose();
+    manualInputCtrl.dispose();
+    latCtrl.dispose();
+    lngCtrl.dispose();
+    userSearchCtrl.dispose();
+    return;
+  }
 
   await showModalBottomSheet<void>(
     context: context,
@@ -533,98 +594,705 @@ Future<void> _showLocationSheet({
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
-    builder: (ctx) => Padding(
-      padding: EdgeInsets.fromLTRB(
-        18,
-        14,
-        18,
-        MediaQuery.of(ctx).viewInsets.bottom + 20,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'Share Location',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: customLabelCtrl,
-            decoration: InputDecoration(
-              hintText: 'Custom spot label (optional)...',
-              isDense: true,
-              suffixIcon: IconButton(
-                icon: const Icon(Icons.send_rounded),
-                onPressed: () async {
-                  final label = customLabelCtrl.text.trim();
-                  if (label.isEmpty) return;
-                  await chat.sendMessage(
-                    label,
-                    replyToId: replyToId,
-                    messageType: 'LOCATION',
-                    metadata: {
-                      'kind': 'LOCATION',
-                      'label': label,
-                      'address': 'Shared campus pin',
-                      'lat': 21.1285,
-                      'lng': 81.7662,
-                    },
-                  );
-                  onSentClearReply?.call();
-                  if (ctx.mounted) Navigator.of(ctx).pop();
-                },
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          const Text(
-            'Quick Campus Landmarks',
-            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 6),
-          ...presets.map(
-            (loc) => ListTile(
-              dense: true,
-              leading: const CircleAvatar(
-                backgroundColor: Color(0xFF059669),
-                child: Icon(
-                  Icons.location_on_rounded,
-                  color: Colors.white,
-                  size: 18,
-                ),
-              ),
-              title: Text(
-                loc.label,
-                style: const TextStyle(fontWeight: FontWeight.w700),
-              ),
-              subtitle: Text(
-                loc.address,
-                style: const TextStyle(fontSize: 11.5),
-              ),
-              onTap: () async {
-                await chat.sendMessage(
-                  loc.label,
-                  replyToId: replyToId,
-                  messageType: 'LOCATION',
-                  metadata: {
-                    'kind': 'LOCATION',
-                    'label': loc.label,
-                    'address': loc.address,
-                    'lat': loc.lat,
-                    'lng': loc.lng,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setModalState) {
+        void selectPin({
+          required String label,
+          required String address,
+          required double lat,
+          required double lng,
+          required bool live,
+          int? accuracy,
+          required String source,
+        }) {
+          setModalState(() {
+            selectedLat = lat;
+            selectedLng = lng;
+            isLivePin = live;
+            accuracyMeters = accuracy;
+            sourceTag = source;
+            statusError = null;
+            labelCtrl.text = label;
+            addressCtrl.text = address;
+            latCtrl.text = lat.toStringAsFixed(6);
+            lngCtrl.text = lng.toStringAsFixed(6);
+          });
+        }
+
+        Future<void> detectMyLocation() async {
+          setModalState(() {
+            locating = true;
+            statusError = null;
+          });
+          final fix = await detectDeviceLocation(dio: chat.dio);
+          if (!ctx.mounted) return;
+          if (fix == null) {
+            setModalState(() {
+              locating = false;
+              statusError = 'GPS/Windows location unavailable. Search any city or paste coordinates/Maps link.';
+            });
+            return;
+          }
+          var resolvedLabel = fix.suggestedLabel ?? 'My Current Live Location';
+          var resolvedAddr = fix.suggestedAddress ?? 'Detected from device';
+          final rev = await chat.reverseLocation(fix.lat, fix.lng);
+          if (rev != null) {
+            final revLabel = rev['label']?.toString().trim();
+            final revAddr = rev['address']?.toString().trim();
+            if (revLabel != null && revLabel.isNotEmpty) {
+              resolvedLabel = revLabel;
+            }
+            if (revAddr != null && revAddr.isNotEmpty) {
+              resolvedAddr = revAddr;
+            }
+          }
+          if (!ctx.mounted) return;
+          selectPin(
+            label: resolvedLabel,
+            address: resolvedAddr,
+            lat: fix.lat,
+            lng: fix.lng,
+            live: true,
+            accuracy: fix.accuracyMeters?.round(),
+            source: fix.source,
+          );
+          setModalState(() => locating = false);
+        }
+
+        void runPlaceQuery(String q) {
+          placeDebounce?.cancel();
+          placeDebounce = Timer(const Duration(milliseconds: 280), () async {
+            if (!ctx.mounted) return;
+            final direct = parseCoordinatesOrMapUrl(q);
+            if (direct != null) {
+              final rev = await chat.reverseLocation(direct.lat, direct.lng);
+              if (!ctx.mounted) return;
+              setModalState(() {
+                placeResults = [
+                  {
+                    'label':
+                        rev?['label']?.toString() ??
+                        'Pinned (${direct.lat.toStringAsFixed(4)}, ${direct.lng.toStringAsFixed(4)})',
+                    'address':
+                        rev?['address']?.toString() ??
+                        '${direct.lat}, ${direct.lng}',
+                    'lat': direct.lat,
+                    'lng': direct.lng,
+                    'source': 'coordinates',
                   },
-                );
-                onSentClearReply?.call();
-                if (ctx.mounted) Navigator.of(ctx).pop();
-              },
+                ];
+                searchingPlaces = false;
+              });
+              return;
+            }
+            setModalState(() => searchingPlaces = true);
+            final hits = await chat.searchLocations(q);
+            if (!ctx.mounted) return;
+            setModalState(() {
+              searchingPlaces = false;
+              if (hits.isNotEmpty) {
+                placeResults = hits;
+              } else {
+                final ql = q.trim().toLowerCase();
+                placeResults = [
+                  for (final p in presets)
+                    if (ql.isEmpty ||
+                        p.label.toLowerCase().contains(ql) ||
+                        p.address.toLowerCase().contains(ql))
+                      {
+                        'label': p.label,
+                        'address': p.address,
+                        'lat': p.lat,
+                        'lng': p.lng,
+                        'source': 'landmark',
+                      },
+                ];
+              }
+            });
+          });
+        }
+
+        final canSend =
+            selectedLat != null &&
+            selectedLng != null &&
+            isValidLatLng(selectedLat!, selectedLng!) &&
+            (includeCurrentChat || selectedRecipients.isNotEmpty) &&
+            !sending;
+
+        final maxHeight = MediaQuery.of(ctx).size.height * 0.88;
+
+        return Padding(
+          padding: EdgeInsets.fromLTRB(
+            18,
+            14,
+            18,
+            MediaQuery.of(ctx).viewInsets.bottom + 18,
+          ),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: maxHeight),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.location_on_rounded,
+                        color: Color(0xFF059669),
+                      ),
+                      const SizedBox(width: 8),
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Share Location',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            Text(
+                              'My GPS location or any place worldwide to anyone',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.of(ctx).pop(),
+                        icon: const Icon(Icons.close_rounded),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  SegmentedButton<int>(
+                    segments: const [
+                      ButtonSegment(value: 0, label: Text('My Location')),
+                      ButtonSegment(value: 1, label: Text('Any Place')),
+                      ButtonSegment(value: 2, label: Text('Coords / Link')),
+                    ],
+                    selected: {modeIndex},
+                    onSelectionChanged: (s) =>
+                        setModalState(() => modeIndex = s.first),
+                  ),
+                  const SizedBox(height: 12),
+
+                  if (modeIndex == 0) ...[
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFF059669),
+                        ),
+                        onPressed: locating ? null : detectMyLocation,
+                        icon: locating
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Icon(Icons.my_location_rounded),
+                        label: Text(
+                          locating
+                              ? 'Detecting Current Location...'
+                              : 'Use My Current Location',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    const Text(
+                      'Quick Campus Landmarks',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    ...presets.map(
+                      (loc) => ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: const CircleAvatar(
+                          radius: 16,
+                          backgroundColor: Color(0xFF059669),
+                          child: Icon(
+                            Icons.location_on_rounded,
+                            color: Colors.white,
+                            size: 16,
+                          ),
+                        ),
+                        title: Text(
+                          loc.label,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        subtitle: Text(
+                          loc.address,
+                          style: const TextStyle(fontSize: 11.5),
+                        ),
+                        onTap: () => selectPin(
+                          label: loc.label,
+                          address: loc.address,
+                          lat: loc.lat,
+                          lng: loc.lng,
+                          live: false,
+                          source: 'landmark',
+                        ),
+                      ),
+                    ),
+                  ] else if (modeIndex == 1) ...[
+                    TextField(
+                      controller: placeSearchCtrl,
+                      onChanged: runPlaceQuery,
+                      decoration: InputDecoration(
+                        hintText: 'Search city, street, cafe, or paste Google Maps URL...',
+                        prefixIcon: const Icon(Icons.search_rounded),
+                        isDense: true,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    if (searchingPlaces)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 8),
+                        child: Center(
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                      )
+                    else
+                      ...placeResults.take(6).map((item) {
+                        final lat = (item['lat'] as num?)?.toDouble() ?? 0;
+                        final lng = (item['lng'] as num?)?.toDouble() ?? 0;
+                        final lbl = (item['label'] ?? 'Place').toString();
+                        final addr = (item['address'] ?? '').toString();
+                        return ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          leading: const CircleAvatar(
+                            radius: 16,
+                            backgroundColor: Color(0xFF059669),
+                            child: Icon(
+                              Icons.place_rounded,
+                              color: Colors.white,
+                              size: 16,
+                            ),
+                          ),
+                          title: Text(
+                            lbl,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          subtitle: Text(
+                            addr,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 11),
+                          ),
+                          trailing: Text(
+                            '${lat.toStringAsFixed(2)}, ${lng.toStringAsFixed(2)}',
+                            style: const TextStyle(
+                              fontSize: 10.5,
+                              fontFamily: 'monospace',
+                            ),
+                          ),
+                          onTap: () => selectPin(
+                            label: lbl,
+                            address: addr,
+                            lat: lat,
+                            lng: lng,
+                            live: false,
+                            source: (item['source'] ?? 'nominatim').toString(),
+                          ),
+                        );
+                      }),
+                  ] else ...[
+                    TextField(
+                      controller: manualInputCtrl,
+                      onChanged: (val) {
+                        final parsed = parseCoordinatesOrMapUrl(val);
+                        if (parsed != null) {
+                          selectPin(
+                            label: labelCtrl.text.trim().isNotEmpty
+                                ? labelCtrl.text.trim()
+                                : 'Pinned Location',
+                            address: addressCtrl.text.trim().isNotEmpty
+                                ? addressCtrl.text.trim()
+                                : '${parsed.lat}, ${parsed.lng}',
+                            lat: parsed.lat,
+                            lng: parsed.lng,
+                            live: false,
+                            source: 'map_link',
+                          );
+                        }
+                      },
+                      decoration: InputDecoration(
+                        labelText: 'Paste Google Maps URL or "lat, lng"',
+                        hintText: '28.6139, 77.2090',
+                        isDense: true,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: latCtrl,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                              signed: true,
+                            ),
+                            decoration: InputDecoration(
+                              labelText: 'Latitude',
+                              isDense: true,
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: TextField(
+                            controller: lngCtrl,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                              signed: true,
+                            ),
+                            decoration: InputDecoration(
+                              labelText: 'Longitude',
+                              isDense: true,
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        FilledButton(
+                          onPressed: () {
+                            final lat = double.tryParse(latCtrl.text.trim());
+                            final lng = double.tryParse(lngCtrl.text.trim());
+                            if (lat == null ||
+                                lng == null ||
+                                !isValidLatLng(lat, lng)) {
+                              setModalState(() {
+                                statusError = 'Enter valid lat (-90..90) and lng (-180..180).';
+                              });
+                              return;
+                            }
+                            selectPin(
+                              label: labelCtrl.text.trim().isNotEmpty
+                                  ? labelCtrl.text.trim()
+                                  : 'Pinned Location',
+                              address: addressCtrl.text.trim().isNotEmpty
+                                  ? addressCtrl.text.trim()
+                                  : '${lat.toStringAsFixed(5)}, ${lng.toStringAsFixed(5)}',
+                              lat: lat,
+                              lng: lng,
+                              live: false,
+                              source: 'manual_coords',
+                            );
+                          },
+                          child: const Text('Set'),
+                        ),
+                      ],
+                    ),
+                  ],
+
+                  if (statusError != null) ...[
+                    const SizedBox(height: 8),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: Colors.red.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        statusError!,
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          color: Colors.red,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+
+                  if (selectedLat != null && selectedLng != null) ...[
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF059669).withValues(alpha: 0.09),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: const Color(0xFF059669)
+                              .withValues(alpha: 0.35),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Text(
+                                isLivePin
+                                    ? 'Live Pin${accuracyMeters != null ? " (±${accuracyMeters}m)" : ""}'
+                                    : 'Selected Pin',
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF059669),
+                                ),
+                              ),
+                              const Spacer(),
+                              TextButton(
+                                style: TextButton.styleFrom(
+                                  padding: EdgeInsets.zero,
+                                  minimumSize: const Size(48, 24),
+                                ),
+                                onPressed: () {
+                                  launchUrl(
+                                    buildSafeGoogleMapsUri(
+                                      selectedLat!,
+                                      selectedLng!,
+                                    ),
+                                    mode: LaunchMode.externalApplication,
+                                  );
+                                },
+                                child: const Text(
+                                  'Preview Map',
+                                  style: TextStyle(fontSize: 11.5),
+                                ),
+                              ),
+                            ],
+                          ),
+                          TextField(
+                            controller: labelCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'Location title',
+                              isDense: true,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          TextField(
+                            controller: addressCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'Address / meeting note',
+                              isDense: true,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+
+                  const SizedBox(height: 10),
+                  const Text(
+                    'Send To (This Chat or Any Person)',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                  ),
+                  if (hasActiveChannel)
+                    CheckboxListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      value: includeCurrentChat,
+                      onChanged: (v) =>
+                          setModalState(() => includeCurrentChat = v ?? false),
+                      title: Text(
+                        'Current conversation (${chat.currentChannel?.name ?? "Chat"})',
+                        style: const TextStyle(fontSize: 12.5),
+                      ),
+                    ),
+                  TextField(
+                    controller: userSearchCtrl,
+                    onChanged: (val) {
+                      userDebounce?.cancel();
+                      userDebounce = Timer(
+                        const Duration(milliseconds: 220),
+                        () async {
+                          if (!ctx.mounted) return;
+                          setModalState(() => searchingUsers = true);
+                          await chat.searchUsers(val.trim());
+                          if (!ctx.mounted) return;
+                          setModalState(() => searchingUsers = false);
+                        },
+                      );
+                    },
+                    decoration: InputDecoration(
+                      hintText: 'Search any person by name or @username...',
+                      prefixIcon: const Icon(Icons.person_search_rounded),
+                      isDense: true,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                  if (selectedRecipients.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: selectedRecipients
+                          .map(
+                            (u) => InputChip(
+                              label: Text(
+                                u.fullName,
+                                style: const TextStyle(fontSize: 11.5),
+                              ),
+                              onDeleted: () => setModalState(
+                                () => selectedRecipients.removeWhere(
+                                  (x) => x.id == u.id,
+                                ),
+                              ),
+                            ),
+                          )
+                          .toList(),
+                    ),
+                  ],
+                  if (searchingUsers)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 6),
+                      child: LinearProgressIndicator(minHeight: 2),
+                    ),
+                  ...chat.directoryUsers.take(6).map((u) {
+                    final picked = selectedRecipients.any((x) => x.id == u.id);
+                    return CheckboxListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      value: picked,
+                      onChanged: (_) {
+                        setModalState(() {
+                          if (picked) {
+                            selectedRecipients.removeWhere((x) => x.id == u.id);
+                          } else {
+                            selectedRecipients.add(u);
+                          }
+                        });
+                      },
+                      title: Text(
+                        u.fullName,
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      subtitle: u.username.trim().isNotEmpty
+                          ? Text(
+                              '@${u.username}',
+                              style: const TextStyle(fontSize: 11),
+                            )
+                          : null,
+                    );
+                  }),
+
+                  const SizedBox(height: 12),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      TextButton(
+                        onPressed: () => Navigator.of(ctx).pop(),
+                        child: const Text('Cancel'),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFF008069),
+                        ),
+                        onPressed: canSend
+                            ? () async {
+                                setModalState(() => sending = true);
+                                final res = await chat.sendLocationShare(
+                                  label: labelCtrl.text.trim().isNotEmpty
+                                      ? labelCtrl.text.trim()
+                                      : 'Shared Location',
+                                  address: addressCtrl.text.trim(),
+                                  lat: selectedLat!,
+                                  lng: selectedLng!,
+                                  isLive: isLivePin,
+                                  accuracyMeters: accuracyMeters,
+                                  source: sourceTag,
+                                  includeCurrentChannel: includeCurrentChat,
+                                  recipientUserIds: selectedRecipients
+                                      .map((u) => u.id)
+                                      .toList(),
+                                  replyToId: replyToId,
+                                );
+                                if (!ctx.mounted) return;
+                                setModalState(() => sending = false);
+                                if (res.error != null) {
+                                  setModalState(() => statusError = res.error);
+                                } else {
+                                  onSentClearReply?.call();
+                                  Navigator.of(ctx).pop();
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          'Location sent to ${res.sentCount} conversation(s).',
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                }
+                              }
+                            : null,
+                        icon: sending
+                            ? const SizedBox(
+                                width: 14,
+                                height: 14,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Icon(Icons.send_rounded, size: 16),
+                        label: Text(
+                          selectedRecipients.isNotEmpty
+                              ? 'Send (${selectedRecipients.length + (includeCurrentChat ? 1 : 0)})'
+                              : 'Send Location',
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
-        ],
-      ),
+        );
+      },
     ),
   );
-  customLabelCtrl.dispose();
+
+  placeDebounce?.cancel();
+  userDebounce?.cancel();
+  labelCtrl.dispose();
+  addressCtrl.dispose();
+  placeSearchCtrl.dispose();
+  manualInputCtrl.dispose();
+  latCtrl.dispose();
+  lngCtrl.dispose();
+  userSearchCtrl.dispose();
 }
 
 Future<void> _showContactSheet({
@@ -1016,10 +1684,7 @@ class RichMessageCardWidget extends StatelessWidget {
       );
     }
     if (type == 'EVENT' && msg.eventCard != null) {
-      return FlutterEventCardWidget(
-        chat: chat,
-        event: msg.eventCard!,
-      );
+      return FlutterEventCardWidget(chat: chat, event: msg.eventCard!);
     }
     if (type == 'POLL' && msg.poll != null) {
       return _buildPollCard(context, msg.poll!);
@@ -1146,9 +1811,11 @@ class RichMessageCardWidget extends StatelessWidget {
     final lng = (meta['lng'] as num?)?.toDouble() ?? 0.0;
     final label = (meta['label'] as String?) ?? 'Shared location';
     final address = (meta['address'] as String?) ?? '';
+    final isLivePin = meta['isLive'] == true;
+    final accMeters = (meta['accuracyMeters'] as num?)?.toInt();
 
     return Container(
-      width: 230,
+      width: 256,
       margin: const EdgeInsets.only(bottom: 4),
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
@@ -1176,17 +1843,50 @@ class RichMessageCardWidget extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w800,
-                        color: isMe
-                            ? Colors.white
-                            : AppColors.textMain(context),
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w800,
+                              color: isMe
+                                  ? Colors.white
+                                  : AppColors.textMain(context),
+                            ),
+                          ),
+                        ),
+                        if (isLivePin)
+                          Container(
+                            margin: const EdgeInsets.only(left: 4),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: isMe
+                                  ? Colors.white24
+                                  : const Color(0xFF059669)
+                                        .withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              accMeters != null
+                                  ? 'LIVE ±${accMeters}m'
+                                  : 'LIVE',
+                              style: TextStyle(
+                                fontSize: 9,
+                                fontWeight: FontWeight.w800,
+                                color: isMe
+                                    ? Colors.white
+                                    : const Color(0xFF059669),
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                     if (address.isNotEmpty)
                       Text(
@@ -1200,38 +1900,131 @@ class RichMessageCardWidget extends StatelessWidget {
                               : AppColors.textMuted(context),
                         ),
                       ),
+                    Text(
+                      '${lat.toStringAsFixed(5)}, ${lng.toStringAsFixed(5)}',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontFamily: 'monospace',
+                        color: isMe
+                            ? Colors.white70
+                            : AppColors.textMuted(context),
+                      ),
+                    ),
                   ],
                 ),
               ),
             ],
           ),
           const SizedBox(height: 8),
-          InkWell(
-            onTap: () {
-              final uri = Uri.parse(
-                'https://www.google.com/maps?q=${lat.toStringAsFixed(6)},${lng.toStringAsFixed(6)}',
-              );
-              launchUrl(uri, mode: LaunchMode.externalApplication);
-            },
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  Icons.open_in_new_rounded,
-                  size: 13,
-                  color: isMe ? Colors.white : AppColors.accentEmerald,
-                ),
-                const SizedBox(width: 4),
-                Text(
-                  'Open in Maps',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
-                    color: isMe ? Colors.white : AppColors.accentEmerald,
+          Row(
+            children: [
+              Expanded(
+                child: InkWell(
+                  onTap: () {
+                    launchUrl(
+                      buildSafeGoogleMapsUri(lat, lng),
+                      mode: LaunchMode.externalApplication,
+                    );
+                  },
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.open_in_new_rounded,
+                        size: 13,
+                        color: isMe ? Colors.white : AppColors.accentEmerald,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        'Maps',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: isMe ? Colors.white : AppColors.accentEmerald,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ],
-            ),
+              ),
+              Expanded(
+                child: InkWell(
+                  onTap: () async {
+                    await Clipboard.setData(
+                      ClipboardData(
+                        text:
+                            '${lat.toStringAsFixed(6)}, ${lng.toStringAsFixed(6)}',
+                      ),
+                    );
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Coordinates copied to clipboard.'),
+                        ),
+                      );
+                    }
+                  },
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.copy_rounded,
+                        size: 13,
+                        color: isMe ? Colors.white70 : AppColors.textSecondary,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        'Copy',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: isMe
+                              ? Colors.white70
+                              : AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              Expanded(
+                child: InkWell(
+                  onTap: () {
+                    showLocationShareSheet(
+                      context: context,
+                      chat: chat,
+                      initialLocation: {
+                        'label': label,
+                        'address': address,
+                        'lat': lat,
+                        'lng': lng,
+                        'isLive': isLivePin,
+                        'accuracyMeters': accMeters,
+                      },
+                    );
+                  },
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.forward_to_inbox_rounded,
+                        size: 13,
+                        color: isMe ? Colors.white : AppColors.accentEmerald,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        'Share',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: isMe ? Colors.white : AppColors.accentEmerald,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),
