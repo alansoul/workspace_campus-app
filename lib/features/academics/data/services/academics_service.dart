@@ -421,6 +421,9 @@ class AcademicsService extends ChangeNotifier {
     String labName = 'Lab 1',
     String faculty = 'Faculty In-Charge',
     String dueInDaysText = 'Due this week',
+    String? dueDateStr,
+    String? attachmentName,
+    String? attachmentUrl,
   }) async {
     try {
       final res = await dio.post<dynamic>(
@@ -431,6 +434,12 @@ class AcademicsService extends ChangeNotifier {
           'labName': labName.trim(),
           'faculty': faculty.trim(),
           'dueInDaysText': dueInDaysText.trim(),
+          if (dueDateStr != null && dueDateStr.trim().isNotEmpty)
+            'dueDateStr': dueDateStr.trim(),
+          if (attachmentName != null && attachmentName.trim().isNotEmpty)
+            'attachmentName': attachmentName.trim(),
+          if (attachmentUrl != null && attachmentUrl.trim().isNotEmpty)
+            'attachmentUrl': attachmentUrl.trim(),
           'tags': ['Lab Manual'],
         },
       );
@@ -505,6 +514,8 @@ class AcademicsService extends ChangeNotifier {
     required String title,
     required String subject,
     required String fileUrl,
+    String category = 'Notes',
+    String? fileSize,
   }) async {
     try {
       final res = await dio.post<dynamic>(
@@ -515,6 +526,9 @@ class AcademicsService extends ChangeNotifier {
           'branch': selectedBranch,
           'semester': selectedSemester,
           'fileUrl': fileUrl.trim(),
+          'category': category.trim(),
+          if (fileSize != null && fileSize.trim().isNotEmpty)
+            'fileSize': fileSize.trim(),
         },
       );
       if (res.data is Map<String, dynamic>) {

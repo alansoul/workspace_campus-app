@@ -1,6 +1,8 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'file_download_helper.dart';
 
 const _placeholderFragments = [
   'drive.google.com/example-',
@@ -77,4 +79,51 @@ Future<bool> openExternalUrlSafely(
     );
   }
   return false;
+}
+
+/// Fetches file bytes via authenticated Dio client and saves directly to
+/// Downloads (Windows/Android), falling back to a signed ?download=1 browser link.
+Future<bool> downloadCampusFileSafely(
+  BuildContext context,
+  Dio dio,
+  String authorizedUrl, {
+  String fileName = 'campus-document.pdf',
+}) async {
+  final trimmed = authorizedUrl.trim();
+  if (trimmed.isEmpty || isPlaceholderExternalUrl(trimmed)) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No downloadable file is attached yet.')),
+      );
+    }
+    return false;
+  }
+
+  try {
+    final res = await dio.get<List<int>>(
+      trimmed,
+      options: Options(responseType: ResponseType.bytes),
+    );
+    final bytes = res.data;
+    if (bytes != null && bytes.isNotEmpty) {
+      final savedPath = await saveFileBytesLocally(fileName, bytes);
+      if (savedPath != null && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Saved to $savedPath'),
+            duration: const Duration(seconds: 4),
+          ),
+        );
+        return true;
+      }
+    }
+  } catch (_) {
+    // Fall back to direct ?download=1 browser download below
+  }
+
+  final downloadUrl = trimmed.contains('/api/chat/files/')
+      ? (trimmed.contains('?') ? '$trimmed&download=1' : '$trimmed?download=1')
+      : trimmed;
+  if (!context.mounted) return false;
+  return openExternalUrlSafely(context, downloadUrl, label: fileName);
 }

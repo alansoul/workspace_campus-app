@@ -3,6 +3,7 @@ import 'package:campus_mobile/features/academics/data/services/academics_service
 import 'package:campus_mobile/features/academics/presentation/screens/campus_academics_screen.dart';
 import 'package:campus_mobile/features/academics/presentation/widgets/academic_calendar_and_exams_widgets.dart';
 import 'package:campus_mobile/features/academics/presentation/widgets/academic_whatsapp_and_lostfound_widgets.dart';
+import 'package:campus_mobile/features/academics/presentation/widgets/academics_dialogs.dart';
 import 'package:campus_mobile/features/academics/presentation/widgets/academics_sidebar_sections.dart';
 import 'package:campus_mobile/features/academics/presentation/widgets/student_profile_full_view.dart';
 import 'package:dio/dio.dart';
@@ -265,6 +266,89 @@ void main() {
 
       expect(find.textContaining('21CSE1042'), findsNothing);
       expect(find.text('Privacy'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'TimetableDayModel caps Monday periods at 8 and profile Edit mode exposes full Experience/Awards CRUD',
+    (tester) async {
+      final parsedDay = TimetableDayModel.fromJson({
+        'day': 'Monday',
+        'slots': List.generate(
+          10,
+          (i) => {
+            'id': 's-$i',
+            'subjectName': i == 1 ? 'Calculus' : 'Course $i',
+            'startTime': i == 1 ? '09:00' : '${(9 + i).toString().padLeft(2, '0')}:00',
+            'endTime': '${(9 + i).toString().padLeft(2, '0')}:55',
+          },
+        )..[0]['subjectName'] = 'Calculus',
+      });
+      expect(parsedDay.slots.length, 8);
+
+      final service = _buildTestService();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: StudentProfileFullView(service: service),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      await tester.tap(find.text('Edit Info'));
+      await tester.pump();
+      await tester.tap(find.text('Experience'));
+      await tester.pump();
+      expect(find.text('Add Experience'), findsOneWidget);
+
+      await tester.tap(find.text('Awards'));
+      await tester.pump();
+      expect(find.text('Add Achievement'), findsOneWidget);
+
+      await tester.tap(find.text('Career'));
+      await tester.pump();
+      expect(find.text('Career Availability'), findsOneWidget);
+      expect(find.text('Add Interest'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'showCreateNoteDialog supports device file upload button and showCreatePracticalDialog shows Due Date picker',
+    (tester) async {
+      final service = _buildTestService();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (ctx) => Scaffold(
+              body: Column(
+                children: [
+                  ElevatedButton(
+                    onPressed: () => showCreateNoteDialog(ctx, service),
+                    child: const Text('Open Note Dialog'),
+                  ),
+                  ElevatedButton(
+                    onPressed: () => showCreatePracticalDialog(ctx, service),
+                    child: const Text('Open Practical Dialog'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Open Note Dialog'));
+      await tester.pumpAndSettle();
+      expect(find.text('Choose File from Device (PDF/PPT/Image)'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Open Practical Dialog'));
+      await tester.pumpAndSettle();
+      expect(find.text('Submission Due Date'), findsOneWidget);
     },
   );
 }

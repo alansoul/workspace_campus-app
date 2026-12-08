@@ -1,5 +1,7 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/utils/device_file_picker_helper.dart';
 import '../../data/models/academics_models.dart';
 import '../../data/services/academics_service.dart';
 
@@ -464,7 +466,10 @@ Future<void> showCreatePracticalDialog(
   final titleCtrl = TextEditingController();
   final subjectCtrl = TextEditingController();
   final labCtrl = TextEditingController(text: 'CS Lab 2');
+  final facultyCtrl = TextEditingController(text: 'Course Instructor');
   final dueCtrl = TextEditingController(text: 'Due in 5 days');
+  DateTime selectedDate = DateTime.now().add(const Duration(days: 5));
+  String dueDateStr = selectedDate.toIso8601String().split('T').first;
 
   await _showFormDialog(
     context: context,
@@ -483,14 +488,52 @@ Future<void> showCreatePracticalDialog(
           decoration: const InputDecoration(labelText: 'Subject'),
         ),
         const SizedBox(height: 10),
-        TextField(
-          controller: labCtrl,
-          decoration: const InputDecoration(labelText: 'Lab Room'),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: labCtrl,
+                decoration: const InputDecoration(labelText: 'Lab Room'),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: TextField(
+                controller: facultyCtrl,
+                decoration: const InputDecoration(labelText: 'Faculty'),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () async {
+            final picked = await showDatePicker(
+              context: ctx,
+              initialDate: selectedDate,
+              firstDate: DateTime(2024),
+              lastDate: DateTime(2032),
+            );
+            if (picked != null) {
+              setState(() {
+                selectedDate = picked;
+                dueDateStr = picked.toIso8601String().split('T').first;
+              });
+            }
+          },
+          child: InputDecorator(
+            decoration: const InputDecoration(
+              labelText: 'Submission Due Date',
+              suffixIcon: Icon(Icons.calendar_today_rounded, size: 17),
+            ),
+            child: Text(dueDateStr, style: const TextStyle(fontSize: 13.5)),
+          ),
         ),
         const SizedBox(height: 10),
         TextField(
           controller: dueCtrl,
-          decoration: const InputDecoration(labelText: 'Due Timeline'),
+          decoration: const InputDecoration(labelText: 'Timing / Record Note'),
         ),
       ],
     ),
@@ -502,13 +545,18 @@ Future<void> showCreatePracticalDialog(
         title: titleCtrl.text,
         subject: subjectCtrl.text,
         labName: labCtrl.text,
-        dueInDaysText: dueCtrl.text,
+        faculty: facultyCtrl.text,
+        dueInDaysText: dueCtrl.text.trim().isEmpty
+            ? 'Due $dueDateStr'
+            : dueCtrl.text,
+        dueDateStr: dueDateStr,
       );
     },
   );
   titleCtrl.dispose();
   subjectCtrl.dispose();
   labCtrl.dispose();
+  facultyCtrl.dispose();
   dueCtrl.dispose();
 }
 
@@ -612,14 +660,34 @@ Future<void> showCreateNoteDialog(
   final titleCtrl = TextEditingController();
   final subjectCtrl = TextEditingController();
   final urlCtrl = TextEditingController();
+  String category = 'Notes';
+  String? uploadedFileName;
+  String? uploadedFileSize;
+  bool uploading = false;
 
   await _showFormDialog(
     context: context,
-    title: 'Share Study Note / PYQ',
-    submitLabel: 'Upload Link',
+    title: 'Upload Study Note / PYQ',
+    submitLabel: 'Save Material',
     bodyBuilder: (ctx, setState) => Column(
       mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        DropdownButtonFormField<String>(
+          initialValue: category,
+          decoration: const InputDecoration(labelText: 'Category'),
+          items: const [
+            DropdownMenuItem(value: 'Notes', child: Text('Notes')),
+            DropdownMenuItem(value: 'Lectures', child: Text('Lectures')),
+            DropdownMenuItem(value: 'Assignments', child: Text('Assignments')),
+            DropdownMenuItem(value: 'Practicals', child: Text('Practicals')),
+            DropdownMenuItem(value: 'Question Papers', child: Text('Question Papers')),
+          ],
+          onChanged: (v) {
+            if (v != null) setState(() => category = v);
+          },
+        ),
+        const SizedBox(height: 10),
         TextField(
           controller: titleCtrl,
           decoration: const InputDecoration(labelText: 'Document Title'),
@@ -629,26 +697,103 @@ Future<void> showCreateNoteDialog(
           controller: subjectCtrl,
           decoration: const InputDecoration(labelText: 'Subject'),
         ),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          onPressed: uploading
+              ? null
+              : () async {
+                  final picked = await pickDeviceFile(
+                    dialogTitle: 'Select Study Material (PDF, DOC, PPT, Image)',
+                    extensions: const [
+                      'pdf',
+                      'doc',
+                      'docx',
+                      'ppt',
+                      'pptx',
+                      'png',
+                      'jpg',
+                      'jpeg',
+                    ],
+                  );
+                  if (picked == null) return;
+                  if (picked.sizeBytes > 12 * 1024 * 1024) {
+                    if (ctx.mounted) {
+                      ScaffoldMessenger.of(ctx).showSnackBar(
+                        const SnackBar(
+                            content: Text('File exceeds 12MB upload limit.')),
+                      );
+                    }
+                    return;
+                  }
+                  setState(() => uploading = true);
+                  final lower = picked.name.toLowerCase();
+                  final mimeType = lower.endsWith('.pdf')
+                      ? 'application/pdf'
+                      : lower.endsWith('.png')
+                          ? 'image/png'
+                          : (lower.endsWith('.jpg') || lower.endsWith('.jpeg'))
+                              ? 'image/jpeg'
+                              : 'application/octet-stream';
+                  final res = await service.uploadUniversityAsset(
+                    kind: 'academic_pdf',
+                    fileName: picked.name,
+                    mimeType: mimeType,
+                    base64Data: base64Encode(picked.bytes),
+                  );
+                  if (!ctx.mounted) return;
+                  setState(() {
+                    uploading = false;
+                    if (res != null && res['fileUrl'] != null) {
+                      urlCtrl.text = res['fileUrl'].toString();
+                      uploadedFileName = picked.name;
+                      final kb = (picked.sizeBytes / 1024).round();
+                      uploadedFileSize = kb >= 1024
+                          ? '${(picked.sizeBytes / (1024 * 1024)).toStringAsFixed(1)} MB'
+                          : '${kb < 1 ? 1 : kb} KB';
+                      if (titleCtrl.text.trim().isEmpty) {
+                        titleCtrl.text =
+                            picked.name.replaceAll(RegExp(r'\.[^.]+$'), '');
+                      }
+                    }
+                  });
+                },
+          icon: Icon(
+            uploading ? Icons.hourglass_top_rounded : Icons.upload_file_rounded,
+            size: 17,
+          ),
+          label: Text(
+            uploading
+                ? 'Uploading file to campus drive...'
+                : uploadedFileName != null
+                    ? 'Uploaded: $uploadedFileName ($uploadedFileSize)'
+                    : 'Choose File from Device (PDF/PPT/Image)',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
         const SizedBox(height: 10),
         TextField(
           controller: urlCtrl,
           decoration: const InputDecoration(
-            labelText: 'File URL (https://...)',
-            hintText: 'https://drive.google.com/...',
+            labelText: 'Uploaded URL or External Link (https://...)',
+            hintText: 'Auto-filled when you pick a file, or paste Drive URL',
           ),
         ),
       ],
     ),
     onSubmit: () async {
+      if (uploading) return 'Please wait for file upload to finish.';
       if (titleCtrl.text.trim().isEmpty ||
           subjectCtrl.text.trim().isEmpty ||
           !urlCtrl.text.trim().toLowerCase().startsWith('http')) {
-        return 'Enter title, subject, and valid https:// file URL.';
+        return 'Enter title, subject, and upload a file or paste a valid https:// URL.';
       }
       return service.createNote(
         title: titleCtrl.text,
         subject: subjectCtrl.text,
         fileUrl: urlCtrl.text,
+        category: category,
+        fileSize: uploadedFileSize,
       );
     },
   );

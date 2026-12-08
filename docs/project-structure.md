@@ -7,18 +7,18 @@
 
 | Status | File | What It Is For |
 | :--- | :--- | :--- |
+| `✏️ Edited` | [`lib/core/utils/external_url_helper.dart`](../lib/core/utils/external_url_helper.dart) | ✅ Dart module |
+| `🆕 New` | [`lib/core/utils/file_download_helper.dart`](../lib/core/utils/file_download_helper.dart) | ✅ Dart module |
+| `🆕 New` | [`lib/core/utils/file_download_helper_io.dart`](../lib/core/utils/file_download_helper_io.dart) | ✅ Dart module |
+| `🆕 New` | [`lib/core/utils/file_download_helper_stub.dart`](../lib/core/utils/file_download_helper_stub.dart) | ✅ Dart module |
 | `✏️ Edited` | [`lib/features/academics/data/models/academics_models.dart`](../lib/features/academics/data/models/academics_models.dart) | ✅ Model |
 | `✏️ Edited` | [`lib/features/academics/data/services/academics_service.dart`](../lib/features/academics/data/services/academics_service.dart) | ✅ Service (AcademicsService) |
 | `✏️ Edited` | [`lib/features/academics/presentation/screens/campus_academics_screen.dart`](../lib/features/academics/presentation/screens/campus_academics_screen.dart) | 🎨 Screen UI (CampusAcademicsScreen) |
 | `✏️ Edited` | [`lib/features/academics/presentation/widgets/academic_calendar_and_exams_widgets.dart`](../lib/features/academics/presentation/widgets/academic_calendar_and_exams_widgets.dart) | 🎨 UI widget (_AgendaEntry) |
-| `✏️ Edited` | [`lib/features/academics/presentation/widgets/academics_sidebar_sections.dart`](../lib/features/academics/presentation/widgets/academics_sidebar_sections.dart) | 🎨 Academic Hub Overview Bento — Clean summary + quick-launch tiles |
-| `✏️ Edited` | [`lib/features/academics/presentation/widgets/student_profile_full_view.dart`](../lib/features/academics/presentation/widgets/student_profile_full_view.dart) | 🎨 Complete 10-Section University Student Identity & Portfolio View (Mobile & Desktop) |
-| `✏️ Edited` | [`lib/features/copilot/presentation/screens/atlas_copilot_screen.dart`](../lib/features/copilot/presentation/screens/atlas_copilot_screen.dart) | 🎨 Screen UI (AtlasSidebarSection) |
-| `🆕 New` | [`test/academics_fixes_test.dart`](../test/academics_fixes_test.dart) | 🧪 Tests |
-| `✏️ Edited` | [`lib/core/constants/api_endpoints.dart`](../lib/core/constants/api_endpoints.dart) | ✅ Backend base URL & auth/university API routes |
-| `🆕 New` | [`lib/features/academics/presentation/widgets/academic_whatsapp_and_lostfound_widgets.dart`](../lib/features/academics/presentation/widgets/academic_whatsapp_and_lostfound_widgets.dart) | 🎨 2-Step WhatsApp Selective Group Chat Importer (Excludes personal/DM chats) |
+| `✏️ Edited` | [`lib/features/academics/presentation/widgets/academic_whatsapp_and_lostfound_widgets.dart`](../lib/features/academics/presentation/widgets/academic_whatsapp_and_lostfound_widgets.dart) | 🎨 UI widget |
+| `✏️ Edited` | [`lib/features/academics/presentation/widgets/academics_dialogs.dart`](../lib/features/academics/presentation/widgets/academics_dialogs.dart) | 🎨 UI widget |
 | `✏️ Edited` | [`lib/features/academics/presentation/widgets/academics_extended_views.dart`](../lib/features/academics/presentation/widgets/academics_extended_views.dart) | 🎨 UI widget (_EmptyStateCard) |
-| `✏️ Edited` | [`lib/features/admin/data/services/admin_service.dart`](../lib/features/admin/data/services/admin_service.dart) | ✅ Service (AdminUserRow) |
+| `✏️ Edited` | [`lib/features/academics/presentation/widgets/student_profile_full_view.dart`](../lib/features/academics/presentation/widgets/student_profile_full_view.dart) | 🎨 Complete 10-Section University Student Identity & Portfolio View (Mobile & Desktop) |
 
 ---
 
@@ -50,7 +50,10 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │       ├── device_location_helper_io.dart         # ✅ Dart module [New]
 │   │       ├── device_location_helper_stub.dart       # ✅ Dart module (PlatformLocationResult) [New]
 │   │       ├── device_location_helper.dart            # ✅ Dart module (DeviceLocationFix) [New]
-│   │       └── external_url_helper.dart               # ✅ Dart module [New]
+│   │       ├── external_url_helper.dart               # ✅ Dart module [Edited]
+│   │       ├── file_download_helper_io.dart           # ✅ Dart module [New]
+│   │       ├── file_download_helper_stub.dart         # ✅ Dart module [New]
+│   │       └── file_download_helper.dart              # ✅ Dart module [New]
 │   ├── features/                                      # Feature modules (active code only; empty scaffolds summarized below)
 │   │   ├── academics/                                 # Feature module folder
 │   │   │   ├── data/                                  # Data layer
@@ -63,8 +66,8 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │       │   └── campus_academics_screen.dart   # 🎨 Screen UI (CampusAcademicsScreen) [Edited]
 │   │   │       └── widgets/                           # 🎨 Reusable UI widgets
 │   │   │           ├── academic_calendar_and_exams_widgets.dart   # 🎨 UI widget (_AgendaEntry) [Edited]
-│   │   │           ├── academic_whatsapp_and_lostfound_widgets.dart   # 🎨 2-Step WhatsApp Selective Group Chat Importer (Excludes personal/DM chats) [New]
-│   │   │           ├── academics_dialogs.dart         # 🎨 UI widget
+│   │   │           ├── academic_whatsapp_and_lostfound_widgets.dart   # 🎨 UI widget [Edited]
+│   │   │           ├── academics_dialogs.dart         # 🎨 UI widget [Edited]
 │   │   │           ├── academics_extended_views.dart  # 🎨 UI widget (_EmptyStateCard) [Edited]
 │   │   │           ├── academics_sidebar_sections.dart   # 🎨 Academic Hub Overview Bento — Clean summary + quick-launch tiles [Edited]
 │   │   │           └── student_profile_full_view.dart   # 🎨 Complete 10-Section University Student Identity & Portfolio View (Mobile & Desktop) [Edited]
@@ -112,7 +115,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │   │   │   └── chat_models.dart               # ✅ Model (ChatSenderModel) [Edited]
 │   │   │   │   └── services/                          # API & platform services
 │   │   │   │       ├── chat_service.dart              # ✅ Service (ChatService) [Edited]
-│   │   │   │       └── rtc_provider_adapter.dart      # ✅ Dart module (RtcProviderKind) [New]
+│   │   │   │       └── rtc_provider_adapter.dart      # ✅ Dart module (RtcProviderKind)
 │   │   │   └── presentation/                          # UI presentation layer
 │   │   │       ├── screens/                           # 🎨 Screen UI pages
 │   │   │       │   └── campus_chat_screen.dart        # 🎨 Screen UI (CampusChatScreen) [Edited]
@@ -154,19 +157,19 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │   │   ├── models/                            # Data models
 │   │   │   │   │   └── freelance_models.dart          # ✅ Model (GigProposalModel)
 │   │   │   │   └── services/                          # API & platform services
-│   │   │   │       └── freelance_service.dart         # ✅ Service (FreelanceService) [Edited]
+│   │   │   │       └── freelance_service.dart         # ✅ Service (FreelanceService)
 │   │   │   └── presentation/                          # UI presentation layer
 │   │   │       ├── screens/                           # 🎨 Screen UI pages
-│   │   │       │   ├── campus_freelance_screen.dart   # 🎨 Screen UI (CampusFreelanceScreen) [Edited]
-│   │   │       │   ├── freelancer_profile_editor_screen.dart   # 🎨 Screen UI [New]
-│   │   │       │   └── public_freelancer_profile_screen.dart   # 🎨 Screen UI (PublicFreelancerProfileScreen) [New]
+│   │   │       │   ├── campus_freelance_screen.dart   # 🎨 Screen UI (CampusFreelanceScreen)
+│   │   │       │   ├── freelancer_profile_editor_screen.dart   # 🎨 Screen UI
+│   │   │       │   └── public_freelancer_profile_screen.dart   # 🎨 Screen UI (PublicFreelancerProfileScreen)
 │   │   │       └── widgets/                           # 🎨 Reusable UI widgets
-│   │   │           ├── deliverable_attachments_widgets.dart   # 🎨 UI widget (DeliverableAttachmentItem) [Edited]
-│   │   │           ├── northstar_contract_room_sheet.dart   # 🎨 UI widget (NorthstarContractRoomPanel) [Edited]
-│   │   │           ├── northstar_modal_sheet.dart     # 🎨 Clean rounded white/dark modal card replacing dated Material AlertDialogs. [New]
-│   │   │           ├── northstar_role_panels.dart     # 🎨 UI widget (NorthstarClientPanel) [Edited]
+│   │   │           ├── deliverable_attachments_widgets.dart   # 🎨 UI widget (DeliverableAttachmentItem)
+│   │   │           ├── northstar_contract_room_sheet.dart   # 🎨 UI widget (NorthstarContractRoomPanel)
+│   │   │           ├── northstar_modal_sheet.dart     # 🎨 Clean rounded white/dark modal card replacing dated Material AlertDialogs.
+│   │   │           ├── northstar_role_panels.dart     # 🎨 UI widget (NorthstarClientPanel)
 │   │   │           ├── northstar_web_nav.dart         # 🎨 UI widget (NorthstarSidebarItem)
-│   │   │           └── workflow_v2_panels.dart        # 🎨 Unified Upwork × Fiverr Mobile V2 Panel: [Edited]
+│   │   │           └── workflow_v2_panels.dart        # 🎨 Unified Upwork × Fiverr Mobile V2 Panel:
 │   │   └── settings/                                  # Feature module folder
 │   │       └── presentation/                          # UI presentation layer
 │   │           └── screens/                           # 🎨 Screen UI pages
@@ -186,8 +189,9 @@ campus_mobile/                                         # Flutter multi-platform 
 │   ├── core/                                          # Core security tests
 │   │   └── security_hardening_test.dart               # 🧪 Enforces HTTPS config, allowBackup=false & safe OAuth
 │   ├── academics_fixes_test.dart                      # 🧪 Tests [New]
-│   ├── academics_parity_and_profile_test.dart         # 🧪 Tests [New]
+│   ├── academics_parity_and_profile_test.dart         # 🧪 Tests [Edited]
 │   ├── academics_screen_test.dart                     # 🧪 Tests
+│   ├── adaptive_video_call_test.dart                  # 🧪 Tests [New]
 │   ├── admin_control_centre_test.dart                 # 🧪 Tests
 │   ├── atlas_copilot_test.dart                        # 🧪 Tests (_StudentTestAuthRepo)
 │   ├── auth_flow_test.dart                            # 🧪 Auth flow, OTP & onboarding widget tests
@@ -195,8 +199,8 @@ campus_mobile/                                         # Flutter multi-platform 
 │   ├── chat_screen_test.dart                          # 🧪 Tests (_StubAuthRepository)
 │   ├── desktop_performance_test.dart                  # 🧪 Tests (_SignedInDesktopUserRepo)
 │   ├── desktop_theme_test.dart                        # 🧪 Tests (_SignedInFakeAuthRepository)
-│   ├── freelance_full_profile_and_rtc_test.dart       # 🧪 Tests [New]
-│   ├── freelance_screen_test.dart                     # 🧪 Tests [Edited]
+│   ├── freelance_full_profile_and_rtc_test.dart       # 🧪 Tests
+│   ├── freelance_screen_test.dart                     # 🧪 Tests
 │   ├── location_sharing_test.dart                     # 🧪 Tests [New]
 │   ├── mochi_settings_test.dart                       # 🧪 Tests
 │   ├── university_pastel_test.dart                    # 🧪 Tests (_StudentFakeAuthRepo) [Edited]

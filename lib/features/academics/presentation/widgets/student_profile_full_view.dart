@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
@@ -881,13 +882,44 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
             style: TextStyle(color: textMuted, fontSize: 12.5),
           );
         }
+        final ocrJson = _profile?.ocrExtractedJson;
+        final ocrName = (ocrJson?['fullName'] ?? '').toString().trim();
+        final currentName = _fullNameCtrl.text.trim();
+        final hasNameMismatch =
+            ocrName.isNotEmpty &&
+            currentName.isNotEmpty &&
+            ocrName.toLowerCase() != currentName.toLowerCase();
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Verification Status: $status',
-                style: TextStyle(
-                    fontWeight: FontWeight.w800, fontSize: 14, color: textMain)),
-            const SizedBox(height: 8),
+            Text(
+              'Verification Status: $status',
+              style: TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 14,
+                color: status == 'APPROVED'
+                    ? const Color(0xFF10B981)
+                    : (status == 'PENDING' ? const Color(0xFFF59E0B) : textMain),
+              ),
+            ),
+            if (status == 'PENDING') ...[
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF59E0B).withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: const Color(0xFFF59E0B).withValues(alpha: 0.35),
+                  ),
+                ),
+                child: Text(
+                  'Why is status PENDING? Your ID card is uploaded and waiting for Campus Admin approval (Admin Console → Student ID Verifications). You do not need to submit repeatedly.',
+                  style: TextStyle(fontSize: 11.5, color: textMain),
+                ),
+              ),
+            ],
+            const SizedBox(height: 10),
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -895,33 +927,114 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
                 OutlinedButton.icon(
                   onPressed: () => _uploadAsset('student_id_front'),
                   icon: const Icon(Icons.badge_outlined, size: 17),
-                  label: Text((_idFrontUrl ?? '').isNotEmpty
-                      ? 'Replace Front ID ✓'
-                      : 'Upload Front ID *'),
+                  label: Text(
+                    (_idFrontUrl ?? '').isNotEmpty
+                        ? 'Replace Front ID ✓'
+                        : 'Upload Front ID *',
+                  ),
                 ),
                 OutlinedButton.icon(
                   onPressed: () => _uploadAsset('student_id_back'),
                   icon: const Icon(Icons.credit_card_outlined, size: 17),
-                  label: Text((_idBackUrl ?? '').isNotEmpty
-                      ? 'Replace Back ID ✓'
-                      : 'Upload Back ID'),
+                  label: Text(
+                    (_idBackUrl ?? '').isNotEmpty
+                        ? 'Replace Back ID ✓'
+                        : 'Upload Back ID',
+                  ),
                 ),
               ],
             ),
-            if (_profile?.ocrExtractedJson != null) ...[
+            if (ocrJson != null) ...[
               const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF0D9488).withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: const Color(0xFF0D9488).withValues(alpha: 0.3),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'OCR Detected Name: ${ocrName.isNotEmpty ? ocrName : "Not clearly read (Admin will inspect)"} · Roll: ${ocrJson['enrollmentNumber'] ?? '—'}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: textMain,
+                      ),
+                    ),
+                    if ((ocrJson['universityName'] ?? '').toString().isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 3),
+                        child: Text(
+                          'University: ${ocrJson['universityName']}',
+                          style: TextStyle(fontSize: 11.5, color: textMuted),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+            if (hasNameMismatch) ...[
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF59E0B).withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFF59E0B)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'ID Card Name Differs From Account',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 12,
+                        color: textMain,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Card says "$ocrName", while your account profile is "$currentName". An admin can verify manually, or tap below to sync your profile name:',
+                      style: TextStyle(fontSize: 11.5, color: textMuted),
+                    ),
+                    const SizedBox(height: 8),
+                    FilledButton.tonal(
+                      onPressed: _saving
+                          ? null
+                          : () {
+                              setState(() {
+                                _fullNameCtrl.text = ocrName;
+                              });
+                              unawaited(_save());
+                            },
+                      child: Text('Use "$ocrName" on Profile'),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            if ((_profile?.verificationNotes ?? '').trim().isNotEmpty) ...[
+              const SizedBox(height: 8),
               Text(
-                'OCR Detected: ${_profile!.ocrExtractedJson!['fullName'] ?? '—'} · ${_profile!.ocrExtractedJson!['enrollmentNumber'] ?? '—'}',
-                style: TextStyle(fontSize: 12, color: textMain),
+                'Review Notes: ${_profile!.verificationNotes}',
+                style: TextStyle(fontSize: 11.5, color: textMuted),
               ),
             ],
             const SizedBox(height: 12),
             FilledButton.icon(
               onPressed: _submittingId ? null : _submitIdVerification,
               icon: const Icon(Icons.verified_user_rounded, size: 17),
-              label: Text(_submittingId
-                  ? 'Running OCR & Submitting...'
-                  : 'Submit ID for Admin Approval'),
+              label: Text(
+                _submittingId
+                    ? 'Running OCR & Submitting...'
+                    : 'Submit ID for Admin Approval',
+              ),
             ),
           ],
         );
@@ -934,28 +1047,73 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
               OutlinedButton.icon(
                 onPressed: () async {
                   final ctrl = TextEditingController();
+                  String selectedCategory = 'programming';
+                  String selectedProficiency = 'Intermediate';
                   await showDialog<void>(
                     context: context,
-                    builder: (ctx) => AlertDialog(
-                      title: const Text('Add Programming Skill'),
-                      content: TextField(controller: ctrl, decoration: const InputDecoration(hintText: 'e.g. Dart, Flutter, PostgreSQL')),
-                      actions: [
-                        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-                        FilledButton(
-                          onPressed: () {
-                            if (ctrl.text.trim().isNotEmpty) {
-                              setState(() {
-                                _skills['programming'] = [
-                                  ...?_skills['programming'],
-                                  {'name': ctrl.text.trim(), 'proficiency': 'Intermediate'},
-                                ];
-                              });
-                            }
-                            Navigator.pop(ctx);
-                          },
-                          child: const Text('Add'),
+                    builder: (ctx) => StatefulBuilder(
+                      builder: (ctx, setModalState) => AlertDialog(
+                        title: const Text('Add Technical / Soft Skill'),
+                        content: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            DropdownButtonFormField<String>(
+                              initialValue: selectedCategory,
+                              decoration: const InputDecoration(labelText: 'Category'),
+                              items: const [
+                                DropdownMenuItem(value: 'programming', child: Text('Programming')),
+                                DropdownMenuItem(value: 'frameworks', child: Text('Frameworks & Libraries')),
+                                DropdownMenuItem(value: 'tools', child: Text('Tools & Platforms')),
+                                DropdownMenuItem(value: 'softSkills', child: Text('Soft Skills')),
+                              ],
+                              onChanged: (v) {
+                                if (v != null) setModalState(() => selectedCategory = v);
+                              },
+                            ),
+                            const SizedBox(height: 10),
+                            TextField(
+                              controller: ctrl,
+                              decoration: const InputDecoration(
+                                labelText: 'Skill Name',
+                                hintText: 'e.g. Dart, Flutter, PostgreSQL',
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            DropdownButtonFormField<String>(
+                              initialValue: selectedProficiency,
+                              decoration: const InputDecoration(labelText: 'Proficiency'),
+                              items: const [
+                                DropdownMenuItem(value: 'Beginner', child: Text('Beginner')),
+                                DropdownMenuItem(value: 'Intermediate', child: Text('Intermediate')),
+                                DropdownMenuItem(value: 'Advanced', child: Text('Advanced')),
+                              ],
+                              onChanged: (v) {
+                                if (v != null) setModalState(() => selectedProficiency = v);
+                              },
+                            ),
+                          ],
                         ),
-                      ],
+                        actions: [
+                          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+                          FilledButton(
+                            onPressed: () {
+                              if (ctrl.text.trim().isNotEmpty) {
+                                setState(() {
+                                  _skills[selectedCategory] = [
+                                    ...?_skills[selectedCategory],
+                                    {
+                                      'name': ctrl.text.trim(),
+                                      'proficiency': selectedProficiency,
+                                    },
+                                  ];
+                                });
+                              }
+                              Navigator.pop(ctx);
+                            },
+                            child: const Text('Add'),
+                          ),
+                        ],
+                      ),
                     ),
                   );
                 },
@@ -975,12 +1133,23 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
                 runSpacing: 6,
                 children: entry.value.isEmpty
                     ? [Text('None yet', style: TextStyle(fontSize: 12, color: textMuted))]
-                    : entry.value
-                        .map((sk) => Chip(
-                              label: Text('${sk['name']} · ${sk['proficiency']}',
-                                  style: const TextStyle(fontSize: 11.5)),
-                            ))
-                        .toList(),
+                    : entry.value.asMap().entries.map((itemEntry) {
+                        final idx = itemEntry.key;
+                        final sk = itemEntry.value;
+                        return InputChip(
+                          label: Text('${sk['name']} · ${sk['proficiency']}',
+                              style: const TextStyle(fontSize: 11.5)),
+                          onDeleted: (_isEdit && !_publicPreview)
+                              ? () {
+                                  setState(() {
+                                    final next = [...?_skills[entry.key]];
+                                    next.removeAt(idx);
+                                    _skills[entry.key] = next;
+                                  });
+                                }
+                              : null,
+                        );
+                      }).toList(),
               ),
               const SizedBox(height: 8),
             ],
@@ -995,17 +1164,27 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
               OutlinedButton.icon(
                 onPressed: () async {
                   final t = TextEditingController();
+                  final role = TextEditingController();
+                  final desc = TextEditingController();
+                  final tech = TextEditingController();
+                  final live = TextEditingController();
                   final g = TextEditingController();
                   await showDialog<void>(
                     context: context,
                     builder: (ctx) => AlertDialog(
                       title: const Text('Add Portfolio Project'),
-                      content: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          TextField(controller: t, decoration: const InputDecoration(labelText: 'Title')),
-                          TextField(controller: g, decoration: const InputDecoration(labelText: 'GitHub URL')),
-                        ],
+                      content: SingleChildScrollView(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            TextField(controller: t, decoration: const InputDecoration(labelText: 'Project Title *')),
+                            TextField(controller: role, decoration: const InputDecoration(labelText: 'Your Role (e.g. Lead Developer)')),
+                            TextField(controller: desc, maxLines: 2, decoration: const InputDecoration(labelText: 'Description')),
+                            TextField(controller: tech, decoration: const InputDecoration(labelText: 'Tech Stack (comma separated)')),
+                            TextField(controller: live, decoration: const InputDecoration(labelText: 'Live URL (optional)')),
+                            TextField(controller: g, decoration: const InputDecoration(labelText: 'GitHub URL (optional)')),
+                          ],
+                        ),
                       ),
                       actions: [
                         TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
@@ -1016,9 +1195,15 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
                                 _portfolio.add({
                                   'id': 'p-${DateTime.now().millisecondsSinceEpoch}',
                                   'title': t.text.trim(),
+                                  'role': role.text.trim(),
+                                  'description': desc.text.trim(),
+                                  'technologies': tech.text
+                                      .split(',')
+                                      .map((e) => e.trim())
+                                      .where((e) => e.isNotEmpty)
+                                      .toList(),
+                                  'liveUrl': live.text.trim(),
                                   'githubUrl': g.text.trim(),
-                                  'description': '',
-                                  'technologies': <String>[],
                                 });
                               });
                             }
@@ -1036,23 +1221,40 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
             if (_portfolio.isEmpty)
               Text('No portfolio projects yet.', style: TextStyle(color: textMuted))
             else
-              ..._portfolio.map((p) => ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text((p['title'] ?? 'Project').toString(),
-                        style: TextStyle(
-                            fontWeight: FontWeight.w700, color: textMain)),
-                    subtitle: Text((p['githubUrl'] ?? p['liveUrl'] ?? '').toString(),
-                        style: TextStyle(fontSize: 11.5, color: textMuted)),
-                    trailing: ((p['githubUrl'] ?? p['liveUrl'] ?? '').toString().isNotEmpty)
-                        ? IconButton(
-                            icon: const Icon(Icons.open_in_new_rounded, size: 18),
-                            onPressed: () => openExternalUrlSafely(
-                              context,
-                              (p['githubUrl'] ?? p['liveUrl']).toString(),
-                            ),
-                          )
-                        : null,
-                  )),
+              ..._portfolio.asMap().entries.map((entry) {
+                final idx = entry.key;
+                final p = entry.value;
+                final link = (p['liveUrl'] ?? p['githubUrl'] ?? '').toString();
+                final desc = (p['description'] ?? '').toString();
+                return ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text((p['title'] ?? 'Project').toString(),
+                      style: TextStyle(fontWeight: FontWeight.w700, color: textMain)),
+                  subtitle: Text(
+                    [
+                      if ((p['role'] ?? '').toString().isNotEmpty) p['role'].toString(),
+                      if (desc.isNotEmpty) desc,
+                      if (link.isNotEmpty) link,
+                    ].join(' · '),
+                    style: TextStyle(fontSize: 11.5, color: textMuted),
+                  ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (link.isNotEmpty)
+                        IconButton(
+                          icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                          onPressed: () => openExternalUrlSafely(context, link),
+                        ),
+                      if (_isEdit && !_publicPreview)
+                        IconButton(
+                          icon: const Icon(Icons.delete_outline_rounded, size: 18, color: AppColors.error),
+                          onPressed: () => setState(() => _portfolio.removeAt(idx)),
+                        ),
+                    ],
+                  ),
+                );
+              }),
           ],
         );
 
@@ -1060,15 +1262,93 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (_isEdit && !_publicPreview)
+              OutlinedButton.icon(
+                onPressed: () async {
+                  final role = TextEditingController();
+                  final org = TextEditingController();
+                  final start = TextEditingController();
+                  final end = TextEditingController(text: 'Present');
+                  final desc = TextEditingController();
+                  String type = 'Internship';
+                  await showDialog<void>(
+                    context: context,
+                    builder: (ctx) => StatefulBuilder(
+                      builder: (ctx, setModalState) => AlertDialog(
+                        title: const Text('Add Experience'),
+                        content: SingleChildScrollView(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              DropdownButtonFormField<String>(
+                                initialValue: type,
+                                decoration: const InputDecoration(labelText: 'Type'),
+                                items: const [
+                                  DropdownMenuItem(value: 'Internship', child: Text('Internship')),
+                                  DropdownMenuItem(value: 'Research', child: Text('Research')),
+                                  DropdownMenuItem(value: 'Club Lead', child: Text('Club / Society Lead')),
+                                  DropdownMenuItem(value: 'Freelance', child: Text('Freelance')),
+                                ],
+                                onChanged: (v) {
+                                  if (v != null) setModalState(() => type = v);
+                                },
+                              ),
+                              TextField(controller: role, decoration: const InputDecoration(labelText: 'Role / Title *')),
+                              TextField(controller: org, decoration: const InputDecoration(labelText: 'Company / Organization *')),
+                              TextField(controller: start, decoration: const InputDecoration(labelText: 'Start Date (e.g. May 2026)')),
+                              TextField(controller: end, decoration: const InputDecoration(labelText: 'End Date (e.g. Present)')),
+                              TextField(controller: desc, maxLines: 2, decoration: const InputDecoration(labelText: 'Summary')),
+                            ],
+                          ),
+                        ),
+                        actions: [
+                          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+                          FilledButton(
+                            onPressed: () {
+                              if (role.text.trim().isNotEmpty && org.text.trim().isNotEmpty) {
+                                setState(() {
+                                  _experience.add({
+                                    'id': 'exp-${DateTime.now().millisecondsSinceEpoch}',
+                                    'type': type,
+                                    'role': role.text.trim(),
+                                    'organization': org.text.trim(),
+                                    'startDate': start.text.trim(),
+                                    'endDate': end.text.trim(),
+                                    'description': desc.text.trim(),
+                                  });
+                                });
+                              }
+                              Navigator.pop(ctx);
+                            },
+                            child: const Text('Add'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.add_rounded, size: 17),
+                label: const Text('Add Experience'),
+              ),
             if (_experience.isEmpty)
               Text('No experience entries yet.', style: TextStyle(color: textMuted))
             else
-              ..._experience.map((e) => ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text('${e['role'] ?? ''} · ${e['organization'] ?? ''}',
-                        style: TextStyle(fontWeight: FontWeight.w700, color: textMain)),
-                    subtitle: Text('${e['type'] ?? ''} · ${e['startDate'] ?? ''} - ${e['endDate'] ?? ''}'),
-                  )),
+              ..._experience.asMap().entries.map((entry) {
+                final idx = entry.key;
+                final e = entry.value;
+                return ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text('${e['role'] ?? ''} · ${e['organization'] ?? ''}',
+                      style: TextStyle(fontWeight: FontWeight.w700, color: textMain)),
+                  subtitle: Text('${e['type'] ?? ''} · ${e['startDate'] ?? ''} - ${e['endDate'] ?? ''}'),
+                  trailing: (_isEdit && !_publicPreview)
+                      ? IconButton(
+                          icon: const Icon(Icons.delete_outline_rounded, size: 18, color: AppColors.error),
+                          onPressed: () => setState(() => _experience.removeAt(idx)),
+                        )
+                      : null,
+                );
+              }),
           ],
         );
 
@@ -1076,15 +1356,87 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (_isEdit && !_publicPreview)
+              OutlinedButton.icon(
+                onPressed: () async {
+                  final title = TextEditingController();
+                  final issuer = TextEditingController();
+                  final date = TextEditingController();
+                  String category = 'Hackathon';
+                  await showDialog<void>(
+                    context: context,
+                    builder: (ctx) => StatefulBuilder(
+                      builder: (ctx, setModalState) => AlertDialog(
+                        title: const Text('Add Achievement / Certification'),
+                        content: SingleChildScrollView(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              DropdownButtonFormField<String>(
+                                initialValue: category,
+                                decoration: const InputDecoration(labelText: 'Category'),
+                                items: const [
+                                  DropdownMenuItem(value: 'Hackathon', child: Text('Hackathon')),
+                                  DropdownMenuItem(value: 'Scholarship', child: Text('Scholarship')),
+                                  DropdownMenuItem(value: 'Certification', child: Text('Certification')),
+                                  DropdownMenuItem(value: 'Competition', child: Text('Competition')),
+                                ],
+                                onChanged: (v) {
+                                  if (v != null) setModalState(() => category = v);
+                                },
+                              ),
+                              TextField(controller: title, decoration: const InputDecoration(labelText: 'Title *')),
+                              TextField(controller: issuer, decoration: const InputDecoration(labelText: 'Issuer / Host')),
+                              TextField(controller: date, decoration: const InputDecoration(labelText: 'Date (e.g. Nov 2026)')),
+                            ],
+                          ),
+                        ),
+                        actions: [
+                          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+                          FilledButton(
+                            onPressed: () {
+                              if (title.text.trim().isNotEmpty) {
+                                setState(() {
+                                  _achievements.add({
+                                    'id': 'ach-${DateTime.now().millisecondsSinceEpoch}',
+                                    'category': category,
+                                    'title': title.text.trim(),
+                                    'issuer': issuer.text.trim(),
+                                    'date': date.text.trim(),
+                                  });
+                                });
+                              }
+                              Navigator.pop(ctx);
+                            },
+                            child: const Text('Add'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.add_rounded, size: 17),
+                label: const Text('Add Achievement'),
+              ),
             if (_achievements.isEmpty)
               Text('No achievements added yet.', style: TextStyle(color: textMuted))
             else
-              ..._achievements.map((a) => ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text((a['title'] ?? '').toString(),
-                        style: TextStyle(fontWeight: FontWeight.w700, color: textMain)),
-                    subtitle: Text('${a['category'] ?? ''} · ${a['issuer'] ?? ''} · ${a['date'] ?? ''}'),
-                  )),
+              ..._achievements.asMap().entries.map((entry) {
+                final idx = entry.key;
+                final a = entry.value;
+                return ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text((a['title'] ?? '').toString(),
+                      style: TextStyle(fontWeight: FontWeight.w700, color: textMain)),
+                  subtitle: Text('${a['category'] ?? ''} · ${a['issuer'] ?? ''} · ${a['date'] ?? ''}'),
+                  trailing: (_isEdit && !_publicPreview)
+                      ? IconButton(
+                          icon: const Icon(Icons.delete_outline_rounded, size: 18, color: AppColors.error),
+                          onPressed: () => setState(() => _achievements.removeAt(idx)),
+                        )
+                      : null,
+                );
+              }),
           ],
         );
 
@@ -1129,16 +1481,17 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Expanded(
-                  child: Text(
-                    _resumeFileName ?? 'Resume PDF',
-                    style: TextStyle(fontWeight: FontWeight.w700, color: textMain),
-                  ),
+                Text(
+                  _resumeFileName ?? 'Resume PDF',
+                  style: TextStyle(fontWeight: FontWeight.w700, color: textMain),
                 ),
                 if ((_resumeUrl ?? '').isNotEmpty &&
-                    (!_publicPreview || _allowResumeDownload))
+                    (!_publicPreview || _allowResumeDownload)) ...[
                   OutlinedButton.icon(
                     onPressed: () async {
                       final url =
@@ -1151,19 +1504,130 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
                     icon: const Icon(Icons.picture_as_pdf_rounded, size: 16),
                     label: const Text('Open PDF'),
                   ),
-                if (!_publicPreview) ...[
-                  const SizedBox(width: 8),
-                  FilledButton.tonal(
-                    onPressed: () =>
-                        _uploadAsset('student_resume', pdfOnly: true),
-                    child: const Text('Upload PDF'),
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      final url =
+                          await widget.service.buildAuthorizedFileUrl(_resumeUrl!);
+                      if (context.mounted) {
+                        await downloadCampusFileSafely(
+                          context,
+                          widget.service.dio,
+                          url,
+                          fileName: _resumeFileName ?? 'student-resume.pdf',
+                        );
+                      }
+                    },
+                    icon: const Icon(Icons.download_rounded, size: 16),
+                    label: const Text('Download'),
                   ),
                 ],
+                if (!_publicPreview)
+                  FilledButton.tonalIcon(
+                    onPressed: () =>
+                        _uploadAsset('student_resume', pdfOnly: true),
+                    icon: const Icon(Icons.upload_file_rounded, size: 16),
+                    label: const Text('Upload PDF'),
+                  ),
               ],
             ),
-            const SizedBox(height: 10),
-            Text('Availability: $_availability',
-                style: TextStyle(fontSize: 12.5, color: textMuted)),
+            const SizedBox(height: 14),
+            if (_isEdit && !_publicPreview)
+              DropdownButtonFormField<String>(
+                initialValue: const [
+                  'OPEN_TO_OPPORTUNITIES',
+                  'LOOKING_FOR_INTERNSHIP',
+                  'LOOKING_FOR_FULLTIME',
+                  'NOT_LOOKING',
+                ].contains(_availability)
+                    ? _availability
+                    : 'OPEN_TO_OPPORTUNITIES',
+                decoration: const InputDecoration(labelText: 'Career Availability'),
+                items: const [
+                  DropdownMenuItem(
+                      value: 'OPEN_TO_OPPORTUNITIES',
+                      child: Text('Open to Opportunities')),
+                  DropdownMenuItem(
+                      value: 'LOOKING_FOR_INTERNSHIP',
+                      child: Text('Looking for Internship')),
+                  DropdownMenuItem(
+                      value: 'LOOKING_FOR_FULLTIME',
+                      child: Text('Looking for Full-Time')),
+                  DropdownMenuItem(
+                      value: 'NOT_LOOKING', child: Text('Not Actively Looking')),
+                ],
+                onChanged: (v) {
+                  if (v != null) setState(() => _availability = v);
+                },
+              )
+            else
+              Text('Availability: $_availability',
+                  style: TextStyle(fontSize: 12.5, color: textMuted)),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Text(
+                  'CAREER INTERESTS',
+                  style: TextStyle(
+                      fontSize: 10.5, fontWeight: FontWeight.w800, color: textMuted),
+                ),
+                const Spacer(),
+                if (_isEdit && !_publicPreview)
+                  TextButton.icon(
+                    onPressed: () async {
+                      final ctrl = TextEditingController();
+                      await showDialog<void>(
+                        context: context,
+                        builder: (ctx) => AlertDialog(
+                          title: const Text('Add Career Interest'),
+                          content: TextField(
+                            controller: ctrl,
+                            decoration: const InputDecoration(
+                                hintText: 'e.g. AI/ML Engineering, Backend Systems'),
+                          ),
+                          actions: [
+                            TextButton(
+                                onPressed: () => Navigator.pop(ctx),
+                                child: const Text('Cancel')),
+                            FilledButton(
+                              onPressed: () {
+                                if (ctrl.text.trim().isNotEmpty) {
+                                  setState(() {
+                                    _careerInterests = [
+                                      ..._careerInterests,
+                                      ctrl.text.trim(),
+                                    ];
+                                  });
+                                }
+                                Navigator.pop(ctx);
+                              },
+                              child: const Text('Add'),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.add_rounded, size: 15),
+                    label: const Text('Add Interest'),
+                  ),
+              ],
+            ),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: _careerInterests.isEmpty
+                  ? [
+                      Text('No career interests added yet.',
+                          style: TextStyle(fontSize: 12, color: textMuted))
+                    ]
+                  : _careerInterests.asMap().entries.map((entry) {
+                      return InputChip(
+                        label: Text(entry.value, style: const TextStyle(fontSize: 11.5)),
+                        onDeleted: (_isEdit && !_publicPreview)
+                            ? () => setState(() => _careerInterests.removeAt(entry.key))
+                            : null,
+                      );
+                    }).toList(),
+            ),
           ],
         );
 
@@ -1184,6 +1648,11 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
               onChanged: (v) {
                 if (v != null) setState(() => _profileVisibility = v);
               },
+            ),
+            SwitchListTile.adaptive(
+              title: const Text('Allow Public Preview'),
+              value: _allowPublicPreview,
+              onChanged: (v) => setState(() => _allowPublicPreview = v),
             ),
             SwitchListTile.adaptive(
               title: const Text('Show Contact Details'),
