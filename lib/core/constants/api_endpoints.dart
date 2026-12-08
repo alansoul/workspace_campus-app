@@ -286,6 +286,15 @@ class ApiEndpoints {
   static const String withdrawPayout = '/finance/payouts/withdraw';
   static const String profilesMe = '/freelance/profiles/me';
   static const String freelancerProfile = '/freelance/profiles/freelancer';
+  static const String publishFreelancerProfile =
+      '/freelance/profiles/freelancer/publish';
+  static const String uploadProfileMedia = '/freelance/profiles/media/upload';
+  static String publicPortfolioProfile(String slugOrUserId) =>
+      '/freelance/profile/public/${Uri.encodeComponent(slugOrUserId)}';
+  static const String portfolio = '/freelance/portfolio';
+  static String portfolioById(String id) =>
+      '/freelance/portfolio/${Uri.encodeComponent(id)}';
+  static const String portfolioReorder = '/freelance/portfolio/reorder';
   static const String clientProfile = '/freelance/profiles/client';
   static const String freelanceAnalytics = '/freelance/analytics/me';
   static const String freelanceReviews = '/freelance/reviews/me';

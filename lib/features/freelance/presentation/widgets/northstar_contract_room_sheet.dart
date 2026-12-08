@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
+
 import '../../../../core/constants/app_colors.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../../chat/presentation/screens/campus_chat_screen.dart';
 import '../../data/models/freelance_models.dart';
 import '../../data/services/freelance_service.dart';
 import 'deliverable_attachments_widgets.dart';
+import 'northstar_modal_sheet.dart';
 
 void openContractRoomSheet(BuildContext context, String contractId) {
   showModalBottomSheet<void>(
@@ -83,145 +85,151 @@ class _NorthstarContractRoomPanelState
     await showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-          title: Text('Submit Work · ${ms.title}'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                TextField(
-                  controller: notesCtrl,
-                  maxLines: 3,
-                  decoration: const InputDecoration(
-                    labelText: 'Summary or paste Drive/Figma/GitHub/YouTube links',
-                    border: OutlineInputBorder(),
-                  ),
+        builder: (ctx, setDialogState) => NorthstarModalCard(
+          title: 'Submit Work · ${ms.title}',
+          subtitle:
+              'Attach delivery notes, Drive/Figma/GitHub links, or media.',
+          icon: Icons.upload_file_rounded,
+          body: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                controller: notesCtrl,
+                maxLines: 3,
+                decoration: northstarFieldDecoration(
+                  ctx,
+                  labelText:
+                      'Summary or paste Drive/Figma/GitHub/YouTube links',
                 ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: linkUrlCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Add Drive / Folder / PDF / Audio / Web URL',
-                    hintText: 'https://drive.google.com/...',
-                    border: OutlineInputBorder(),
-                  ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: linkUrlCtrl,
+                decoration: northstarFieldDecoration(
+                  ctx,
+                  labelText: 'Add Drive / Folder / PDF / Audio / Web URL',
+                  hintText: 'https://drive.google.com/...',
                 ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: linkLabelCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'Link label (optional)',
-                          isDense: true,
-                          border: OutlineInputBorder(),
-                        ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: linkLabelCtrl,
+                      decoration: northstarFieldDecoration(
+                        ctx,
+                        labelText: 'Link label (optional)',
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    FilledButton.tonal(
-                      onPressed: () {
-                        final raw = linkUrlCtrl.text.trim();
-                        if (raw.isEmpty) return;
-                        final normalized = raw.startsWith('http://') ||
-                                raw.startsWith('https://')
-                            ? raw
-                            : 'https://$raw';
-                        final provider = detectDeliverableProvider(normalized);
-                        final label = linkLabelCtrl.text.trim().isNotEmpty
-                            ? linkLabelCtrl.text.trim()
-                            : provider;
-                        setDialogState(() {
-                          staged.add(
-                            DeliverableAttachmentItem(
-                              name: label,
-                              url: normalized,
-                              kind: classifyDeliverableKind(label, normalized),
-                              provider: provider,
-                            ),
-                          );
-                          linkUrlCtrl.clear();
-                          linkLabelCtrl.clear();
-                        });
-                      },
-                      child: const Text('Add Link'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  onPressed: uploading
-                      ? null
-                      : () async {
-                          final picked = await ImagePicker().pickMedia();
-                          if (picked == null) return;
-                          setDialogState(() => uploading = true);
-                          final uploaded = await service.uploadFreelanceFile(
-                            picked.path,
-                            picked.name,
-                          );
-                          setDialogState(() {
-                            uploading = false;
-                            if (uploaded != null &&
-                                uploaded['fileUrl'] is String) {
-                              staged.add(
-                                DeliverableAttachmentItem(
-                                  name: (uploaded['fileName'] as String?) ??
-                                      picked.name,
-                                  url: uploaded['fileUrl'] as String,
-                                  mimeType: uploaded['mimeType'] as String?,
-                                  size: (uploaded['fileSize'] as num?)?.toInt(),
-                                  kind: (uploaded['kind'] as String?) ??
-                                      classifyDeliverableKind(
-                                        picked.name,
-                                        uploaded['fileUrl'] as String,
-                                      ),
-                                ),
-                              );
-                            }
-                          });
-                        },
-                  icon: uploading
-                      ? const SizedBox(
-                          width: 14,
-                          height: 14,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.upload_file_rounded, size: 17),
-                  label: Text(
-                    uploading ? 'Uploading...' : 'Upload Photo / Video from Device',
                   ),
-                ),
-                if (staged.isNotEmpty) ...[
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      for (int i = 0; i < staged.length; i++)
-                        InputChip(
-                          label: Text(
-                            staged[i].name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                  const SizedBox(width: 8),
+                  FilledButton.tonal(
+                    onPressed: () {
+                      final raw = linkUrlCtrl.text.trim();
+                      if (raw.isEmpty) return;
+                      final normalized =
+                          raw.startsWith('http://') ||
+                              raw.startsWith('https://')
+                          ? raw
+                          : 'https://$raw';
+                      final provider = detectDeliverableProvider(normalized);
+                      final label = linkLabelCtrl.text.trim().isNotEmpty
+                          ? linkLabelCtrl.text.trim()
+                          : provider;
+                      setDialogState(() {
+                        staged.add(
+                          DeliverableAttachmentItem(
+                            name: label,
+                            url: normalized,
+                            kind: classifyDeliverableKind(label, normalized),
+                            provider: provider,
                           ),
-                          onDeleted: () =>
-                              setDialogState(() => staged.removeAt(i)),
-                        ),
-                    ],
+                        );
+                        linkUrlCtrl.clear();
+                        linkLabelCtrl.clear();
+                      });
+                    },
+                    child: const Text('Add Link'),
                   ),
                 ],
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: uploading
+                    ? null
+                    : () async {
+                        final picked = await ImagePicker().pickMedia();
+                        if (picked == null) return;
+                        setDialogState(() => uploading = true);
+                        final uploaded = await service.uploadFreelanceFile(
+                          picked.path,
+                          picked.name,
+                        );
+                        setDialogState(() {
+                          uploading = false;
+                          if (uploaded != null &&
+                              uploaded['fileUrl'] is String) {
+                            staged.add(
+                              DeliverableAttachmentItem(
+                                name:
+                                    (uploaded['fileName'] as String?) ??
+                                    picked.name,
+                                url: uploaded['fileUrl'] as String,
+                                mimeType: uploaded['mimeType'] as String?,
+                                size: (uploaded['fileSize'] as num?)?.toInt(),
+                                kind:
+                                    (uploaded['kind'] as String?) ??
+                                    classifyDeliverableKind(
+                                      picked.name,
+                                      uploaded['fileUrl'] as String,
+                                    ),
+                              ),
+                            );
+                          }
+                        });
+                      },
+                icon: uploading
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.upload_file_rounded, size: 17),
+                label: Text(
+                  uploading
+                      ? 'Uploading...'
+                      : 'Upload Photo / Video from Device',
+                ),
+              ),
+              if (staged.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (int i = 0; i < staged.length; i++)
+                      InputChip(
+                        label: Text(
+                          staged[i].name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        onDeleted: () =>
+                            setDialogState(() => staged.removeAt(i)),
+                      ),
+                  ],
+                ),
               ],
-            ),
+            ],
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
               child: const Text('Cancel'),
             ),
+            const SizedBox(width: 8),
             FilledButton(
               onPressed: uploading
                   ? null
@@ -265,22 +273,25 @@ class _NorthstarContractRoomPanelState
     final evidenceCtrl = TextEditingController();
     await showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('File Escrow Dispute'),
-        content: Column(
+      builder: (ctx) => NorthstarModalCard(
+        title: 'File Escrow Dispute',
+        subtitle:
+            'Escalate a milestone blocker with evidence for admin resolution.',
+        icon: Icons.gavel_rounded,
+        body: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
               controller: reasonCtrl,
-              decoration: const InputDecoration(labelText: 'Reason'),
+              decoration: northstarFieldDecoration(ctx, labelText: 'Reason'),
             ),
             const SizedBox(height: 10),
             TextField(
               controller: evidenceCtrl,
               maxLines: 3,
-              decoration: const InputDecoration(
+              decoration: northstarFieldDecoration(
+                ctx,
                 labelText: 'Evidence & timeline notes',
-                border: OutlineInputBorder(),
               ),
             ),
           ],
@@ -290,6 +301,7 @@ class _NorthstarContractRoomPanelState
             onPressed: () => Navigator.pop(ctx),
             child: const Text('Cancel'),
           ),
+          const SizedBox(width: 8),
           FilledButton(
             onPressed: () async {
               if (reasonCtrl.text.trim().length < 4 ||
@@ -331,15 +343,17 @@ class _NorthstarContractRoomPanelState
     final textMuted = AppColors.textMuted(context);
     final card = AppColors.card(context);
     final border = AppColors.cardBorder(context);
-    final isTestEnv =
-        WidgetsBinding.instance.runtimeType.toString().contains('Test');
+    final isTestEnv = WidgetsBinding.instance.runtimeType.toString().contains(
+      'Test',
+    );
     final authUserId = isTestEnv
         ? null
         : ref.watch(authControllerProvider).valueOrNull?.id;
     final isClientMode = (authUserId != null && contract.clientId != null)
         ? contract.clientId == authUserId
         : service.activeWorkspaceMode == 'CLIENT';
-    final isFreelancerParty = (authUserId != null && contract.freelancerId != null)
+    final isFreelancerParty =
+        (authUserId != null && contract.freelancerId != null)
         ? contract.freelancerId == authUserId
         : !isClientMode;
 
@@ -440,8 +454,15 @@ class _NorthstarContractRoomPanelState
               ),
               if (contract.status == 'COMPLETED')
                 const Chip(
-                  avatar: Icon(Icons.check_circle_rounded, size: 16, color: AppColors.success),
-                  label: Text('Settled & Completed', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                  avatar: Icon(
+                    Icons.check_circle_rounded,
+                    size: 16,
+                    color: AppColors.success,
+                  ),
+                  label: Text(
+                    'Settled & Completed',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                  ),
                 )
               else if (contract.status != 'CANCELLED')
                 OutlinedButton.icon(
@@ -533,7 +554,8 @@ class _NorthstarContractRoomPanelState
                       children: [
                         if ((ms.status == 'CREATED' ||
                                 ms.status == 'FUNDING_PENDING') &&
-                            (isClientMode || service.activeWorkspaceMode == 'AGENCY'))
+                            (isClientMode ||
+                                service.activeWorkspaceMode == 'AGENCY'))
                           FilledButton(
                             onPressed: () async {
                               final err = await service.fundMilestoneSandbox(
@@ -549,8 +571,12 @@ class _NorthstarContractRoomPanelState
                         if (ms.status == 'FUNDED' && isFreelancerParty)
                           OutlinedButton(
                             onPressed: () async {
-                              final err = await service.startMilestoneWork(ms.id);
-                              _showSnack(err ?? 'Milestone moved to IN_PROGRESS.');
+                              final err = await service.startMilestoneWork(
+                                ms.id,
+                              );
+                              _showSnack(
+                                err ?? 'Milestone moved to IN_PROGRESS.',
+                              );
                             },
                             child: const Text('Start Work'),
                           ),
@@ -565,14 +591,12 @@ class _NorthstarContractRoomPanelState
                           ),
                         if ((ms.status == 'SUBMITTED' ||
                                 ms.status == 'UNDER_REVIEW') &&
-                            (isClientMode || service.activeWorkspaceMode == 'AGENCY'))
+                            (isClientMode ||
+                                service.activeWorkspaceMode == 'AGENCY'))
                           FilledButton(
                             onPressed: () async {
-                              final err =
-                                  await service.reviewMilestoneDeliverable(
-                                ms.id,
-                                'APPROVE',
-                              );
+                              final err = await service
+                                  .reviewMilestoneDeliverable(ms.id, 'APPROVE');
                               _showSnack(
                                 err ?? 'Deliverable approved for release.',
                               );
@@ -581,25 +605,28 @@ class _NorthstarContractRoomPanelState
                           ),
                         if ((ms.status == 'SUBMITTED' ||
                                 ms.status == 'UNDER_REVIEW') &&
-                            (isClientMode || service.activeWorkspaceMode == 'AGENCY'))
+                            (isClientMode ||
+                                service.activeWorkspaceMode == 'AGENCY'))
                           OutlinedButton(
                             onPressed: () async {
-                              final err =
-                                  await service.reviewMilestoneDeliverable(
-                                ms.id,
-                                'REQUEST_REVISION',
-                                feedback: 'Please refine milestone acceptance items.',
-                              );
+                              final err = await service
+                                  .reviewMilestoneDeliverable(
+                                    ms.id,
+                                    'REQUEST_REVISION',
+                                    feedback: 'Please refine milestone acceptance items.',
+                                  );
                               _showSnack(err ?? 'Revision requested.');
                             },
                             child: const Text('Revision'),
                           ),
                         if (ms.status == 'APPROVED' &&
-                            (isClientMode || service.activeWorkspaceMode == 'AGENCY'))
+                            (isClientMode ||
+                                service.activeWorkspaceMode == 'AGENCY'))
                           FilledButton(
                             onPressed: () async {
-                              final err =
-                                  await service.releaseMilestonePayout(ms.id);
+                              final err = await service.releaseMilestonePayout(
+                                ms.id,
+                              );
                               _showSnack(
                                 err ?? 'Escrow released cleanly to ledger.',
                               );
@@ -659,7 +686,8 @@ class _NorthstarContractRoomPanelState
               );
             }),
           ] else if (_selectedTab == 'tasks') ...[
-            if (contract.status != 'COMPLETED' && contract.status != 'CANCELLED')
+            if (contract.status != 'COMPLETED' &&
+                contract.status != 'CANCELLED')
               Row(
                 children: [
                   Expanded(
@@ -678,7 +706,10 @@ class _NorthstarContractRoomPanelState
                       if (_taskCtrl.text.trim().isEmpty) return;
                       final title = _taskCtrl.text;
                       _taskCtrl.clear();
-                      final err = await service.createContractTask(contract.id, title);
+                      final err = await service.createContractTask(
+                        contract.id,
+                        title,
+                      );
                       _showSnack(err ?? 'Sprint task created.');
                     },
                     child: const Text('Add'),
@@ -702,7 +733,10 @@ class _NorthstarContractRoomPanelState
               final nextStatus = states[nextIdx];
               return Container(
                 margin: const EdgeInsets.only(bottom: 8),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
                 decoration: BoxDecoration(
                   color: card,
                   borderRadius: BorderRadius.circular(14),
@@ -730,7 +764,10 @@ class _NorthstarContractRoomPanelState
                       ),
                     ),
                     ActionChip(
-                      label: Text(task.status, style: const TextStyle(fontSize: 11)),
+                      label: Text(
+                        task.status,
+                        style: const TextStyle(fontSize: 11),
+                      ),
                       onPressed: () async {
                         final err = await service.updateContractTaskStatus(
                           contract.id,
@@ -745,7 +782,8 @@ class _NorthstarContractRoomPanelState
               );
             }),
           ] else if (_selectedTab == 'time') ...[
-            if (contract.status != 'COMPLETED' && contract.status != 'CANCELLED')
+            if (contract.status != 'COMPLETED' &&
+                contract.status != 'CANCELLED')
               Row(
                 children: [
                   SizedBox(
@@ -774,7 +812,8 @@ class _NorthstarContractRoomPanelState
                   const SizedBox(width: 8),
                   FilledButton(
                     onPressed: () async {
-                      final mins = int.tryParse(_timeMinutesCtrl.text.trim()) ?? 60;
+                      final mins =
+                          int.tryParse(_timeMinutesCtrl.text.trim()) ?? 60;
                       final note = _timeNoteCtrl.text;
                       _timeNoteCtrl.clear();
                       final err = await service.logContractTime(
@@ -848,7 +887,9 @@ class _NorthstarContractRoomPanelState
               onPressed: () async {
                 final trimmed = _reviewCtrl.text.trim();
                 if (trimmed.isNotEmpty && trimmed.length < 5) {
-                  _showSnack('Write at least 5 characters or leave blank to submit stars.');
+                  _showSnack(
+                    'Write at least 5 characters or leave blank to submit stars.',
+                  );
                   return;
                 }
                 final comment = trimmed.length >= 5
