@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/utils/external_url_helper.dart';
-import '../../data/models/academics_models.dart';
 import '../../data/services/academics_service.dart';
 import 'academics_dialogs.dart';
 
