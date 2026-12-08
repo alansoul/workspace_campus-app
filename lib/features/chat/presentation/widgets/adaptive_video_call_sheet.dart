@@ -239,11 +239,9 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
               _poorSamplesBySession[sid] = count;
               if (count >= 3) {
                 _poorSamplesBySession[sid] = 0;
-                unawaited(
-                  widget.chat.setCallNetworkProfile(
-                    sid,
-                    CallNetworkProfile.lowBandwidth,
-                  ),
+                widget.chat.setCallNetworkProfile(
+                  sid,
+                  CallNetworkProfile.lowBandwidth,
                 );
               }
             } else {

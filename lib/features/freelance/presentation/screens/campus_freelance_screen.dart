@@ -2499,15 +2499,19 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
                         children: [
                           Row(
                             children: [
-                              Text(
-                                'Workspace role',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w800,
-                                  color: textMuted,
+                              Expanded(
+                                child: Text(
+                                  'Workspace role',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: textMuted,
+                                  ),
                                 ),
                               ),
-                              const Spacer(),
+                              const SizedBox(width: 6),
                               Container(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 8,

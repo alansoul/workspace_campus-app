@@ -592,8 +592,9 @@ class FreelanceService extends ChangeNotifier {
     if (e is DioException && e.response?.data is Map) {
       final msg = (e.response!.data as Map)['message'];
       if (msg is List && msg.isNotEmpty) return msg.join(', ');
-      if (msg != null && msg.toString().trim().isNotEmpty)
+      if (msg != null && msg.toString().trim().isNotEmpty) {
         return msg.toString();
+      }
     }
     return fallback;
   }

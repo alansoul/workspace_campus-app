@@ -53,16 +53,18 @@ String detectDeliverableProvider(String url) {
   }
   if (_matchesHost(host, 'figma.com')) return 'Figma';
   if (_matchesHost(host, 'github.com')) return 'GitHub';
-  if (_matchesHost(host, 'youtube.com') || _matchesHost(host, 'youtu.be'))
+  if (_matchesHost(host, 'youtube.com') || _matchesHost(host, 'youtu.be')) {
     return 'YouTube';
+  }
   if (_matchesHost(host, 'loom.com')) return 'Loom Video';
   if (_matchesHost(host, 'dropbox.com')) return 'Dropbox';
   if (_matchesHost(host, 'onedrive.live.com') ||
       _matchesHost(host, 'sharepoint.com')) {
     return 'OneDrive';
   }
-  if (_matchesHost(host, 'notion.so') || _matchesHost(host, 'notion.site'))
+  if (_matchesHost(host, 'notion.so') || _matchesHost(host, 'notion.site')) {
     return 'Notion';
+  }
   if (_matchesHost(host, 'canva.com')) return 'Canva';
   if (_matchesHost(host, 'res.cloudinary.com') ||
       path.contains('/api/chat/files/')) {

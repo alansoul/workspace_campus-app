@@ -7,18 +7,18 @@
 
 | Status | File | What It Is For |
 | :--- | :--- | :--- |
-| `✏️ Edited` | [`lib/core/constants/api_endpoints.dart`](./lib/core/constants/api_endpoints.dart) | ✅ Backend base URL & auth/university API routes |
-| `🆕 New` | [`lib/core/utils/external_url_helper.dart`](./lib/core/utils/external_url_helper.dart) | ✅ Dart module |
-| `🆕 New` | [`lib/features/chat/data/services/rtc_provider_adapter.dart`](./lib/features/chat/data/services/rtc_provider_adapter.dart) | ✅ Dart module (RtcProviderKind) |
 | `✏️ Edited` | [`lib/features/chat/presentation/widgets/adaptive_video_call_sheet.dart`](./lib/features/chat/presentation/widgets/adaptive_video_call_sheet.dart) | 🎨 UI widget |
 | `✏️ Edited` | [`lib/features/freelance/data/services/freelance_service.dart`](./lib/features/freelance/data/services/freelance_service.dart) | ✅ Service (FreelanceService) |
 | `✏️ Edited` | [`lib/features/freelance/presentation/screens/campus_freelance_screen.dart`](./lib/features/freelance/presentation/screens/campus_freelance_screen.dart) | 🎨 Screen UI (CampusFreelanceScreen) |
+| `✏️ Edited` | [`lib/features/freelance/presentation/widgets/deliverable_attachments_widgets.dart`](./lib/features/freelance/presentation/widgets/deliverable_attachments_widgets.dart) | 🎨 UI widget (DeliverableAttachmentItem) |
+| `✏️ Edited` | [`test/freelance_screen_test.dart`](./test/freelance_screen_test.dart) | 🧪 Tests |
+| `✏️ Edited` | [`lib/core/constants/api_endpoints.dart`](./lib/core/constants/api_endpoints.dart) | ✅ Backend base URL & auth/university API routes |
+| `🆕 New` | [`lib/core/utils/external_url_helper.dart`](./lib/core/utils/external_url_helper.dart) | ✅ Dart module |
+| `🆕 New` | [`lib/features/chat/data/services/rtc_provider_adapter.dart`](./lib/features/chat/data/services/rtc_provider_adapter.dart) | ✅ Dart module (RtcProviderKind) |
 | `🆕 New` | [`lib/features/freelance/presentation/screens/freelancer_profile_editor_screen.dart`](./lib/features/freelance/presentation/screens/freelancer_profile_editor_screen.dart) | 🎨 Screen UI |
 | `🆕 New` | [`lib/features/freelance/presentation/screens/public_freelancer_profile_screen.dart`](./lib/features/freelance/presentation/screens/public_freelancer_profile_screen.dart) | 🎨 Screen UI (PublicFreelancerProfileScreen) |
-| `✏️ Edited` | [`lib/features/freelance/presentation/widgets/deliverable_attachments_widgets.dart`](./lib/features/freelance/presentation/widgets/deliverable_attachments_widgets.dart) | 🎨 UI widget (DeliverableAttachmentItem) |
 | `✏️ Edited` | [`lib/features/freelance/presentation/widgets/northstar_contract_room_sheet.dart`](./lib/features/freelance/presentation/widgets/northstar_contract_room_sheet.dart) | 🎨 UI widget (NorthstarContractRoomPanel) |
 | `🆕 New` | [`lib/features/freelance/presentation/widgets/northstar_modal_sheet.dart`](./lib/features/freelance/presentation/widgets/northstar_modal_sheet.dart) | 🎨 Clean rounded white/dark modal card replacing dated Material AlertDialogs. |
-| `✏️ Edited` | [`lib/features/freelance/presentation/widgets/northstar_role_panels.dart`](./lib/features/freelance/presentation/widgets/northstar_role_panels.dart) | 🎨 UI widget (NorthstarClientPanel) |
 
 ---
 
@@ -54,7 +54,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │   │       └── academics_service.dart         # ✅ Service (AcademicsService)
 │   │   │   └── presentation/                          # UI presentation layer
 │   │   │       ├── screens/                           # 🎨 Screen UI pages
-│   │   │       │   └── campus_academics_screen.dart   # 🎨 Screen UI (CampusAcademicsScreen) [Edited]
+│   │   │       │   └── campus_academics_screen.dart   # 🎨 Screen UI (CampusAcademicsScreen)
 │   │   │       └── widgets/                           # 🎨 Reusable UI widgets
 │   │   │           ├── academics_dialogs.dart         # 🎨 UI widget
 │   │   │           ├── academics_extended_views.dart  # 🎨 UI widget (_EmptyStateCard)

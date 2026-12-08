@@ -386,7 +386,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Active mode'), findsOneWidget);
+    expect(find.text('Workspace role'), findsOneWidget);
+    expect(find.text('Live'), findsOneWidget);
     expect(find.text('FIND WORK'), findsOneWidget);
     expect(find.text('SELLER STUDIO'), findsOneWidget);
     expect(find.text('FINANCIAL CENTRE'), findsOneWidget);
