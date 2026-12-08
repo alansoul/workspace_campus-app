@@ -3,12 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/utils/device_file_picker_helper.dart';
 import '../../../../core/utils/device_location_helper.dart';
 import '../../data/models/chat_models.dart';
 import '../../data/services/chat_service.dart';
+import 'campus_map_viewer_screen.dart';
 import 'commerce_event_widgets.dart';
 
 Future<void> showAttachmentTraySheet({
@@ -21,160 +22,197 @@ Future<void> showAttachmentTraySheet({
   await showModalBottomSheet<void>(
     context: context,
     backgroundColor: AppColors.card(context),
+    isScrollControlled: true,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
     builder: (sheetCtx) => SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(18, 12, 18, 22),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppColors.cardBorder(context),
-                  borderRadius: BorderRadius.circular(2),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(sheetCtx).size.height * 0.85,
+        ),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 22),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.cardBorder(context),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 14),
-            const Text(
-              'Share to Northstar Circle',
-              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 14),
-            GridView.count(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              crossAxisCount: 4,
-              mainAxisSpacing: 12,
-              crossAxisSpacing: 10,
-              childAspectRatio: 0.92,
-              children: [
-                _TrayOption(
-                  icon: Icons.photo_library_rounded,
-                  label: 'Gallery',
-                  color: const Color(0xFF6366F1),
-                  onTap: () async {
-                    Navigator.of(sheetCtx).pop();
-                    await _pickAndUploadGallery(
-                      context: context,
-                      chat: chat,
-                      setUploading: setUploading,
-                      replyToId: replyToId,
-                      onSentClearReply: onSentClearReply,
-                    );
-                  },
-                ),
-                _TrayOption(
-                  icon: Icons.camera_alt_rounded,
-                  label: 'Camera',
-                  color: const Color(0xFFE11D48),
-                  onTap: () async {
-                    Navigator.of(sheetCtx).pop();
-                    await showCameraOptionsSheet(
-                      context: context,
-                      chat: chat,
-                      setUploading: setUploading,
-                      replyToId: replyToId,
-                      onSentClearReply: onSentClearReply,
-                    );
-                  },
-                ),
-                _TrayOption(
-                  icon: Icons.description_rounded,
-                  label: 'Document',
-                  color: const Color(0xFF7C3AED),
-                  onTap: () async {
-                    Navigator.of(sheetCtx).pop();
-                    await _showDocumentSheet(
-                      context: context,
-                      chat: chat,
-                      replyToId: replyToId,
-                      onSentClearReply: onSentClearReply,
-                    );
-                  },
-                ),
-                _TrayOption(
-                  icon: Icons.location_on_rounded,
-                  label: 'Location',
-                  color: const Color(0xFF059669),
-                  onTap: () async {
-                    Navigator.of(sheetCtx).pop();
-                    await showLocationShareSheet(
-                      context: context,
-                      chat: chat,
-                      replyToId: replyToId,
-                      onSentClearReply: onSentClearReply,
-                    );
-                  },
-                ),
-                _TrayOption(
-                  icon: Icons.person_rounded,
-                  label: 'Contact',
-                  color: const Color(0xFF0284C7),
-                  onTap: () async {
-                    Navigator.of(sheetCtx).pop();
-                    await _showContactSheet(
-                      context: context,
-                      chat: chat,
-                      replyToId: replyToId,
-                      onSentClearReply: onSentClearReply,
-                    );
-                  },
-                ),
-                _TrayOption(
-                  icon: Icons.poll_rounded,
-                  label: 'Poll',
-                  color: const Color(0xFFD97706),
-                  onTap: () async {
-                    Navigator.of(sheetCtx).pop();
-                    await _showPollSheet(context: context, chat: chat);
-                  },
-                ),
-                _TrayOption(
-                  icon: Icons.currency_rupee_rounded,
-                  label: 'Payment',
-                  color: const Color(0xFF008069),
-                  onTap: () async {
-                    Navigator.of(sheetCtx).pop();
-                    await showPaymentRequestDialog(
-                      context: context,
-                      chat: chat,
-                    );
-                  },
-                ),
-                _TrayOption(
-                  icon: Icons.event_rounded,
-                  label: 'Event',
-                  color: const Color(0xFF4F46E5),
-                  onTap: () async {
-                    Navigator.of(sheetCtx).pop();
-                    await showCreateEventDialog(context: context, chat: chat);
-                  },
-                ),
-                _TrayOption(
-                  icon: Icons.sticky_note_2_rounded,
-                  label: 'Sticker',
-                  color: AppColors.accentEmerald,
-                  onTap: () async {
-                    Navigator.of(sheetCtx).pop();
-                    await showCreateStickerDialog(
-                      context: context,
-                      chat: chat,
-                      setUploading: setUploading,
-                      replyToId: replyToId,
-                      onSentClearReply: onSentClearReply,
-                    );
-                  },
-                ),
-              ],
-            ),
-          ],
+              const SizedBox(height: 14),
+              const Text(
+                'Share to Northstar Circle',
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 14),
+              LayoutBuilder(
+                builder: (ctx, box) {
+                  final cols = box.maxWidth >= 500 ? 5 : 4;
+                  final tileWidth =
+                      (box.maxWidth - (cols - 1) * 10) / cols;
+                  return Wrap(
+                    spacing: 10,
+                    runSpacing: 14,
+                    children: [
+                      SizedBox(
+                        width: tileWidth,
+                        child: _TrayOption(
+                          icon: Icons.photo_library_rounded,
+                          label: 'Gallery',
+                          color: const Color(0xFF6366F1),
+                          onTap: () async {
+                            Navigator.of(sheetCtx).pop();
+                            await _pickAndUploadGallery(
+                              context: context,
+                              chat: chat,
+                              setUploading: setUploading,
+                              replyToId: replyToId,
+                              onSentClearReply: onSentClearReply,
+                            );
+                          },
+                        ),
+                      ),
+                      SizedBox(
+                        width: tileWidth,
+                        child: _TrayOption(
+                          icon: Icons.camera_alt_rounded,
+                          label: 'Camera',
+                          color: const Color(0xFFE11D48),
+                          onTap: () async {
+                            Navigator.of(sheetCtx).pop();
+                            await showCameraOptionsSheet(
+                              context: context,
+                              chat: chat,
+                              setUploading: setUploading,
+                              replyToId: replyToId,
+                              onSentClearReply: onSentClearReply,
+                            );
+                          },
+                        ),
+                      ),
+                      SizedBox(
+                        width: tileWidth,
+                        child: _TrayOption(
+                          icon: Icons.description_rounded,
+                          label: 'Document',
+                          color: const Color(0xFF7C3AED),
+                          onTap: () async {
+                            Navigator.of(sheetCtx).pop();
+                            await _showDocumentSheet(
+                              context: context,
+                              chat: chat,
+                              setUploading: setUploading,
+                              replyToId: replyToId,
+                              onSentClearReply: onSentClearReply,
+                            );
+                          },
+                        ),
+                      ),
+                      SizedBox(
+                        width: tileWidth,
+                        child: _TrayOption(
+                          icon: Icons.location_on_rounded,
+                          label: 'Location',
+                          color: const Color(0xFF059669),
+                          onTap: () async {
+                            Navigator.of(sheetCtx).pop();
+                            await showLocationShareSheet(
+                              context: context,
+                              chat: chat,
+                              replyToId: replyToId,
+                              onSentClearReply: onSentClearReply,
+                            );
+                          },
+                        ),
+                      ),
+                      SizedBox(
+                        width: tileWidth,
+                        child: _TrayOption(
+                          icon: Icons.person_rounded,
+                          label: 'Contact',
+                          color: const Color(0xFF0284C7),
+                          onTap: () async {
+                            Navigator.of(sheetCtx).pop();
+                            await _showContactSheet(
+                              context: context,
+                              chat: chat,
+                              replyToId: replyToId,
+                              onSentClearReply: onSentClearReply,
+                            );
+                          },
+                        ),
+                      ),
+                      SizedBox(
+                        width: tileWidth,
+                        child: _TrayOption(
+                          icon: Icons.poll_rounded,
+                          label: 'Poll',
+                          color: const Color(0xFFD97706),
+                          onTap: () async {
+                            Navigator.of(sheetCtx).pop();
+                            await _showPollSheet(context: context, chat: chat);
+                          },
+                        ),
+                      ),
+                      SizedBox(
+                        width: tileWidth,
+                        child: _TrayOption(
+                          icon: Icons.currency_rupee_rounded,
+                          label: 'Payment',
+                          color: const Color(0xFF008069),
+                          onTap: () async {
+                            Navigator.of(sheetCtx).pop();
+                            await showPaymentRequestDialog(
+                              context: context,
+                              chat: chat,
+                            );
+                          },
+                        ),
+                      ),
+                      SizedBox(
+                        width: tileWidth,
+                        child: _TrayOption(
+                          icon: Icons.event_rounded,
+                          label: 'Event',
+                          color: const Color(0xFF4F46E5),
+                          onTap: () async {
+                            Navigator.of(sheetCtx).pop();
+                            await showCreateEventDialog(context: context, chat: chat);
+                          },
+                        ),
+                      ),
+                      SizedBox(
+                        width: tileWidth,
+                        child: _TrayOption(
+                          icon: Icons.sticky_note_2_rounded,
+                          label: 'Sticker',
+                          color: AppColors.accentEmerald,
+                          onTap: () async {
+                            Navigator.of(sheetCtx).pop();
+                            await showCreateStickerDialog(
+                              context: context,
+                              chat: chat,
+                              setUploading: setUploading,
+                              replyToId: replyToId,
+                              onSentClearReply: onSentClearReply,
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ],
+          ),
         ),
       ),
     ),
@@ -430,63 +468,160 @@ Future<void> _captureFromCamera({
 Future<void> _showDocumentSheet({
   required BuildContext context,
   required ChatService chat,
+  ValueChanged<bool>? setUploading,
   String? replyToId,
   VoidCallback? onSentClearReply,
 }) async {
   final titleCtrl = TextEditingController();
   final linkCtrl = TextEditingController();
+  bool uploadingFile = false;
+  String? errorMsg;
+
   await showDialog<void>(
     context: context,
-    builder: (ctx) => AlertDialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      title: const Text(
-        'Share Document Link',
-        style: TextStyle(fontWeight: FontWeight.w800),
-      ),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TextField(
-            controller: titleCtrl,
-            decoration: const InputDecoration(
-              labelText: 'Document name',
-              hintText: 'e.g. Lab-Report-Week6.pdf',
-            ),
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setDialogState) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text(
+          'Share Document or File',
+          style: TextStyle(fontWeight: FontWeight.w800),
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFF7C3AED),
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                ),
+                onPressed: uploadingFile
+                    ? null
+                    : () async {
+                        setDialogState(() {
+                          errorMsg = null;
+                          uploadingFile = true;
+                        });
+                        try {
+                          final picked = await pickDeviceFile(
+                            dialogTitle: 'Select document or media from device',
+                          );
+                          if (picked == null) {
+                            if (ctx.mounted) {
+                              setDialogState(() => uploadingFile = false);
+                            }
+                            return;
+                          }
+                          setUploading?.call(true);
+                          final err = await chat.uploadAndSendAttachment(
+                            bytes: picked.bytes,
+                            fileName: picked.name,
+                            replyToId: replyToId,
+                          );
+                          setUploading?.call(false);
+                          if (!ctx.mounted) return;
+                          if (err != null) {
+                            setDialogState(() {
+                              uploadingFile = false;
+                              errorMsg = err;
+                            });
+                          } else {
+                            onSentClearReply?.call();
+                            Navigator.of(ctx).pop();
+                          }
+                        } catch (e) {
+                          setUploading?.call(false);
+                          if (ctx.mounted) {
+                            setDialogState(() {
+                              uploadingFile = false;
+                              errorMsg = e.toString();
+                            });
+                          }
+                        }
+                      },
+                icon: uploadingFile
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(Icons.upload_file_rounded),
+                label: Text(
+                  uploadingFile
+                      ? 'Uploading file...'
+                      : 'Select File from Device (PDF, Docs, Media)',
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(child: Divider(color: AppColors.cardBorder(ctx))),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 8),
+                    child: Text('OR PASTE LINK', style: TextStyle(fontSize: 10.5)),
+                  ),
+                  Expanded(child: Divider(color: AppColors.cardBorder(ctx))),
+                ],
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: titleCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Document name',
+                  hintText: 'e.g. Lab-Report-Week6.pdf',
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: linkCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Document URL (Drive / PDF)',
+                  hintText: 'https://...',
+                  isDense: true,
+                ),
+              ),
+              if (errorMsg != null) ...[
+                const SizedBox(height: 10),
+                Text(
+                  errorMsg!,
+                  style: const TextStyle(color: AppColors.error, fontSize: 12),
+                ),
+              ],
+            ],
           ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: linkCtrl,
-            decoration: const InputDecoration(
-              labelText: 'Document URL (Drive / PDF)',
-              hintText: 'https://...',
-            ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: uploadingFile ? null : () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: uploadingFile
+                ? null
+                : () async {
+                    final name = titleCtrl.text.trim();
+                    final url = linkCtrl.text.trim();
+                    if (name.isEmpty) return;
+                    await chat.sendMessage(
+                      url.isNotEmpty ? '$name\n$url' : name,
+                      replyToId: replyToId,
+                      fileUrl: url.isNotEmpty ? url : null,
+                      fileType: 'DOCUMENT',
+                      fileName: name,
+                      messageType: 'FILE',
+                    );
+                    onSentClearReply?.call();
+                    if (ctx.mounted) Navigator.of(ctx).pop();
+                  },
+            child: const Text('Send Link'),
           ),
         ],
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(ctx).pop(),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          onPressed: () async {
-            final name = titleCtrl.text.trim();
-            final url = linkCtrl.text.trim();
-            if (name.isEmpty) return;
-            await chat.sendMessage(
-              url.isNotEmpty ? '$name\n$url' : name,
-              replyToId: replyToId,
-              fileUrl: url.isNotEmpty ? url : null,
-              fileType: 'DOCUMENT',
-              fileName: name,
-              messageType: 'FILE',
-            );
-            onSentClearReply?.call();
-            if (ctx.mounted) Navigator.of(ctx).pop();
-          },
-          child: const Text('Send'),
-        ),
-      ],
     ),
   );
   titleCtrl.dispose();
@@ -574,18 +709,7 @@ Future<void> showLocationShareSheet({
   final selectedRecipients = <CircleSearchUserModel>[...preselectedUsers];
   Timer? placeDebounce;
   Timer? userDebounce;
-
-  await chat.searchUsers('');
-  if (!context.mounted) {
-    labelCtrl.dispose();
-    addressCtrl.dispose();
-    placeSearchCtrl.dispose();
-    manualInputCtrl.dispose();
-    latCtrl.dispose();
-    lngCtrl.dispose();
-    userSearchCtrl.dispose();
-    return;
-  }
+  bool usersBootstrapped = false;
 
   await showModalBottomSheet<void>(
     context: context,
@@ -596,6 +720,15 @@ Future<void> showLocationShareSheet({
     ),
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setModalState) {
+        if (!usersBootstrapped) {
+          usersBootstrapped = true;
+          unawaited(
+            chat.searchUsers('').then((_) {
+              if (ctx.mounted) setModalState(() {});
+            }),
+          );
+        }
+
         void selectPin({
           required String label,
           required String address,
@@ -624,7 +757,23 @@ Future<void> showLocationShareSheet({
             locating = true;
             statusError = null;
           });
-          final fix = await detectDeviceLocation(dio: chat.dio);
+          DeviceLocationFix? fix = await detectDeviceLocation(dio: chat.dio);
+          if (fix == null) {
+            final serverIp = await chat.detectIpLocation();
+            final lat = (serverIp?['lat'] as num?)?.toDouble();
+            final lng = (serverIp?['lng'] as num?)?.toDouble();
+            if (lat != null && lng != null && isValidLatLng(lat, lng)) {
+              fix = DeviceLocationFix(
+                lat: lat,
+                lng: lng,
+                accuracyMeters:
+                    (serverIp?['accuracyMeters'] as num?)?.toDouble(),
+                source: 'server_ip_geolocation',
+                suggestedLabel: serverIp?['label']?.toString(),
+                suggestedAddress: serverIp?['address']?.toString(),
+              );
+            }
+          }
           if (!ctx.mounted) return;
           if (fix == null) {
             setModalState(() {
@@ -712,25 +861,28 @@ Future<void> showLocationShareSheet({
           });
         }
 
-        final canSend =
+        final typedSearchPlace = modeIndex == 1 ? placeSearchCtrl.text.trim() : '';
+        final hasValidPin =
             selectedLat != null &&
             selectedLng != null &&
-            isValidLatLng(selectedLat!, selectedLng!) &&
+            isValidLatLng(selectedLat!, selectedLng!);
+        final canSend =
+            (hasValidPin || typedSearchPlace.length >= 2) &&
             (includeCurrentChat || selectedRecipients.isNotEmpty) &&
             !sending;
 
-        final maxHeight = MediaQuery.of(ctx).size.height * 0.88;
+        final maxHeight = MediaQuery.of(ctx).size.height * 0.90;
 
-        return Padding(
-          padding: EdgeInsets.fromLTRB(
-            18,
-            14,
-            18,
-            MediaQuery.of(ctx).viewInsets.bottom + 18,
-          ),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: maxHeight),
-            child: SingleChildScrollView(
+        return SafeArea(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              18,
+              14,
+              18,
+              MediaQuery.of(ctx).viewInsets.bottom + 14,
+            ),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: maxHeight),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -769,18 +921,24 @@ Future<void> showLocationShareSheet({
                       ),
                     ],
                   ),
-                  const SizedBox(height: 10),
-                  SegmentedButton<int>(
-                    segments: const [
-                      ButtonSegment(value: 0, label: Text('My Location')),
-                      ButtonSegment(value: 1, label: Text('Any Place')),
-                      ButtonSegment(value: 2, label: Text('Coords / Link')),
-                    ],
-                    selected: {modeIndex},
-                    onSelectionChanged: (s) =>
-                        setModalState(() => modeIndex = s.first),
-                  ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 8),
+                  Flexible(
+                    child: SingleChildScrollView(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SegmentedButton<int>(
+                            segments: const [
+                              ButtonSegment(value: 0, label: Text('My Location')),
+                              ButtonSegment(value: 1, label: Text('Any Place')),
+                              ButtonSegment(value: 2, label: Text('Coords / Link')),
+                            ],
+                            selected: {modeIndex},
+                            onSelectionChanged: (s) =>
+                                setModalState(() => modeIndex = s.first),
+                          ),
+                          const SizedBox(height: 12),
 
                   if (modeIndex == 0) ...[
                     SizedBox(
@@ -1072,12 +1230,14 @@ Future<void> showLocationShareSheet({
                                   minimumSize: const Size(48, 24),
                                 ),
                                 onPressed: () {
-                                  launchUrl(
-                                    buildSafeGoogleMapsUri(
-                                      selectedLat!,
-                                      selectedLng!,
-                                    ),
-                                    mode: LaunchMode.externalApplication,
+                                  openCampusMapViewer(
+                                    context,
+                                    lat: selectedLat!,
+                                    lng: selectedLng!,
+                                    label: labelCtrl.text.trim().isNotEmpty
+                                        ? labelCtrl.text.trim()
+                                        : 'Location Preview',
+                                    address: addressCtrl.text.trim(),
                                   );
                                 },
                                 child: const Text(
@@ -1207,6 +1367,11 @@ Future<void> showLocationShareSheet({
                   }),
 
                   const SizedBox(height: 12),
+                ],
+              ),
+            ),
+          ),
+                  const SizedBox(height: 10),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: [
@@ -1221,17 +1386,93 @@ Future<void> showLocationShareSheet({
                         ),
                         onPressed: canSend
                             ? () async {
-                                setModalState(() => sending = true);
+                                setModalState(() {
+                                  sending = true;
+                                  statusError = null;
+                                });
+                                double? targetLat = selectedLat;
+                                double? targetLng = selectedLng;
+                                String targetLabel = labelCtrl.text.trim();
+                                String targetAddress = addressCtrl.text.trim();
+                                bool targetLive = isLivePin;
+                                int? targetAcc = accuracyMeters;
+                                String targetSource = sourceTag;
+
+                                final typed = modeIndex == 1
+                                    ? placeSearchCtrl.text.trim()
+                                    : '';
+                                final isCampusDefault =
+                                    targetLat != null &&
+                                    targetLng != null &&
+                                    (targetLat - presets.first.lat).abs() < 0.0002 &&
+                                    (targetLng - presets.first.lng).abs() < 0.0002;
+                                if (typed.length >= 2 &&
+                                    (targetLat == null ||
+                                        targetLng == null ||
+                                        (isCampusDefault &&
+                                            targetLabel.toLowerCase() !=
+                                                presets.first.label.toLowerCase()))) {
+                                  final direct = parseCoordinatesOrMapUrl(typed);
+                                  if (direct != null) {
+                                    targetLat = direct.lat;
+                                    targetLng = direct.lng;
+                                    targetLive = false;
+                                    targetAcc = null;
+                                    targetSource = 'coordinates';
+                                    if (targetLabel.isEmpty ||
+                                        targetLabel == 'My Current Location' ||
+                                        targetLabel == presets.first.label) {
+                                      targetLabel =
+                                          'Pinned (${direct.lat.toStringAsFixed(4)}, ${direct.lng.toStringAsFixed(4)})';
+                                    }
+                                  } else {
+                                    final hits = await chat.searchLocations(typed);
+                                    if (!ctx.mounted) return;
+                                    if (hits.isNotEmpty) {
+                                      targetLat = (hits.first['lat'] as num).toDouble();
+                                      targetLng = (hits.first['lng'] as num).toDouble();
+                                      targetLabel =
+                                          hits.first['label']?.toString() ?? typed;
+                                      targetAddress =
+                                          hits.first['address']?.toString() ??
+                                          targetAddress;
+                                      targetLive = false;
+                                      targetAcc = null;
+                                      targetSource =
+                                          hits.first['source']?.toString() ??
+                                          'nominatim';
+                                    } else {
+                                      setModalState(() {
+                                        sending = false;
+                                        statusError =
+                                            'Could not find coordinates for "$typed". Pick a place or enter coordinates.';
+                                      });
+                                      return;
+                                    }
+                                  }
+                                }
+
+                                if (targetLat == null ||
+                                    targetLng == null ||
+                                    !isValidLatLng(targetLat, targetLng)) {
+                                  setModalState(() {
+                                    sending = false;
+                                    statusError =
+                                        'Pick a location or search any city first.';
+                                  });
+                                  return;
+                                }
+
                                 final res = await chat.sendLocationShare(
-                                  label: labelCtrl.text.trim().isNotEmpty
-                                      ? labelCtrl.text.trim()
+                                  label: targetLabel.isNotEmpty
+                                      ? targetLabel
                                       : 'Shared Location',
-                                  address: addressCtrl.text.trim(),
-                                  lat: selectedLat!,
-                                  lng: selectedLng!,
-                                  isLive: isLivePin,
-                                  accuracyMeters: accuracyMeters,
-                                  source: sourceTag,
+                                  address: targetAddress,
+                                  lat: targetLat,
+                                  lng: targetLng,
+                                  isLive: targetLive,
+                                  accuracyMeters: targetAcc,
+                                  source: targetSource,
                                   includeCurrentChannel: includeCurrentChat,
                                   recipientUserIds: selectedRecipients
                                       .map((u) => u.id)
@@ -1313,10 +1554,18 @@ Future<void> _showContactSheet({
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
     builder: (ctx) => StatefulBuilder(
-      builder: (ctx, setModalState) => SizedBox(
-        height: 420,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 14, 18, 18),
+      builder: (ctx, setModalState) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(ctx).size.height * 0.78,
+          ),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              18,
+              14,
+              18,
+              MediaQuery.of(ctx).viewInsets.bottom + 18,
+            ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1389,6 +1638,7 @@ Future<void> _showContactSheet({
               ),
             ],
           ),
+        ),
         ),
       ),
     ),
@@ -1921,9 +2171,12 @@ class RichMessageCardWidget extends StatelessWidget {
               Expanded(
                 child: InkWell(
                   onTap: () {
-                    launchUrl(
-                      buildSafeGoogleMapsUri(lat, lng),
-                      mode: LaunchMode.externalApplication,
+                    openCampusMapViewer(
+                      context,
+                      lat: lat,
+                      lng: lng,
+                      label: label,
+                      address: address,
                     );
                   },
                   child: Row(

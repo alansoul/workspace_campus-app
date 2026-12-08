@@ -386,8 +386,13 @@ class _FlutterAvatarDpCardState extends State<FlutterAvatarDpCard> {
 
 class FlutterStatusUpdatesSection extends StatefulWidget {
   final ChatService chat;
+  final CircleStatusFeedModel? initialFeed;
 
-  const FlutterStatusUpdatesSection({super.key, required this.chat});
+  const FlutterStatusUpdatesSection({
+    super.key,
+    required this.chat,
+    this.initialFeed,
+  });
 
   @override
   State<FlutterStatusUpdatesSection> createState() =>
@@ -401,7 +406,11 @@ class _FlutterStatusUpdatesSectionState extends State<FlutterStatusUpdatesSectio
   @override
   void initState() {
     super.initState();
-    unawaited(_load());
+    if (widget.initialFeed != null) {
+      _feed = widget.initialFeed!;
+    } else {
+      unawaited(_load());
+    }
   }
 
   Future<void> _load() async {
@@ -431,52 +440,87 @@ class _FlutterStatusUpdatesSectionState extends State<FlutterStatusUpdatesSectio
             'New 24h Status Update',
             style: TextStyle(fontWeight: FontWeight.w800),
           ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: textCtrl,
-                maxLines: 3,
-                decoration: const InputDecoration(
-                  hintText: 'Share a quick campus update…',
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: textCtrl,
+                  maxLines: 3,
+                  decoration: const InputDecoration(
+                    hintText: 'Share a quick campus update or photo caption…',
+                  ),
                 ),
-              ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                children: swatches.map((hex) {
-                  final color = Color(int.parse('FF${hex.substring(1)}', radix: 16));
-                  return InkWell(
-                    onTap: () => setDialogState(() => bgColor = hex),
-                    child: CircleAvatar(
-                      radius: 14,
-                      backgroundColor: color,
-                      child: bgColor == hex
-                          ? const Icon(Icons.check, size: 15, color: Colors.white)
-                          : null,
-                    ),
-                  );
-                }).toList(),
-              ),
-              const SizedBox(height: 10),
-              DropdownButtonFormField<String>(
-                initialValue: privacy,
-                decoration: const InputDecoration(labelText: 'Privacy', isDense: true),
-                items: const [
-                  DropdownMenuItem(value: 'EVERYONE', child: Text('Campus Everyone')),
-                  DropdownMenuItem(value: 'CONTACTS', child: Text('Contacts Only')),
-                  DropdownMenuItem(value: 'ONLY_ME', child: Text('Only Me')),
-                ],
-                onChanged: (v) {
-                  if (v != null) setDialogState(() => privacy = v);
-                },
-              ),
-            ],
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  children: swatches.map((hex) {
+                    final color = Color(int.parse('FF${hex.substring(1)}', radix: 16));
+                    return InkWell(
+                      onTap: () => setDialogState(() => bgColor = hex),
+                      child: CircleAvatar(
+                        radius: 14,
+                        backgroundColor: color,
+                        child: bgColor == hex
+                            ? const Icon(Icons.check, size: 15, color: Colors.white)
+                            : null,
+                      ),
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  initialValue: privacy,
+                  decoration: const InputDecoration(labelText: 'Privacy', isDense: true),
+                  items: const [
+                    DropdownMenuItem(value: 'EVERYONE', child: Text('Campus Everyone')),
+                    DropdownMenuItem(value: 'CONTACTS', child: Text('Contacts Only')),
+                    DropdownMenuItem(value: 'ONLY_ME', child: Text('Only Me')),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) setDialogState(() => privacy = v);
+                  },
+                ),
+              ],
+            ),
           ),
           actions: [
             TextButton(
               onPressed: posting ? null : () => Navigator.of(ctx).pop(),
               child: const Text('Cancel'),
+            ),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.photo_library_outlined, size: 16),
+              label: const Text('Photo'),
+              onPressed: posting
+                  ? null
+                  : () async {
+                      final picked = await ImagePicker().pickImage(
+                        source: ImageSource.gallery,
+                        imageQuality: 84,
+                      );
+                      if (picked == null) return;
+                      setDialogState(() => posting = true);
+                      final bytes = await picked.readAsBytes();
+                      final uploaded = await widget.chat.uploadAttachmentBytes(
+                        bytes: bytes,
+                        fileName: picked.name.isNotEmpty ? picked.name : 'status.jpg',
+                      );
+                      final mediaUrl = uploaded?['fileUrl']?.toString();
+                      if (mediaUrl != null) {
+                        await widget.chat.createStatus(
+                          mediaType: 'IMAGE',
+                          mediaUrl: mediaUrl,
+                          textContent: textCtrl.text.trim().isNotEmpty
+                              ? textCtrl.text.trim()
+                              : null,
+                          bgColor: bgColor,
+                          privacy: privacy,
+                        );
+                      }
+                      if (ctx.mounted) Navigator.of(ctx).pop();
+                      unawaited(_load());
+                    },
             ),
             FilledButton(
               onPressed: posting
@@ -502,39 +546,255 @@ class _FlutterStatusUpdatesSectionState extends State<FlutterStatusUpdatesSectio
     textCtrl.dispose();
   }
 
-  void _openStoryViewer(String title, List<CircleStatusItemModel> items, {required bool isMine}) {
+  Future<void> _openEditStatusDialog(CircleStatusItemModel item) async {
+    final textCtrl = TextEditingController(text: item.textContent ?? '');
+    String bgColor = item.bgColor.isNotEmpty ? item.bgColor : '#008069';
+    String privacy = item.privacy.isNotEmpty ? item.privacy : 'EVERYONE';
+    bool saving = false;
+    const swatches = ['#008069', '#1D4ED8', '#7C3AED', '#BE123C', '#D97706'];
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: const Text(
+            'Edit 24h Status',
+            style: TextStyle(fontWeight: FontWeight.w800),
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: textCtrl,
+                  maxLines: 3,
+                  decoration: const InputDecoration(
+                    hintText: 'Update status text or caption…',
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  children: swatches.map((hex) {
+                    final color = Color(int.parse('FF${hex.substring(1)}', radix: 16));
+                    return InkWell(
+                      onTap: () => setDialogState(() => bgColor = hex),
+                      child: CircleAvatar(
+                        radius: 14,
+                        backgroundColor: color,
+                        child: bgColor == hex
+                            ? const Icon(Icons.check, size: 15, color: Colors.white)
+                            : null,
+                      ),
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  initialValue: const ['EVERYONE', 'CONTACTS', 'ONLY_ME'].contains(privacy)
+                      ? privacy
+                      : 'EVERYONE',
+                  decoration: const InputDecoration(labelText: 'Privacy', isDense: true),
+                  items: const [
+                    DropdownMenuItem(value: 'EVERYONE', child: Text('Campus Everyone')),
+                    DropdownMenuItem(value: 'CONTACTS', child: Text('Contacts Only')),
+                    DropdownMenuItem(value: 'ONLY_ME', child: Text('Only Me')),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) setDialogState(() => privacy = v);
+                  },
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: saving ? null : () => Navigator.of(ctx).pop(),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: saving
+                  ? null
+                  : () async {
+                      if (item.mediaType == 'TEXT' && textCtrl.text.trim().isEmpty) {
+                        return;
+                      }
+                      setDialogState(() => saving = true);
+                      await widget.chat.updateStatus(
+                        item.id,
+                        textContent: textCtrl.text.trim(),
+                        bgColor: bgColor,
+                        privacy: privacy,
+                      );
+                      if (ctx.mounted) Navigator.of(ctx).pop();
+                      unawaited(_load());
+                    },
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+    textCtrl.dispose();
+  }
+
+  void _openStoryViewer(
+    String title,
+    List<CircleStatusItemModel> items, {
+    required bool isMine,
+    int initialIndex = 0,
+  }) {
     if (items.isEmpty) return;
-    final first = items.first;
+    int idx = initialIndex.clamp(0, items.length - 1);
     if (!isMine) {
-      unawaited(widget.chat.markStatusViewed(first.id).then((_) => _load()));
+      unawaited(widget.chat.markStatusViewed(items[idx].id).then((_) => _load()));
     }
     showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: Color(
-          int.tryParse('FF${first.bgColor.replaceFirst('#', '')}', radix: 16) ?? 0xFF008069,
-        ),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        title: Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
-        content: Text(
-          first.textContent ?? 'Media status update',
-          style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600),
-        ),
-        actions: [
-          if (isMine)
-            TextButton(
-              onPressed: () async {
-                Navigator.of(ctx).pop();
-                await widget.chat.deleteStatus(first.id);
-                unawaited(_load());
-              },
-              child: const Text('Delete', style: TextStyle(color: Colors.white70)),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setViewerState) {
+          final current = items[idx];
+          final mediaResolved = widget.chat.resolveMediaUrlWithToken(current.mediaUrl);
+          return AlertDialog(
+            backgroundColor: Color(
+              int.tryParse('FF${current.bgColor.replaceFirst('#', '')}', radix: 16) ??
+                  0xFF008069,
             ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Close', style: TextStyle(color: Colors.white)),
-          ),
-        ],
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+            title: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (items.length > 1) ...[
+                  Row(
+                    children: [
+                      for (var i = 0; i < items.length; i++)
+                        Expanded(
+                          child: Container(
+                            height: 3,
+                            margin: EdgeInsets.only(right: i < items.length - 1 ? 4 : 0),
+                            decoration: BoxDecoration(
+                              color: i <= idx ? Colors.white : Colors.white30,
+                              borderRadius: BorderRadius.circular(2),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                ],
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        title,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      '${idx + 1}/${items.length}',
+                      style: const TextStyle(color: Colors.white70, fontSize: 12),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (mediaResolved != null &&
+                      mediaResolved.isNotEmpty &&
+                      current.mediaType == 'IMAGE') ...[
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(14),
+                      child: Image.network(
+                        mediaResolved,
+                        headers: widget.chat.mediaAuthHeaders.isEmpty
+                            ? null
+                            : widget.chat.mediaAuthHeaders,
+                        height: 220,
+                        fit: BoxFit.contain,
+                        errorBuilder: (_, _, _) => const Icon(
+                          Icons.broken_image_outlined,
+                          color: Colors.white70,
+                          size: 48,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                  if ((current.textContent ?? '').isNotEmpty)
+                    Text(
+                      current.textContent!,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    )
+                  else if (mediaResolved == null || mediaResolved.isEmpty)
+                    const Text(
+                      'Media status update',
+                      style: TextStyle(color: Colors.white70, fontSize: 14),
+                    ),
+                  if (isMine) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      'Viewed by ${current.viewCount} peer(s)',
+                      style: const TextStyle(color: Colors.white70, fontSize: 12),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            actions: [
+              if (idx > 0)
+                TextButton(
+                  onPressed: () => setViewerState(() => idx -= 1),
+                  child: const Text('Prev', style: TextStyle(color: Colors.white)),
+                ),
+              if (idx < items.length - 1)
+                TextButton(
+                  onPressed: () {
+                    setViewerState(() => idx += 1);
+                    if (!isMine) {
+                      unawaited(
+                        widget.chat.markStatusViewed(items[idx].id).then((_) => _load()),
+                      );
+                    }
+                  },
+                  child: const Text('Next', style: TextStyle(color: Colors.white)),
+                ),
+              if (isMine) ...[
+                TextButton(
+                  onPressed: () {
+                    Navigator.of(ctx).pop();
+                    unawaited(_openEditStatusDialog(current));
+                  },
+                  child: const Text('Edit', style: TextStyle(color: Colors.white)),
+                ),
+                TextButton(
+                  onPressed: () async {
+                    Navigator.of(ctx).pop();
+                    await widget.chat.deleteStatus(current.id);
+                    unawaited(_load());
+                  },
+                  child: const Text('Remove', style: TextStyle(color: Colors.white70)),
+                ),
+              ],
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('Close', style: TextStyle(color: Colors.white)),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -592,6 +852,77 @@ class _FlutterStatusUpdatesSectionState extends State<FlutterStatusUpdatesSectio
                   ? () => _openStoryViewer('My Status', _feed.myStatuses, isMine: true)
                   : _openCreateStatusDialog,
             ),
+            if (_feed.myStatuses.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              ..._feed.myStatuses.asMap().entries.map((entry) {
+                final stIdx = entry.key;
+                final st = entry.value;
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(10),
+                          onTap: () => _openStoryViewer(
+                            'My Status',
+                            _feed.myStatuses,
+                            isMine: true,
+                            initialIndex: stIdx,
+                          ),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: AppColors.inputFill,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Row(
+                              children: [
+                                CircleAvatar(
+                                  radius: 6,
+                                  backgroundColor: Color(
+                                    int.tryParse('FF${st.bgColor.replaceFirst('#', '')}', radix: 16) ??
+                                        0xFF008069,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    st.textContent?.isNotEmpty == true
+                                        ? st.textContent!
+                                        : '${st.mediaType} update',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                                  ),
+                                ),
+                                Text(
+                                  '${st.viewCount} views',
+                                  style: TextStyle(fontSize: 10.5, color: AppColors.textMuted(context)),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Edit status',
+                        icon: const Icon(Icons.edit_outlined, size: 17),
+                        onPressed: () => _openEditStatusDialog(st),
+                      ),
+                      IconButton(
+                        tooltip: 'Remove status',
+                        icon: const Icon(Icons.delete_outline_rounded, size: 18, color: AppColors.error),
+                        onPressed: () async {
+                          await widget.chat.deleteStatus(st.id);
+                          unawaited(_load());
+                        },
+                      ),
+                    ],
+                  ),
+                );
+              }),
+            ],
             if (_feed.recent.isNotEmpty) ...[
               const Divider(),
               Text(

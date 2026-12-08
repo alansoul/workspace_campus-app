@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/utils/external_url_helper.dart';
 import '../../data/models/chat_models.dart';
 import '../../data/services/chat_service.dart';
 import 'calls_and_status_widgets.dart';
@@ -326,11 +329,13 @@ class _CircleDiscoverPanelState extends State<CircleDiscoverPanel> {
 class CircleSearchPanel extends StatefulWidget {
   final ChatService chat;
   final ValueChanged<String> onOpenChannelId;
+  final VoidCallback? onOpenedConversation;
 
   const CircleSearchPanel({
     super.key,
     required this.chat,
     required this.onOpenChannelId,
+    this.onOpenedConversation,
   });
 
   @override
@@ -339,108 +344,239 @@ class CircleSearchPanel extends StatefulWidget {
 
 class _CircleSearchPanelState extends State<CircleSearchPanel> {
   final _ctrl = TextEditingController();
+  Timer? _debounce;
   bool _loading = false;
+  String _lastQuery = '';
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _ctrl.dispose();
     super.dispose();
   }
 
   Future<void> _search(String query) async {
+    _debounce?.cancel();
+    final trimmed = query.trim();
     if (!mounted) return;
-    setState(() => _loading = true);
-    await widget.chat.searchCircleMessages(query);
+    setState(() {
+      _loading = true;
+      _lastQuery = trimmed;
+    });
+    await Future.wait([
+      widget.chat.searchCircleMessages(trimmed),
+      widget.chat.searchUsers(trimmed),
+    ]);
     if (mounted) {
       setState(() => _loading = false);
     }
   }
 
+  void _onChangedDebounced(String val) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 260), () {
+      if (mounted) unawaited(_search(val));
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
-    final hits = widget.chat.circleSearchHits;
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        const Text(
-          'Search Messages',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _ctrl,
-          onSubmitted: _search,
-          decoration: InputDecoration(
-            hintText: 'Search accessible channel and DM history...',
-            prefixIcon: const Icon(Icons.search_rounded),
-            suffixIcon: IconButton(
-              tooltip: 'Run search',
-              icon: const Icon(Icons.arrow_forward_rounded),
-              onPressed: () => _search(_ctrl.text),
+    return ListenableBuilder(
+      listenable: widget.chat,
+      builder: (context, _) {
+        final hits = widget.chat.circleSearchHits;
+        final users = _lastQuery.isEmpty ? const <CircleSearchUserModel>[] : widget.chat.directoryUsers;
+        final err = widget.chat.circleSearchError;
+
+        return ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            const Text(
+              'Global Circle Search',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
             ),
-            filled: true,
-            fillColor: AppColors.card(context),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(14),
-              borderSide: BorderSide(color: AppColors.cardBorder(context)),
+            const SizedBox(height: 4),
+            Text(
+              'Search accessible messages and active campus members.',
+              style: TextStyle(fontSize: 12.5, color: AppColors.textMuted(context)),
             ),
-          ),
-        ),
-        const SizedBox(height: 14),
-        if (_loading)
-          const Padding(
-            padding: EdgeInsets.all(24),
-            child: Center(child: CircularProgressIndicator()),
-          )
-        else if (hits.isEmpty)
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: AppColors.card(context),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppColors.cardBorder(context)),
-            ),
-            child: Text(
-              _ctrl.text.trim().isEmpty
-                  ? 'Enter keywords to search across conversations you belong to.'
-                  : 'No messages matched "${_ctrl.text.trim()}".',
-              style: TextStyle(color: AppColors.textMuted(context)),
-            ),
-          )
-        else
-          ...hits.map((hit) {
-            return Padding(
-              key: ValueKey('hit-${hit.id}'),
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Material(
-                color: AppColors.card(context),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  side: BorderSide(color: AppColors.cardBorder(context)),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: ListTile(
-                  onTap: () => widget.onOpenChannelId(hit.channelId),
-                  title: Text(
-                    '#${hit.channelName} · ${hit.senderName}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
+            const SizedBox(height: 12),
+            TextField(
+              controller: _ctrl,
+              onChanged: _onChangedDebounced,
+              onSubmitted: _search,
+              decoration: InputDecoration(
+                hintText: 'Search messages or people...',
+                prefixIcon: const Icon(Icons.search_rounded),
+                suffixIcon: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (_ctrl.text.isNotEmpty)
+                      IconButton(
+                        tooltip: 'Clear',
+                        icon: const Icon(Icons.close_rounded, size: 18),
+                        onPressed: () {
+                          _ctrl.clear();
+                          unawaited(_search(''));
+                        },
+                      ),
+                    IconButton(
+                      tooltip: 'Run search',
+                      icon: const Icon(Icons.arrow_forward_rounded),
+                      onPressed: () => _search(_ctrl.text),
                     ),
-                  ),
-                  subtitle: Text(
-                    hit.content,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  trailing: const Icon(Icons.chevron_right_rounded),
+                  ],
+                ),
+                filled: true,
+                fillColor: AppColors.card(context),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide(color: AppColors.cardBorder(context)),
                 ),
               ),
-            );
-          }),
-      ],
+            ),
+            const SizedBox(height: 14),
+            if (_loading)
+              const Padding(
+                padding: EdgeInsets.all(24),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else ...[
+              if (err != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: AppColors.error.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Text(err, style: const TextStyle(color: AppColors.error)),
+                  ),
+                ),
+              if (_lastQuery.isEmpty && hits.isEmpty && users.isEmpty)
+                Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: AppColors.card(context),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: AppColors.cardBorder(context)),
+                  ),
+                  child: Text(
+                    'Enter keywords to search across messages, files, and people.',
+                    style: TextStyle(color: AppColors.textMuted(context)),
+                  ),
+                )
+              else ...[
+              Text(
+                'MESSAGES (${hits.length})',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.textMuted(context),
+                ),
+              ),
+              const SizedBox(height: 8),
+              if (hits.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 14),
+                  child: Text(
+                    'No matching messages in your channels.',
+                    style: TextStyle(fontSize: 12.5, color: AppColors.textMuted(context)),
+                  ),
+                )
+              else
+                ...hits.map((hit) {
+                  final chLabel = hit.isDirect
+                      ? 'Direct Message'
+                      : '#${hit.channelName}';
+                  return Padding(
+                    key: ValueKey('hit-${hit.id}'),
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Material(
+                      color: AppColors.card(context),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        side: BorderSide(color: AppColors.cardBorder(context)),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: ListTile(
+                        onTap: () => widget.onOpenChannelId(hit.channelId),
+                        title: Text(
+                          '$chLabel · ${hit.senderName}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        subtitle: Text(
+                          hit.content,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                      ),
+                    ),
+                  );
+                }),
+              const SizedBox(height: 12),
+              Text(
+                'PEOPLE (${users.length})',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.textMuted(context),
+                ),
+              ),
+              const SizedBox(height: 8),
+              if (users.isEmpty)
+                Text(
+                  'No matching active peers.',
+                  style: TextStyle(fontSize: 12.5, color: AppColors.textMuted(context)),
+                )
+              else
+                ...users.map((peer) {
+                  return Padding(
+                    key: ValueKey('search-user-${peer.id}'),
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Material(
+                      color: AppColors.card(context),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        side: BorderSide(color: AppColors.cardBorder(context)),
+                      ),
+                      child: ListTile(
+                        title: Text(
+                          peer.fullName,
+                          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                        ),
+                        subtitle: Text(
+                          peer.username.isNotEmpty ? '@${peer.username}' : 'Campus peer',
+                          style: const TextStyle(fontSize: 11.5),
+                        ),
+                        trailing: FilledButton.tonal(
+                          onPressed: () async {
+                            final dmErr = await widget.chat.startDirectChat(
+                              '',
+                              targetUserId: peer.id,
+                            );
+                            if (dmErr == null) {
+                              widget.onOpenedConversation?.call();
+                            }
+                          },
+                          child: const Text('Message'),
+                        ),
+                      ),
+                    ),
+                  );
+                }),
+            ],
+            ],
+          ],
+        );
+      },
     );
   }
 }
@@ -937,6 +1073,805 @@ class _CircleSavedPanelState extends State<CircleSavedPanel> {
             );
           }),
       ],
+    );
+  }
+}
+
+class CircleHomePanel extends StatelessWidget {
+  final ChatService chat;
+  final void Function(String targetSection) onNavigateSection;
+  final ValueChanged<String> onOpenChannelId;
+
+  const CircleHomePanel({
+    super.key,
+    required this.chat,
+    required this.onNavigateSection,
+    required this.onOpenChannelId,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final me = chat.circleMe;
+    final unreadTotal = [...chat.channels, ...chat.directChats]
+        .fold<int>(0, (sum, c) => sum + c.unreadCount);
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [Color(0xFF008069), Color(0xFF065F46)],
+            ),
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Welcome, ${me?.fullName ?? 'Campus Peer'}',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '${chat.isConnected ? 'Connected live' : 'Syncing'} · $unreadTotal unread · ${chat.onlineMembers.length} online peers',
+                style: const TextStyle(color: Colors.white70, fontSize: 12.5),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  FilledButton.tonalIcon(
+                    onPressed: () => onNavigateSection('messages'),
+                    icon: const Icon(Icons.chat_bubble_rounded, size: 16),
+                    label: const Text('Messages'),
+                  ),
+                  FilledButton.tonalIcon(
+                    onPressed: () => onNavigateSection('updates'),
+                    icon: const Icon(Icons.auto_awesome_rounded, size: 16),
+                    label: const Text('24h Updates'),
+                  ),
+                  FilledButton.tonalIcon(
+                    onPressed: () => onNavigateSection('events'),
+                    icon: const Icon(Icons.event_rounded, size: 16),
+                    label: const Text('Events & Gmail'),
+                  ),
+                  FilledButton.tonalIcon(
+                    onPressed: () => onNavigateSection('files'),
+                    icon: const Icon(Icons.folder_open_rounded, size: 16),
+                    label: const Text('Files'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        const Text(
+          'Campus Channels',
+          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 8),
+        ...chat.channels.take(6).map(
+              (ch) => Card(
+                child: ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.tag_rounded, color: AppColors.accentEmerald),
+                  title: Text('#${ch.name}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                  trailing: ch.unreadCount > 0
+                      ? CircleAvatar(
+                          radius: 10,
+                          backgroundColor: AppColors.accentEmerald,
+                          child: Text(
+                            '${ch.unreadCount}',
+                            style: const TextStyle(color: Colors.white, fontSize: 10),
+                          ),
+                        )
+                      : const Icon(Icons.chevron_right_rounded),
+                  onTap: () => onOpenChannelId(ch.id),
+                ),
+              ),
+            ),
+        const SizedBox(height: 14),
+        const Text(
+          'Recent Direct Messages',
+          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 8),
+        ...chat.directChats.take(6).map(
+              (dm) => Card(
+                child: ListTile(
+                  dense: true,
+                  leading: CircleAvatar(
+                    backgroundColor: AppColors.primaryContainer,
+                    child: Text(
+                      dm.displayTitle.isNotEmpty ? dm.displayTitle[0].toUpperCase() : 'P',
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                  title: Text(dm.displayTitle, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => onOpenChannelId(dm.id),
+                ),
+              ),
+            ),
+      ],
+    );
+  }
+}
+
+class CircleUpdatesPanel extends StatelessWidget {
+  final ChatService chat;
+
+  const CircleUpdatesPanel({super.key, required this.chat});
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        const Text(
+          'Status & 24h Updates',
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Share WhatsApp-style text or photo updates that expire after 24 hours. Edit or remove anytime.',
+          style: TextStyle(fontSize: 12.5, color: AppColors.textMuted(context)),
+        ),
+        const SizedBox(height: 14),
+        FlutterStatusUpdatesSection(chat: chat),
+      ],
+    );
+  }
+}
+
+class CircleFilesPanel extends StatefulWidget {
+  final ChatService chat;
+
+  const CircleFilesPanel({super.key, required this.chat});
+
+  @override
+  State<CircleFilesPanel> createState() => _CircleFilesPanelState();
+}
+
+class _CircleFilesPanelState extends State<CircleFilesPanel> {
+  String _scope = 'all';
+  String _typeFilter = 'ALL';
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _reload());
+  }
+
+  void _reload() {
+    if (!mounted) return;
+    unawaited(
+      widget.chat.fetchCircleFiles(
+        channelId: _scope == 'channel' ? widget.chat.currentChannel?.id : null,
+        fileType: _typeFilter,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: widget.chat,
+      builder: (context, _) {
+        final files = widget.chat.circleFiles;
+        return ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            Row(
+              children: [
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Shared Files & Media',
+                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                      ),
+                      Text(
+                        'Persistent documents, images, audio & videos synced across all devices.',
+                        style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Refresh files',
+                  icon: const Icon(Icons.refresh_rounded),
+                  onPressed: _reload,
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                ChoiceChip(
+                  label: const Text('All Chats'),
+                  selected: _scope == 'all',
+                  onSelected: (_) {
+                    setState(() => _scope = 'all');
+                    _reload();
+                  },
+                ),
+                if (widget.chat.currentChannel != null)
+                  ChoiceChip(
+                    label: const Text('This Chat'),
+                    selected: _scope == 'channel',
+                    onSelected: (_) {
+                      setState(() => _scope = 'channel');
+                      _reload();
+                    },
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: ['ALL', 'IMAGE', 'PDF', 'DOCUMENT', 'VIDEO', 'AUDIO'].map((t) {
+                  final selected = _typeFilter == t;
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: ChoiceChip(
+                      label: Text(t == 'ALL' ? 'All Files' : t),
+                      selected: selected,
+                      onSelected: (_) {
+                        setState(() => _typeFilter = t);
+                        _reload();
+                      },
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            if (widget.chat.isLoadingFiles)
+              const Padding(
+                padding: EdgeInsets.all(24),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (files.isEmpty)
+              Container(
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: AppColors.card(context),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: AppColors.cardBorder(context)),
+                ),
+                child: Text(
+                  'No shared files matched this filter.',
+                  style: TextStyle(color: AppColors.textMuted(context)),
+                ),
+              )
+            else
+              ...files.map((f) {
+                final resolved = widget.chat.resolveMediaUrlWithToken(f.fileUrl) ?? f.fileUrl;
+                return Card(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  child: ListTile(
+                    leading: const Icon(Icons.insert_drive_file_rounded, color: AppColors.accentEmerald),
+                    title: Text(
+                      f.fileName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                    ),
+                    subtitle: Text(
+                      '${f.fileType} · ${f.channelName} · Shared by ${f.senderName}',
+                      style: const TextStyle(fontSize: 11.5),
+                    ),
+                    trailing: FilledButton.tonal(
+                      onPressed: () => openExternalUrlSafely(context, resolved, label: f.fileName),
+                      child: const Text('Open'),
+                    ),
+                  ),
+                );
+              }),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class CircleEventsAndMcpPanel extends StatefulWidget {
+  final ChatService chat;
+  final ValueChanged<String> onOpenChannelId;
+
+  const CircleEventsAndMcpPanel({
+    super.key,
+    required this.chat,
+    required this.onOpenChannelId,
+  });
+
+  @override
+  State<CircleEventsAndMcpPanel> createState() => _CircleEventsAndMcpPanelState();
+}
+
+class _CircleEventsAndMcpPanelState extends State<CircleEventsAndMcpPanel> {
+  bool _syncing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(widget.chat.fetchCircleEventsUnified());
+    });
+  }
+
+  Future<void> _connectOrSyncGmail() async {
+    setState(() => _syncing = true);
+    try {
+      if (!widget.chat.gmailConnected) {
+        final url = await widget.chat.getGmailConnectUrl(returnTo: 'mobile');
+        if (url != null && mounted) {
+          await openExternalUrlSafely(context, url, label: 'Gmail OAuth');
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Complete Gmail login in browser, then tap Refresh/Sync Events.'),
+              ),
+            );
+          }
+          return;
+        }
+      }
+      final msg = await widget.chat.runGmailEventSync();
+      if (msg == 'AUTH_REQUIRED') {
+        final url = await widget.chat.getGmailConnectUrl(returnTo: 'mobile');
+        if (url != null && mounted) {
+          await openExternalUrlSafely(context, url, label: 'Gmail OAuth');
+        }
+      } else if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+      }
+    } finally {
+      if (mounted) setState(() => _syncing = false);
+    }
+  }
+
+  Future<void> _openGithubTokenDialog() async {
+    final ctrl = TextEditingController();
+    String? errMsg;
+    bool saving = false;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: const Text('Connect GitHub MCP', style: TextStyle(fontWeight: FontWeight.w800)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Paste a GitHub Personal Access Token (read:user, repo) to sync your live repositories and profile across Web, Mobile & Desktop.',
+                style: TextStyle(fontSize: 12),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: ctrl,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'GitHub Token',
+                  hintText: 'ghp_... or github_pat_...',
+                ),
+              ),
+              if (errMsg != null) ...[
+                const SizedBox(height: 8),
+                Text(errMsg!, style: const TextStyle(color: AppColors.error, fontSize: 12)),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: saving ? null : () => Navigator.of(ctx).pop(),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: saving
+                  ? null
+                  : () async {
+                      if (ctrl.text.trim().isEmpty) return;
+                      setDialogState(() {
+                        saving = true;
+                        errMsg = null;
+                      });
+                      final err = await widget.chat.connectGithubToken(ctrl.text);
+                      if (!ctx.mounted) return;
+                      if (err != null) {
+                        setDialogState(() {
+                          saving = false;
+                          errMsg = err;
+                        });
+                      } else {
+                        Navigator.of(ctx).pop();
+                      }
+                    },
+              child: Text(saving ? 'Verifying...' : 'Connect'),
+            ),
+          ],
+        ),
+      ),
+    );
+    ctrl.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: widget.chat,
+      builder: (context, _) {
+        final chat = widget.chat;
+        return ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            Row(
+              children: [
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Events, Gmail Sync & GitHub MCP',
+                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                      ),
+                      Text(
+                        'Real Gmail event ingestion, Google Calendar links, and live GitHub MCP tools.',
+                        style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Refresh',
+                  icon: const Icon(Icons.refresh_rounded),
+                  onPressed: () => chat.fetchCircleEventsUnified(),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+
+            // Gmail MCP Card
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.mail_outline_rounded, color: AppColors.accentEmerald),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            chat.gmailConnected
+                                ? 'Gmail Connected (${chat.gmailEmail ?? "Active"})'
+                                : 'Gmail Event Sync Not Connected',
+                            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        FilledButton.icon(
+                          onPressed: _syncing ? null : _connectOrSyncGmail,
+                          icon: Icon(
+                            chat.gmailConnected ? Icons.sync_rounded : Icons.login_rounded,
+                            size: 16,
+                          ),
+                          label: Text(
+                            _syncing
+                                ? 'Working...'
+                                : (chat.gmailConnected ? 'Sync Gmail Events' : 'Connect Real Gmail'),
+                          ),
+                        ),
+                        if (chat.gmailConnected)
+                          TextButton(
+                            onPressed: chat.disconnectGmail,
+                            child: const Text('Disconnect', style: TextStyle(color: AppColors.error)),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
+            // GitHub MCP Card
+            Card(
+              margin: const EdgeInsets.only(top: 10),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.code_rounded, color: Color(0xFF4F46E5)),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            chat.githubConnected
+                                ? 'GitHub MCP Connected (${chat.githubHandle ?? "Active"})'
+                                : 'GitHub MCP Connector',
+                            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        FilledButton.tonalIcon(
+                          onPressed: _openGithubTokenDialog,
+                          icon: const Icon(Icons.vpn_key_outlined, size: 16),
+                          label: Text(chat.githubConnected ? 'Update Token' : 'Connect GitHub MCP'),
+                        ),
+                        if (chat.githubConnected) ...[
+                          OutlinedButton(
+                            onPressed: chat.fetchGithubRepos,
+                            child: Text('Repos (${chat.githubRepos.length})'),
+                          ),
+                          TextButton(
+                            onPressed: chat.disconnectGithub,
+                            child: const Text('Disconnect', style: TextStyle(color: AppColors.error)),
+                          ),
+                        ],
+                      ],
+                    ),
+                    if (chat.githubRepos.isNotEmpty) ...[
+                      const Divider(height: 18),
+                      ...chat.githubRepos.take(5).map(
+                        (r) => ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(r.fullName, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
+                          subtitle: Text(
+                            '${r.language ?? "Code"} · ★ ${r.stars}',
+                            style: const TextStyle(fontSize: 11),
+                          ),
+                          trailing: IconButton(
+                            icon: const Icon(Icons.open_in_new_rounded, size: 16),
+                            onPressed: () => openExternalUrlSafely(context, r.url, label: r.fullName),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+
+            if (chat.gmailEvents.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              Text(
+                'SYNCED GMAIL EVENTS (${chat.gmailEvents.length})',
+                style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: AppColors.accentEmerald),
+              ),
+              const SizedBox(height: 8),
+              ...chat.gmailEvents.map(
+                (ev) => Card(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  child: ListTile(
+                    title: Text(ev.title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+                    subtitle: Text(
+                      '${ev.organizer ?? "Gmail"} · ${ev.venue ?? ev.startsAt.toLocal().toString().split(" ").first}',
+                      style: const TextStyle(fontSize: 11.5),
+                    ),
+                    trailing: ev.sourceUrl != null
+                        ? IconButton(
+                            tooltip: 'Open in Gmail',
+                            icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                            onPressed: () => openExternalUrlSafely(context, ev.sourceUrl!, label: ev.title),
+                          )
+                        : null,
+                  ),
+                ),
+              ),
+            ],
+
+            if (chat.unifiedChatEvents.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              Text(
+                'CIRCLE CHAT EVENTS (${chat.unifiedChatEvents.length})',
+                style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 8),
+              ...chat.unifiedChatEvents.map((ce) {
+                final title = ce['title']?.toString() ?? 'Event';
+                final channelId = ce['channelId']?.toString() ?? '';
+                final channelName = ce['channelName']?.toString() ?? '';
+                return Card(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  child: ListTile(
+                    title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+                    subtitle: Text(channelName),
+                    trailing: TextButton(
+                      onPressed: channelId.isEmpty ? null : () => widget.onOpenChannelId(channelId),
+                      child: const Text('Open Chat'),
+                    ),
+                  ),
+                );
+              }),
+            ],
+
+            if (chat.unifiedCampusEvents.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              Text(
+                'CAMPUS EVENTS (${chat.unifiedCampusEvents.length})',
+                style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 8),
+              ...chat.unifiedCampusEvents.map(
+                (ev) => Card(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  child: ListTile(
+                    title: Text(ev['title']?.toString() ?? 'Campus Event', style: const TextStyle(fontWeight: FontWeight.w700)),
+                    subtitle: Text(ev['description']?.toString() ?? ''),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+class CircleAlertsPanel extends StatefulWidget {
+  final ChatService chat;
+
+  const CircleAlertsPanel({super.key, required this.chat});
+
+  @override
+  State<CircleAlertsPanel> createState() => _CircleAlertsPanelState();
+}
+
+class _CircleAlertsPanelState extends State<CircleAlertsPanel> {
+  final _quietStartCtrl = TextEditingController();
+  final _quietEndCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _quietStartCtrl.dispose();
+    _quietEndCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: widget.chat,
+      builder: (context, _) {
+        final prefs = widget.chat.circleMe?.preferences;
+        if (_quietStartCtrl.text.isEmpty && (prefs?.quietHoursStart ?? '').isNotEmpty) {
+          _quietStartCtrl.text = prefs!.quietHoursStart!;
+        }
+        if (_quietEndCtrl.text.isEmpty && (prefs?.quietHoursEnd ?? '').isNotEmpty) {
+          _quietEndCtrl.text = prefs!.quietHoursEnd!;
+        }
+
+        return ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            const Text(
+              'Notifications & Quiet Hours',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Control lock-screen privacy previews, quiet focus schedules, and live socket status.',
+              style: TextStyle(fontSize: 12.5, color: AppColors.textMuted(context)),
+            ),
+            const SizedBox(height: 14),
+            Card(
+              child: Column(
+                children: [
+                  SwitchListTile.adaptive(
+                    title: const Text(
+                      'Hide message preview in notifications',
+                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                    ),
+                    subtitle: const Text(
+                      'Omit message body text in push & toast banners.',
+                      style: TextStyle(fontSize: 11.5),
+                    ),
+                    value: prefs?.privateNotificationPreview ?? false,
+                    onChanged: (v) => widget.chat.updateCirclePreferences({
+                      'privateNotificationPreview': v,
+                    }),
+                  ),
+                  const Divider(height: 1),
+                  Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Quiet Hours Schedule (HH:MM)',
+                          style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: _quietStartCtrl,
+                                decoration: const InputDecoration(
+                                  labelText: 'Start (e.g. 22:00)',
+                                  isDense: true,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: TextField(
+                                controller: _quietEndCtrl,
+                                decoration: const InputDecoration(
+                                  labelText: 'End (e.g. 07:00)',
+                                  isDense: true,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        FilledButton(
+                          onPressed: () {
+                            final start = _quietStartCtrl.text.trim();
+                            final end = _quietEndCtrl.text.trim();
+                            widget.chat.updateCirclePreferences({
+                              'quietHoursStart': start.isEmpty ? null : start,
+                              'quietHoursEnd': end.isEmpty ? null : end,
+                            });
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Quiet hours preference saved.')),
+                            );
+                          },
+                          child: const Text('Save Quiet Hours'),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: Icon(
+                      Icons.circle,
+                      size: 12,
+                      color: widget.chat.isConnected ? AppColors.success : AppColors.warning,
+                    ),
+                    title: Text(
+                      'Realtime Socket: ${widget.chat.isConnected ? "Connected & Receiving" : "Reconnecting..."}',
+                      style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }
