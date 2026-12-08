@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/utils/external_url_helper.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../data/models/chat_models.dart';
 import '../../data/services/chat_service.dart';
@@ -30,6 +31,8 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
 
   final TextEditingController _messageController = TextEditingController();
   final TextEditingController _searchController = TextEditingController();
+  final TextEditingController _desktopSidebarSearchCtrl =
+      TextEditingController();
   final ScrollController _scrollController = ScrollController();
 
   Timer? _typingStopTimer;
@@ -37,10 +40,11 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
   String? _lastMarkedReadId;
 
   int _sectionIndex =
-      0; // 0: Thread, 1: Channels, 2: Directs, 3: Online, 4: Saved
+      0; // 0: Thread, 1: Channels, 2: Directs, 3: Online, 4: Saved, 5: Spaces, 6: Events, 7: Files, 8: Alerts, 9: Discover, 10: Home, 11: Circle Me, 12: Updates
   int _mobileNavIndex =
       0; // 0: Inbox, 1: Calls, 2: Discover, 3: Search, 4: Profile
-  int _desktopNavIndex = 0; // 0: Messages, 1: Calls, 2: Saved, 3: Discover, 4: Search, 5: Circle Me, 6: Spaces
+  int _desktopNavIndex =
+      1; // 0: Home, 1: Messages, 2: Updates, 3: Spaces, 4: Calls, 5: Saved, 6: Events, 7: Discover, 8: Files, 9: Alerts, 10: Search, 11: Circle Me
   bool _desktopSpaceChatOpen = false;
   bool _showSearch = false;
   bool _showPinnedOnly = false;
@@ -49,6 +53,8 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
   bool _isUploadingAttachment = false;
   bool _appliedInitialChannel = false;
   String _inboxFilter = 'all';
+  String _desktopSidebarQuery = '';
+  String _editReplyPrefix = '';
   ChatMessageModel? _replyingTo;
   ChatMessageModel? _editingMessage;
 
@@ -170,12 +176,77 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
     }
   }
 
+  void _navigateToSectionString(String target) {
+    setState(() {
+      switch (target) {
+        case 'home':
+          _desktopNavIndex = 0;
+          _mobileNavIndex = 0;
+          _sectionIndex = 10;
+          break;
+        case 'messages':
+          _desktopNavIndex = 1;
+          _mobileNavIndex = 0;
+          _sectionIndex = 0;
+          break;
+        case 'updates':
+          _desktopNavIndex = 2;
+          _mobileNavIndex = 0;
+          _sectionIndex = 12;
+          break;
+        case 'spaces':
+          _desktopNavIndex = 3;
+          _desktopSpaceChatOpen = false;
+          _mobileNavIndex = 0;
+          _sectionIndex = 5;
+          break;
+        case 'calls':
+          _desktopNavIndex = 4;
+          _mobileNavIndex = 1;
+          break;
+        case 'saved':
+          _desktopNavIndex = 5;
+          _mobileNavIndex = 0;
+          _sectionIndex = 4;
+          break;
+        case 'events':
+          _desktopNavIndex = 6;
+          _mobileNavIndex = 0;
+          _sectionIndex = 6;
+          break;
+        case 'discover':
+          _desktopNavIndex = 7;
+          _mobileNavIndex = 2;
+          break;
+        case 'files':
+          _desktopNavIndex = 8;
+          _mobileNavIndex = 0;
+          _sectionIndex = 7;
+          break;
+        case 'alerts':
+          _desktopNavIndex = 9;
+          _mobileNavIndex = 0;
+          _sectionIndex = 8;
+          break;
+        case 'search':
+          _desktopNavIndex = 10;
+          _mobileNavIndex = 3;
+          break;
+        case 'circle_me':
+          _desktopNavIndex = 11;
+          _mobileNavIndex = 4;
+          break;
+      }
+    });
+  }
+
   void _trySelectInitialChannel(String channelId) {
     if (_appliedInitialChannel || !mounted) return;
     final chat = ref.read(chatServiceProvider);
     final match = [
       ...chat.channels,
       ...chat.directChats,
+      ...?chat.selectedCommunity?.channels,
     ].where((c) => c.id == channelId).firstOrNull;
     if (match != null) {
       _appliedInitialChannel = true;
@@ -183,7 +254,8 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
       setState(() {
         _sectionIndex = 0;
         _mobileNavIndex = 0;
-        _desktopNavIndex = 0;
+        _desktopNavIndex = match.communityId != null ? 3 : 1;
+        _desktopSpaceChatOpen = match.communityId != null;
       });
     }
   }
@@ -193,13 +265,15 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
     final match = [
       ...chat.channels,
       ...chat.directChats,
+      ...?chat.selectedCommunity?.channels,
     ].where((c) => c.id == channelId).firstOrNull;
     if (match != null) {
       chat.selectChannel(match);
       setState(() {
         _sectionIndex = 0;
         _mobileNavIndex = 0;
-        _desktopNavIndex = 0;
+        _desktopNavIndex = match.communityId != null ? 3 : 1;
+        _desktopSpaceChatOpen = match.communityId != null;
       });
     }
   }
@@ -209,6 +283,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
     _typingStopTimer?.cancel();
     _messageController.dispose();
     _searchController.dispose();
+    _desktopSidebarSearchCtrl.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -231,9 +306,13 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
     if (raw.isEmpty) return;
 
     if (_editingMessage != null) {
-      chat.editMessage(_editingMessage!.id, raw);
+      final updatedText = _editReplyPrefix.isNotEmpty
+          ? '$_editReplyPrefix$raw'
+          : raw;
+      chat.editMessage(_editingMessage!.id, updatedText);
       setState(() {
         _editingMessage = null;
+        _editReplyPrefix = '';
       });
       _messageController.clear();
       return;
@@ -425,37 +504,55 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
       );
     }
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 6),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: isMe
-            ? Colors.white.withValues(alpha: 0.14)
-            : AppColors.inputFill,
+    final openUrl = chat.resolveMediaUrlWithToken(msg.fileUrl) ?? resolvedUrl;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
         borderRadius: BorderRadius.circular(10),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            Icons.insert_drive_file_rounded,
-            size: 16,
-            color: isMe ? Colors.white : AppColors.accentEmerald,
+        onTap: () => openExternalUrlSafely(
+          context,
+          openUrl,
+          label: msg.fileName ?? 'Attachment',
+        ),
+        child: Container(
+          margin: const EdgeInsets.only(bottom: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(
+            color: isMe
+                ? Colors.white.withValues(alpha: 0.14)
+                : AppColors.inputFill,
+            borderRadius: BorderRadius.circular(10),
           ),
-          const SizedBox(width: 6),
-          Flexible(
-            child: Text(
-              msg.fileName ?? 'Attachment',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: isMe ? Colors.white : AppColors.textMain(context),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.insert_drive_file_rounded,
+                size: 16,
+                color: isMe ? Colors.white : AppColors.accentEmerald,
               ),
-            ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  msg.fileName ?? 'Attachment',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: isMe ? Colors.white : AppColors.textMain(context),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Icon(
+                Icons.open_in_new_rounded,
+                size: 13,
+                color: isMe ? Colors.white70 : AppColors.textMuted(context),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -834,10 +931,23 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                     title: const Text('Edit message'),
                     onTap: () {
                       Navigator.of(ctx).pop();
+                      final parsedEdit = parseReplyPayload(msg.content);
+                      var replyPrefix = '';
+                      if (msg.content.startsWith('[[reply:') &&
+                          parsedEdit.reply != null) {
+                        final closeIdx = msg.content.indexOf(']]');
+                        if (closeIdx != -1) {
+                          replyPrefix = '${msg.content.substring(0, closeIdx + 2)}\n';
+                        }
+                      }
                       setState(() {
                         _replyingTo = null;
                         _editingMessage = msg;
-                        _messageController.text = msg.content;
+                        _editReplyPrefix = replyPrefix;
+                        _messageController.text = parsedEdit.body;
+                        _messageController.selection = TextSelection.fromPosition(
+                          TextPosition(offset: _messageController.text.length),
+                        );
                       });
                     },
                   ),
@@ -896,6 +1006,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
   Widget build(BuildContext context) {
     final chat = ref.watch(chatServiceProvider);
     final currentUser = ref.watch(authControllerProvider).valueOrNull;
+    final effectiveUserId = currentUser?.id ?? chat.circleMe?.userId;
     final activeChannel = chat.currentChannel;
 
     if (activeChannel != null && activeChannel.id != _lastChannelId) {
@@ -954,7 +1065,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                 context,
                 chat,
                 activeChannel,
-                currentUser?.id,
+                effectiveUserId,
                 filteredMessages,
               );
             }
@@ -962,7 +1073,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
               context,
               chat,
               activeChannel,
-              currentUser?.id,
+              effectiveUserId,
               filteredMessages,
             );
           },
@@ -1103,10 +1214,11 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                     ),
                     child: IntrinsicHeight(
                       child: NavigationRail(
+                        minWidth: 68,
                         selectedIndex: _desktopNavIndex,
                         onDestinationSelected: (idx) => setState(() {
                           _desktopNavIndex = idx;
-                          if (idx == 6) {
+                          if (idx == 3) {
                             _desktopSpaceChatOpen = false;
                           }
                         }),
@@ -1177,25 +1289,35 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                             ],
                           ),
                         ),
-                        trailing: Expanded(
-                          child: Align(
-                            alignment: Alignment.bottomCenter,
-                            child: Padding(
-                              padding: const EdgeInsets.only(bottom: 14),
-                              child: CirclePresenceChip(
-                                status: presenceStatus,
-                                customText: presenceText,
-                                onTap: () =>
-                                    setState(() => _desktopNavIndex = 5),
-                              ),
-                            ),
+                        trailing: Padding(
+                          padding: const EdgeInsets.only(top: 8, bottom: 14),
+                          child: CirclePresenceChip(
+                            status: presenceStatus,
+                            customText: presenceText,
+                            onTap: () =>
+                                setState(() => _desktopNavIndex = 11),
                           ),
                         ),
                         destinations: [
                           const NavigationRailDestination(
+                            icon: Icon(Icons.home_outlined),
+                            selectedIcon: Icon(Icons.home_rounded),
+                            label: Text('Home'),
+                          ),
+                          const NavigationRailDestination(
                             icon: Icon(Icons.chat_bubble_outline_rounded),
                             selectedIcon: Icon(Icons.chat_bubble_rounded),
                             label: Text('Messages'),
+                          ),
+                          const NavigationRailDestination(
+                            icon: Icon(Icons.auto_awesome_outlined),
+                            selectedIcon: Icon(Icons.auto_awesome_rounded),
+                            label: Text('Updates'),
+                          ),
+                          const NavigationRailDestination(
+                            icon: Icon(Icons.hub_outlined),
+                            selectedIcon: Icon(Icons.hub_rounded),
+                            label: Text('Spaces'),
                           ),
                           NavigationRailDestination(
                             icon: Badge(
@@ -1212,9 +1334,24 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                             label: Text('Saved'),
                           ),
                           const NavigationRailDestination(
+                            icon: Icon(Icons.event_outlined),
+                            selectedIcon: Icon(Icons.event_rounded),
+                            label: Text('Events'),
+                          ),
+                          const NavigationRailDestination(
                             icon: Icon(Icons.explore_outlined),
                             selectedIcon: Icon(Icons.explore_rounded),
                             label: Text('Discover'),
+                          ),
+                          const NavigationRailDestination(
+                            icon: Icon(Icons.folder_open_outlined),
+                            selectedIcon: Icon(Icons.folder_open_rounded),
+                            label: Text('Files'),
+                          ),
+                          const NavigationRailDestination(
+                            icon: Icon(Icons.notifications_none_rounded),
+                            selectedIcon: Icon(Icons.notifications_rounded),
+                            label: Text('Alerts'),
                           ),
                           const NavigationRailDestination(
                             icon: Icon(Icons.search_rounded),
@@ -1226,11 +1363,6 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                             selectedIcon: Icon(Icons.tune_rounded),
                             label: Text('Circle Me'),
                           ),
-                          const NavigationRailDestination(
-                            icon: Icon(Icons.hub_outlined),
-                            selectedIcon: Icon(Icons.hub_rounded),
-                            label: Text('Spaces'),
-                          ),
                         ],
                       ),
                     ),
@@ -1239,7 +1371,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
               },
             ),
             VerticalDivider(width: 1, color: AppColors.cardBorder(context)),
-            if (_desktopNavIndex == 0) ...[
+            if (_desktopNavIndex == 1) ...[
               Material(
                 color: AppColors.card(context),
                 child: SizedBox(
@@ -1281,6 +1413,41 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                       Divider(height: 1, color: AppColors.cardBorder(context)),
                       Padding(
                         padding: const EdgeInsets.fromLTRB(10, 8, 10, 4),
+                        child: TextField(
+                          controller: _desktopSidebarSearchCtrl,
+                          onChanged: (v) => setState(
+                            () => _desktopSidebarQuery = v.trim().toLowerCase(),
+                          ),
+                          decoration: InputDecoration(
+                            isDense: true,
+                            hintText: 'Search chats or peers...',
+                            prefixIcon: const Icon(Icons.search_rounded, size: 17),
+                            suffixIcon: _desktopSidebarQuery.isNotEmpty
+                                ? IconButton(
+                                    icon: const Icon(Icons.close_rounded, size: 15),
+                                    onPressed: () {
+                                      _desktopSidebarSearchCtrl.clear();
+                                      setState(() => _desktopSidebarQuery = '');
+                                    },
+                                  )
+                                : null,
+                            filled: true,
+                            fillColor: AppColors.bg(context),
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 8,
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: BorderSide(
+                                color: AppColors.cardBorder(context),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(10, 4, 10, 4),
                         child: Wrap(
                           spacing: 6,
                           runSpacing: 6,
@@ -1331,154 +1498,179 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                         ),
                       ),
                       Expanded(
-                        child: ListView(
-                          padding: const EdgeInsets.all(12),
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 4,
-                              ),
-                              child: Text(
-                                'Channels (${chat.channels.where(_matchesInboxFilter).length})',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w800,
-                                  color: AppColors.textMuted(context),
-                                ),
-                              ),
-                            ),
-                            ...chat.channels.where(_matchesInboxFilter).map((ch) {
-                              final selected = ch.id == activeChannel?.id;
-                              return ListTile(
-                                key: ValueKey('desk-ch-${ch.id}'),
-                                dense: true,
-                                selected: selected,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                leading: const Icon(
-                                  Icons.tag_rounded,
-                                  size: 17,
-                                ),
-                                title: Text(
-                                  ch.name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w600,
+                        child: Builder(
+                          builder: (ctx) {
+                            final q = _desktopSidebarQuery;
+                            final visibleChannels = chat.channels
+                                .where(_matchesInboxFilter)
+                                .where(
+                                  (c) =>
+                                      q.isEmpty ||
+                                      c.name.toLowerCase().contains(q),
+                                )
+                                .toList();
+                            final visibleDirects = chat.directChats
+                                .where(_matchesInboxFilter)
+                                .where(
+                                  (d) =>
+                                      q.isEmpty ||
+                                      d.displayTitle.toLowerCase().contains(q),
+                                )
+                                .toList();
+                            return ListView(
+                              padding: const EdgeInsets.all(12),
+                              children: [
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 4,
+                                  ),
+                                  child: Text(
+                                    'Channels (${visibleChannels.length})',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppColors.textMuted(context),
+                                    ),
                                   ),
                                 ),
-                                trailing: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    if (ch.userState.isPinned)
-                                      const Icon(
-                                        Icons.push_pin_rounded,
-                                        size: 13,
-                                        color: AppColors.accentEmerald,
+                                ...visibleChannels.map((ch) {
+                                  final selected = ch.id == activeChannel?.id;
+                                  return ListTile(
+                                    key: ValueKey('desk-ch-${ch.id}'),
+                                    dense: true,
+                                    selected: selected,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    leading: const Icon(
+                                      Icons.tag_rounded,
+                                      size: 17,
+                                    ),
+                                    title: Text(
+                                      ch.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w600,
                                       ),
-                                    if (ch.unreadCount > 0 && !selected)
-                                      Container(
-                                        margin: const EdgeInsets.only(left: 4),
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 6,
-                                          vertical: 2,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: AppColors.accentEmerald,
-                                          borderRadius: BorderRadius.circular(10),
-                                        ),
-                                        child: Text(
-                                          '${ch.unreadCount}',
-                                          style: const TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 10,
-                                            fontWeight: FontWeight.w800,
+                                    ),
+                                    trailing: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        if (ch.userState.isPinned)
+                                          const Icon(
+                                            Icons.push_pin_rounded,
+                                            size: 13,
+                                            color: AppColors.accentEmerald,
                                           ),
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                                onTap: () => chat.selectChannel(ch),
-                                onLongPress: () =>
-                                    _openConversationStateSheet(chat, ch),
-                              );
-                            }),
-                            const SizedBox(height: 14),
-                            Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 4,
-                              ),
-                              child: Text(
-                                'Directs (${chat.directChats.where(_matchesInboxFilter).length})',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w800,
-                                  color: AppColors.textMuted(context),
-                                ),
-                              ),
-                            ),
-                            ...chat.directChats.where(_matchesInboxFilter).map((dm) {
-                              final selected = dm.id == activeChannel?.id;
-                              return ListTile(
-                                key: ValueKey('desk-dm-${dm.id}'),
-                                dense: true,
-                                selected: selected,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                leading: CircleAvatarWidget(
-                                  avatarUrl: dm.friend?.avatarUrl,
-                                  name: dm.displayTitle,
-                                  size: 30,
-                                ),
-                                title: Text(
-                                  dm.displayTitle,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w600,
+                                        if (ch.unreadCount > 0 && !selected)
+                                          Container(
+                                            margin:
+                                                const EdgeInsets.only(left: 4),
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 6,
+                                              vertical: 2,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: AppColors.accentEmerald,
+                                              borderRadius:
+                                                  BorderRadius.circular(10),
+                                            ),
+                                            child: Text(
+                                              '${ch.unreadCount}',
+                                              style: const TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 10,
+                                                fontWeight: FontWeight.w800,
+                                              ),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                    onTap: () => chat.selectChannel(ch),
+                                    onLongPress: () =>
+                                        _openConversationStateSheet(chat, ch),
+                                  );
+                                }),
+                                const SizedBox(height: 14),
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 4,
+                                  ),
+                                  child: Text(
+                                    'Directs (${visibleDirects.length})',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppColors.textMuted(context),
+                                    ),
                                   ),
                                 ),
-                                trailing: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    if (dm.userState.isPinned)
-                                      const Icon(
-                                        Icons.push_pin_rounded,
-                                        size: 13,
-                                        color: AppColors.accentEmerald,
+                                ...visibleDirects.map((dm) {
+                                  final selected = dm.id == activeChannel?.id;
+                                  return ListTile(
+                                    key: ValueKey('desk-dm-${dm.id}'),
+                                    dense: true,
+                                    selected: selected,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    leading: CircleAvatarWidget(
+                                      avatarUrl: dm.friend?.avatarUrl,
+                                      name: dm.displayTitle,
+                                      size: 30,
+                                    ),
+                                    title: Text(
+                                      dm.displayTitle,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w600,
                                       ),
-                                    if (dm.unreadCount > 0 && !selected)
-                                      Container(
-                                        margin: const EdgeInsets.only(left: 4),
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 6,
-                                          vertical: 2,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: AppColors.accentEmerald,
-                                          borderRadius: BorderRadius.circular(10),
-                                        ),
-                                        child: Text(
-                                          '${dm.unreadCount}',
-                                          style: const TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 10,
-                                            fontWeight: FontWeight.w800,
+                                    ),
+                                    trailing: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        if (dm.userState.isPinned)
+                                          const Icon(
+                                            Icons.push_pin_rounded,
+                                            size: 13,
+                                            color: AppColors.accentEmerald,
                                           ),
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                                onTap: () => chat.selectChannel(dm),
-                                onLongPress: () =>
-                                    _openConversationStateSheet(chat, dm),
-                              );
-                            }),
-                          ],
+                                        if (dm.unreadCount > 0 && !selected)
+                                          Container(
+                                            margin:
+                                                const EdgeInsets.only(left: 4),
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 6,
+                                              vertical: 2,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: AppColors.accentEmerald,
+                                              borderRadius:
+                                                  BorderRadius.circular(10),
+                                            ),
+                                            child: Text(
+                                              '${dm.unreadCount}',
+                                              style: const TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 10,
+                                                fontWeight: FontWeight.w800,
+                                              ),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                    onTap: () => chat.selectChannel(dm),
+                                    onLongPress: () =>
+                                        _openConversationStateSheet(chat, dm),
+                                  );
+                                }),
+                              ],
+                            );
+                          },
                         ),
                       ),
                     ],
@@ -1486,33 +1678,20 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                 ),
               ),
               VerticalDivider(width: 1, color: AppColors.cardBorder(context)),
-            ] else if (_desktopNavIndex == 6 &&
-                chat.communities.isNotEmpty) ...[
+            ] else if (_desktopNavIndex == 3) ...[
               _buildDesktopSpacesSidebar(context, chat),
               VerticalDivider(width: 1, color: AppColors.cardBorder(context)),
             ],
             Expanded(
-              child: _desktopNavIndex == 1
-                  ? CircleCallsHubPanel(chat: chat)
+              child: _desktopNavIndex == 0
+                  ? CircleHomePanel(
+                      chat: chat,
+                      onNavigateSection: _navigateToSectionString,
+                      onOpenChannelId: _selectChannelById,
+                    )
                   : _desktopNavIndex == 2
-                  ? CircleSavedPanel(
-                      chat: chat,
-                      onOpenChannelId: _selectChannelById,
-                    )
-                  : _desktopNavIndex == 3
-                  ? CircleDiscoverPanel(
-                      chat: chat,
-                      onOpenedConversation: () =>
-                          setState(() => _desktopNavIndex = 0),
-                    )
-                  : _desktopNavIndex == 4
-                  ? CircleSearchPanel(
-                      chat: chat,
-                      onOpenChannelId: _selectChannelById,
-                    )
-                  : _desktopNavIndex == 5
-                  ? CircleProfilePrivacyPanel(chat: chat)
-                  : (_desktopNavIndex == 6 && !_desktopSpaceChatOpen)
+                  ? CircleUpdatesPanel(chat: chat)
+                  : (_desktopNavIndex == 3 && !_desktopSpaceChatOpen)
                   ? NorthstarCommunitiesWorkbench(
                       chat: chat,
                       currentUserId: currentUserId,
@@ -1520,15 +1699,44 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                         chat.selectChannel(ch);
                         setState(() {
                           if (ch.communityId != null) {
-                            _desktopNavIndex = 6;
+                            _desktopNavIndex = 3;
                             _desktopSpaceChatOpen = true;
                           } else {
-                            _desktopNavIndex = 0;
+                            _desktopNavIndex = 1;
                             _desktopSpaceChatOpen = false;
                           }
                         });
                       },
                     )
+                  : _desktopNavIndex == 4
+                  ? CircleCallsHubPanel(chat: chat)
+                  : _desktopNavIndex == 5
+                  ? CircleSavedPanel(
+                      chat: chat,
+                      onOpenChannelId: _selectChannelById,
+                    )
+                  : _desktopNavIndex == 6
+                  ? CircleEventsAndMcpPanel(
+                      chat: chat,
+                      onOpenChannelId: _selectChannelById,
+                    )
+                  : _desktopNavIndex == 7
+                  ? CircleDiscoverPanel(
+                      chat: chat,
+                      onOpenedConversation: () =>
+                          setState(() => _desktopNavIndex = 1),
+                    )
+                  : _desktopNavIndex == 8
+                  ? CircleFilesPanel(chat: chat)
+                  : _desktopNavIndex == 9
+                  ? CircleAlertsPanel(chat: chat)
+                  : _desktopNavIndex == 10
+                  ? CircleSearchPanel(
+                      chat: chat,
+                      onOpenChannelId: _selectChannelById,
+                    )
+                  : _desktopNavIndex == 11
+                  ? CircleProfilePrivacyPanel(chat: chat)
                   : Column(
                       children: [
                         Container(
@@ -1608,7 +1816,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                                 ),
                               ],
                               const Spacer(),
-                              if (_desktopNavIndex == 6 &&
+                              if (_desktopNavIndex == 3 &&
                                   _desktopSpaceChatOpen)
                                 Padding(
                                   padding: const EdgeInsets.only(right: 6),
@@ -1724,8 +1932,8 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                       ],
                     ),
             ),
-            if ((_desktopNavIndex == 0 ||
-                    (_desktopNavIndex == 6 && _desktopSpaceChatOpen)) &&
+            if ((_desktopNavIndex == 1 ||
+                    (_desktopNavIndex == 3 && _desktopSpaceChatOpen)) &&
                 chat.activeThread != null) ...[
               VerticalDivider(width: 1, color: AppColors.cardBorder(context)),
               SizedBox(
@@ -1736,8 +1944,8 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                   onClose: chat.closeThread,
                 ),
               ),
-            ] else if (_desktopNavIndex == 0 ||
-                (_desktopNavIndex == 6 && _desktopSpaceChatOpen)) ...[
+            ] else if (_desktopNavIndex == 1 ||
+                (_desktopNavIndex == 3 && _desktopSpaceChatOpen)) ...[
               VerticalDivider(width: 1, color: AppColors.cardBorder(context)),
               Material(
                 color: AppColors.card(context),
@@ -1821,7 +2029,8 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                       SizedBox(
                         width: double.infinity,
                         child: OutlinedButton.icon(
-                          onPressed: () => setState(() => _desktopNavIndex = 5),
+                          onPressed: () =>
+                              setState(() => _desktopNavIndex = 11),
                           icon: const Icon(Icons.shield_outlined, size: 16),
                           label: const Text('Privacy & Devices'),
                         ),
@@ -2038,6 +2247,20 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                         ),
                         const SizedBox(width: 8),
                         _SectionChip(
+                          label: 'Home',
+                          icon: Icons.home_outlined,
+                          selected: _sectionIndex == 10,
+                          onTap: () => setState(() => _sectionIndex = 10),
+                        ),
+                        const SizedBox(width: 8),
+                        _SectionChip(
+                          label: 'Updates',
+                          icon: Icons.auto_awesome_outlined,
+                          selected: _sectionIndex == 12,
+                          onTap: () => setState(() => _sectionIndex = 12),
+                        ),
+                        const SizedBox(width: 8),
+                        _SectionChip(
                           label: 'Channels (${chat.channels.length})',
                           icon: Icons.tag_rounded,
                           selected: _sectionIndex == 1,
@@ -2071,6 +2294,27 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                           icon: Icons.bookmark_outline_rounded,
                           selected: _sectionIndex == 4,
                           onTap: () => setState(() => _sectionIndex = 4),
+                        ),
+                        const SizedBox(width: 8),
+                        _SectionChip(
+                          label: 'Events',
+                          icon: Icons.event_outlined,
+                          selected: _sectionIndex == 6,
+                          onTap: () => setState(() => _sectionIndex = 6),
+                        ),
+                        const SizedBox(width: 8),
+                        _SectionChip(
+                          label: 'Files',
+                          icon: Icons.folder_open_outlined,
+                          selected: _sectionIndex == 7,
+                          onTap: () => setState(() => _sectionIndex = 7),
+                        ),
+                        const SizedBox(width: 8),
+                        _SectionChip(
+                          label: 'Alerts',
+                          icon: Icons.notifications_none_rounded,
+                          selected: _sectionIndex == 8,
+                          onTap: () => setState(() => _sectionIndex = 8),
                         ),
                       ],
                     ),
@@ -2271,6 +2515,47 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
           setState(() => _sectionIndex = 0);
         },
       );
+    }
+
+    if (_sectionIndex == 6) {
+      return CircleEventsAndMcpPanel(
+        chat: chat,
+        onOpenChannelId: _selectChannelById,
+      );
+    }
+
+    if (_sectionIndex == 7) {
+      return CircleFilesPanel(chat: chat);
+    }
+
+    if (_sectionIndex == 8) {
+      return CircleAlertsPanel(chat: chat);
+    }
+
+    if (_sectionIndex == 9) {
+      return CircleDiscoverPanel(
+        chat: chat,
+        onOpenedConversation: () => setState(() {
+          _mobileNavIndex = 0;
+          _sectionIndex = 0;
+        }),
+      );
+    }
+
+    if (_sectionIndex == 10) {
+      return CircleHomePanel(
+        chat: chat,
+        onNavigateSection: _navigateToSectionString,
+        onOpenChannelId: _selectChannelById,
+      );
+    }
+
+    if (_sectionIndex == 11) {
+      return CircleProfilePrivacyPanel(chat: chat);
+    }
+
+    if (_sectionIndex == 12) {
+      return CircleUpdatesPanel(chat: chat);
     }
 
     return _buildThreadView(chat, currentUserId, filteredMessages);
@@ -2555,6 +2840,8 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                           )
                         : GestureDetector(
                             onLongPress: () =>
+                                _openMessageActions(chat, msg, isMe),
+                            onSecondaryTapUp: (_) =>
                                 _openMessageActions(chat, msg, isMe),
                             child: Align(
                               alignment: isMe
@@ -2943,6 +3230,32 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                                                   : Colors.white70,
                                             ),
                                           ],
+                                          const SizedBox(width: 6),
+                                          InkWell(
+                                            borderRadius:
+                                                BorderRadius.circular(10),
+                                            onTap: () => _openMessageActions(
+                                              chat,
+                                              msg,
+                                              isMe,
+                                            ),
+                                            child: Padding(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 4,
+                                                    vertical: 2,
+                                                  ),
+                                              child: Icon(
+                                                Icons.more_horiz_rounded,
+                                                size: 16,
+                                                color: isMe
+                                                    ? Colors.white70
+                                                    : AppColors.textMuted(
+                                                        context,
+                                                      ),
+                                              ),
+                                            ),
+                                          ),
                                         ],
                                       ),
                                       if (msg.reactionsSummary.isNotEmpty) ...[
@@ -3192,9 +3505,14 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                     ),
                     InkWell(
                       onTap: () {
+                        final wasEditing = _editingMessage != null;
                         setState(() {
                           _replyingTo = null;
                           _editingMessage = null;
+                          _editReplyPrefix = '';
+                          if (wasEditing) {
+                            _messageController.clear();
+                          }
                         });
                       },
                       child: const Icon(Icons.close_rounded, size: 16),

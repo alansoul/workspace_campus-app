@@ -1144,6 +1144,8 @@ class CirclePreferencesModel {
   final bool aiAssistEnabled;
   final bool voiceTranscriptionEnabled;
   final bool privateNotificationPreview;
+  final String? quietHoursStart;
+  final String? quietHoursEnd;
 
   const CirclePreferencesModel({
     this.lastSeenVisibility = 'EVERYONE',
@@ -1154,6 +1156,8 @@ class CirclePreferencesModel {
     this.aiAssistEnabled = false,
     this.voiceTranscriptionEnabled = false,
     this.privateNotificationPreview = false,
+    this.quietHoursStart,
+    this.quietHoursEnd,
   });
 
   factory CirclePreferencesModel.fromJson(Map<String, dynamic> json) {
@@ -1169,6 +1173,8 @@ class CirclePreferencesModel {
           json['voiceTranscriptionEnabled'] as bool? ?? false,
       privateNotificationPreview:
           json['privateNotificationPreview'] as bool? ?? false,
+      quietHoursStart: json['quietHoursStart']?.toString(),
+      quietHoursEnd: json['quietHoursEnd']?.toString(),
     );
   }
 }
@@ -1367,6 +1373,7 @@ class CircleStatusItemModel {
   final String? textContent;
   final String? mediaUrl;
   final String bgColor;
+  final String privacy;
   final bool viewedByMe;
   final int viewCount;
   final DateTime createdAt;
@@ -1380,6 +1387,7 @@ class CircleStatusItemModel {
     this.textContent,
     this.mediaUrl,
     this.bgColor = '#008069',
+    this.privacy = 'EVERYONE',
     this.viewedByMe = false,
     this.viewCount = 0,
     required this.createdAt,
@@ -1396,6 +1404,7 @@ class CircleStatusItemModel {
       textContent: json['textContent'] as String?,
       mediaUrl: json['mediaUrl'] as String?,
       bgColor: (json['bgColor'] as String?) ?? '#008069',
+      privacy: (json['privacy'] as String?) ?? 'EVERYONE',
       viewedByMe: json['viewedByMe'] as bool? ?? false,
       viewCount: (json['viewCount'] as num?)?.toInt() ?? 0,
       createdAt: rawCreated != null
@@ -1507,6 +1516,7 @@ class CircleMessageSearchHitModel {
   final String id;
   final String channelId;
   final String channelName;
+  final bool isDirect;
   final String senderName;
   final String content;
 
@@ -1514,6 +1524,7 @@ class CircleMessageSearchHitModel {
     required this.id,
     required this.channelId,
     required this.channelName,
+    this.isDirect = false,
     required this.senderName,
     required this.content,
   });
@@ -1522,12 +1533,125 @@ class CircleMessageSearchHitModel {
     final ch = json['channel'] is Map<String, dynamic>
         ? json['channel'] as Map<String, dynamic>
         : null;
+    final direct = ch?['isDirect'] == true || ((ch?['name'] as String?) ?? '').startsWith('dm:');
     return CircleMessageSearchHitModel(
       id: (json['id'] as String?) ?? '',
       channelId: (json['channelId'] as String?) ?? '',
       channelName: (ch?['name'] as String?) ?? 'channel',
+      isDirect: direct,
       senderName: (json['senderName'] as String?) ?? 'Peer',
       content: (json['content'] as String?) ?? '',
+    );
+  }
+}
+
+class CircleFileItemModel {
+  final String id;
+  final String messageId;
+  final String channelId;
+  final String channelName;
+  final String fileUrl;
+  final String fileName;
+  final String fileType;
+  final int? fileSize;
+  final String senderName;
+  final DateTime createdAt;
+
+  const CircleFileItemModel({
+    required this.id,
+    required this.messageId,
+    required this.channelId,
+    required this.channelName,
+    required this.fileUrl,
+    required this.fileName,
+    required this.fileType,
+    this.fileSize,
+    required this.senderName,
+    required this.createdAt,
+  });
+
+  factory CircleFileItemModel.fromJson(Map<String, dynamic> json) {
+    return CircleFileItemModel(
+      id: (json['id'] as String?) ?? '',
+      messageId: (json['messageId'] as String?) ?? (json['id'] as String?) ?? '',
+      channelId: (json['channelId'] as String?) ?? '',
+      channelName: (json['channelName'] as String?) ?? '#channel',
+      fileUrl: (json['fileUrl'] as String?) ?? '',
+      fileName: (json['fileName'] as String?) ?? 'Attachment',
+      fileType: (json['fileType'] as String?) ?? 'DOCUMENT',
+      fileSize: (json['fileSize'] as num?)?.toInt(),
+      senderName: (json['senderName'] as String?) ?? 'Peer',
+      createdAt: DateTime.tryParse((json['createdAt'] as String?) ?? '') ?? DateTime.now(),
+    );
+  }
+}
+
+class CircleGmailEventModel {
+  final String id;
+  final String externalId;
+  final String title;
+  final String description;
+  final String? venue;
+  final String? organizer;
+  final String? sourceUrl;
+  final DateTime startsAt;
+
+  const CircleGmailEventModel({
+    required this.id,
+    required this.externalId,
+    required this.title,
+    this.description = '',
+    this.venue,
+    this.organizer,
+    this.sourceUrl,
+    required this.startsAt,
+  });
+
+  factory CircleGmailEventModel.fromJson(Map<String, dynamic> json) {
+    return CircleGmailEventModel(
+      id: (json['id'] as String?) ?? '',
+      externalId: (json['externalId'] as String?) ?? '',
+      title: (json['title'] as String?) ?? 'Event',
+      description: (json['description'] as String?) ?? '',
+      venue: json['venue'] as String?,
+      organizer: json['organizer'] as String?,
+      sourceUrl: json['sourceUrl'] as String?,
+      startsAt: DateTime.tryParse((json['startsAt'] as String?) ?? '') ?? DateTime.now(),
+    );
+  }
+}
+
+class GithubRepoItemModel {
+  final int id;
+  final String name;
+  final String fullName;
+  final bool isPrivate;
+  final String url;
+  final String description;
+  final String? language;
+  final int stars;
+
+  const GithubRepoItemModel({
+    required this.id,
+    required this.name,
+    required this.fullName,
+    this.isPrivate = false,
+    required this.url,
+    this.description = '',
+    this.language,
+    this.stars = 0,
+  });
+
+  factory GithubRepoItemModel.fromJson(Map<String, dynamic> json) {
+    return GithubRepoItemModel(
+      id: (json['id'] as num?)?.toInt() ?? 0,
+      name: (json['name'] as String?) ?? '',
+      fullName: (json['fullName'] as String?) ?? '',
+      isPrivate: json['isPrivate'] == true,
+      url: (json['url'] as String?) ?? '',
+      description: (json['description'] as String?) ?? '',
+      language: json['language'] as String?,
+      stars: (json['stars'] as num?)?.toInt() ?? 0,
     );
   }
 }

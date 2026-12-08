@@ -130,9 +130,23 @@ class ApiEndpoints {
       '/circle/calls/${Uri.encodeComponent(sessionId)}/leave';
   static const String circleSearchMessages = '/circle/search/messages';
   static const String circleSearchUsers = '/circle/search/users';
+  static const String circleFiles = '/circle/files';
+  static const String circleEvents = '/circle/events';
+  static String circleMessageById(String messageId) =>
+      '/circle/messages/${Uri.encodeComponent(messageId)}';
   static const String circleLocationsSearch = '/circle/locations/search';
   static const String circleLocationsReverse = '/circle/locations/reverse';
+  static const String circleLocationsMe = '/circle/locations/me';
   static const String circleLocationsSend = '/circle/locations/send';
+
+  // MCP & Gmail / GitHub Integrations
+  static const String gmailDisconnect = '/universities/auth/google-gmail';
+  static const String mcpConnectors = '/mcp/connectors';
+  static const String mcpGithubConnectUrl = '/mcp/github/connect-url';
+  static const String mcpGithubToken = '/mcp/github/token';
+  static const String mcpGithubRepos = '/mcp/github/repos';
+  static const String mcpGithub = '/mcp/github';
+  static const String mcpExecute = '/mcp/execute';
 
   // Phase 3: Communities, Categories, Roles, Overrides, Invites, Moderation, Threads & Forums
   static const String circleCommunities = '/circle/communities';

@@ -63,6 +63,18 @@ class ChatService extends ChangeNotifier {
   List<BlockedUserModel> blockedUsers = const [];
   List<CircleSearchUserModel> directoryUsers = const [];
   List<CircleMessageSearchHitModel> circleSearchHits = const [];
+  String? circleSearchError;
+  List<CircleFileItemModel> circleFiles = const [];
+  bool isLoadingFiles = false;
+  List<CircleGmailEventModel> gmailEvents = const [];
+  List<Map<String, dynamic>> unifiedChatEvents = const [];
+  List<Map<String, dynamic>> unifiedCampusEvents = const [];
+  bool isLoadingEvents = false;
+  bool gmailConnected = false;
+  String? gmailEmail;
+  bool githubConnected = false;
+  String? githubHandle;
+  List<GithubRepoItemModel> githubRepos = const [];
 
   // Phase 3: Communities, Role Overrides, Moderation, Threads & Forums
   List<CommunitySummaryModel> communities = const [];
@@ -180,6 +192,18 @@ class ChatService extends ChangeNotifier {
       return '${ApiEndpoints.socketUrl}$raw';
     }
     return raw;
+  }
+
+  String? resolveMediaUrlWithToken(String? rawUrl) {
+    final resolved = resolveMediaUrl(rawUrl);
+    if (resolved == null) return null;
+    final token = _cachedAccessToken?.trim();
+    if (token == null || token.isEmpty) return resolved;
+    if (resolved.contains('/api/chat/files/')) {
+      final sep = resolved.contains('?') ? '&' : '?';
+      return '$resolved${sep}token=${Uri.encodeQueryComponent(token)}';
+    }
+    return resolved;
   }
 
   String get effectivePresenceStatus {
@@ -1164,22 +1188,62 @@ class ChatService extends ChangeNotifier {
     final trimmed = newContent.trim();
     if (channel == null || trimmed.isEmpty) return;
 
-    _socket?.emit('edit_message', {
-      'messageId': messageId,
-      'channelId': channel.id,
-      'content': trimmed,
-    });
+    messages = messages
+        .map(
+          (m) => m.id == messageId
+              ? m.copyWith(content: trimmed, isEdited: true)
+              : m,
+        )
+        .toList();
+    _safeNotify();
+
+    if (_socket != null && _socket!.connected) {
+      _socket!.emit('edit_message', {
+        'messageId': messageId,
+        'channelId': channel.id,
+        'content': trimmed,
+      });
+    } else {
+      unawaited(
+        dio
+            .patch<dynamic>(
+              ApiEndpoints.circleMessageById(messageId),
+              data: {'content': trimmed},
+            )
+            .catchError((_) => Response(requestOptions: RequestOptions())),
+      );
+    }
   }
 
   void deleteMessage(String messageId, {String mode = 'SOFT'}) {
     final channel = currentChannel;
     if (channel == null) return;
 
-    _socket?.emit('delete_message', {
-      'messageId': messageId,
-      'channelId': channel.id,
-      'mode': mode,
-    });
+    messages = messages
+        .map(
+          (m) => m.id == messageId
+              ? m.copyWith(
+                  content: '🚫 This message was deleted',
+                  isDeleted: true,
+                )
+              : m,
+        )
+        .toList();
+    _safeNotify();
+
+    if (_socket != null && _socket!.connected) {
+      _socket!.emit('delete_message', {
+        'messageId': messageId,
+        'channelId': channel.id,
+        'mode': mode,
+      });
+    } else {
+      unawaited(
+        dio
+            .delete<dynamic>(ApiEndpoints.circleMessageById(messageId))
+            .catchError((_) => Response(requestOptions: RequestOptions())),
+      );
+    }
   }
 
   void saveDraft(String channelId, String content, {String? replyToId}) {
@@ -2196,6 +2260,7 @@ class ChatService extends ChangeNotifier {
   }
 
   Future<void> searchCircleMessages(String query, {String? channelId}) async {
+    circleSearchError = null;
     if (query.trim().isEmpty) {
       circleSearchHits = const [];
       _safeNotify();
@@ -2216,11 +2281,261 @@ class ChatService extends ChangeNotifier {
             .whereType<Map<String, dynamic>>()
             .map(CircleMessageSearchHitModel.fromJson)
             .toList();
+      } else {
+        circleSearchHits = const [];
       }
-    } catch (_) {
+    } catch (e) {
       circleSearchHits = const [];
+      circleSearchError = 'Search request failed. Check connection and try again.';
     }
     _safeNotify();
+  }
+
+  Future<Map<String, dynamic>?> detectIpLocation() async {
+    if (_isDetachedTestClient) return null;
+    try {
+      final res = await dio.get<dynamic>(ApiEndpoints.circleLocationsMe);
+      if (res.data is Map<String, dynamic> && res.data['detected'] == true) {
+        final loc = res.data['location'];
+        if (loc is Map<String, dynamic>) return loc;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<bool> updateStatus(
+    String statusId, {
+    String? textContent,
+    String? bgColor,
+    String? privacy,
+  }) async {
+    if (_isDetachedTestClient) return false;
+    try {
+      await dio.patch<dynamic>(
+        ApiEndpoints.circleStatusById(statusId),
+        data: {
+          'textContent': ?textContent,
+          'bgColor': ?bgColor,
+          'privacy': ?privacy,
+        },
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> fetchCircleFiles({String? channelId, String? fileType}) async {
+    if (_isDetachedTestClient) return;
+    isLoadingFiles = true;
+    _safeNotify();
+    try {
+      final res = await dio.get<dynamic>(
+        ApiEndpoints.circleFiles,
+        queryParameters: {
+          if (channelId != null && channelId.isNotEmpty) 'channelId': channelId,
+          if (fileType != null && fileType.isNotEmpty && fileType != 'ALL')
+            'fileType': fileType,
+          'limit': 80,
+        },
+      );
+      if (res.data is Map<String, dynamic> && res.data['files'] is List) {
+        circleFiles = (res.data['files'] as List)
+            .whereType<Map<String, dynamic>>()
+            .map(CircleFileItemModel.fromJson)
+            .toList();
+      } else {
+        circleFiles = const [];
+      }
+    } catch (_) {
+      circleFiles = const [];
+    } finally {
+      isLoadingFiles = false;
+      _safeNotify();
+    }
+  }
+
+  Future<void> fetchCircleEventsUnified() async {
+    if (_isDetachedTestClient) return;
+    isLoadingEvents = true;
+    _safeNotify();
+    try {
+      final results = await Future.wait([
+        dio.get<dynamic>(ApiEndpoints.circleEvents),
+        dio
+            .get<dynamic>(ApiEndpoints.gmailStatus)
+            .catchError((_) => Response(requestOptions: RequestOptions(), data: {'connected': false})),
+        dio
+            .get<dynamic>(ApiEndpoints.mcpConnectors)
+            .catchError((_) => Response(requestOptions: RequestOptions(), data: {'connectors': []})),
+      ]);
+
+      final evData = results[0].data;
+      if (evData is Map<String, dynamic>) {
+        unifiedChatEvents = (evData['chatEvents'] is List)
+            ? (evData['chatEvents'] as List).whereType<Map<String, dynamic>>().toList()
+            : const [];
+        unifiedCampusEvents = (evData['campusEvents'] is List)
+            ? (evData['campusEvents'] as List).whereType<Map<String, dynamic>>().toList()
+            : const [];
+        gmailEvents = (evData['gmailEvents'] is List)
+            ? (evData['gmailEvents'] as List)
+                .whereType<Map<String, dynamic>>()
+                .map(CircleGmailEventModel.fromJson)
+                .toList()
+            : const [];
+      }
+
+      final gmData = results[1].data;
+      if (gmData is Map<String, dynamic>) {
+        gmailConnected = gmData['connected'] == true;
+        gmailEmail = gmData['email']?.toString();
+      }
+
+      final mcpData = results[2].data;
+      if (mcpData is Map<String, dynamic> && mcpData['connectors'] is List) {
+        for (final c in (mcpData['connectors'] as List).whereType<Map<String, dynamic>>()) {
+          if (c['id'] == 'github') {
+            githubConnected = c['connected'] == true;
+            githubHandle = c['accountLabel']?.toString();
+          }
+        }
+      }
+      if (githubConnected) {
+        await fetchGithubRepos();
+      }
+    } catch (_) {
+      // Preserve last loaded events
+    } finally {
+      isLoadingEvents = false;
+      _safeNotify();
+    }
+  }
+
+  Future<String?> getGmailConnectUrl({String returnTo = 'mobile'}) async {
+    try {
+      final res = await dio.get<dynamic>(
+        ApiEndpoints.gmailConnectUrl,
+        queryParameters: {'returnTo': returnTo},
+      );
+      if (res.data is Map<String, dynamic>) {
+        return res.data['url']?.toString();
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<String> runGmailEventSync() async {
+    try {
+      final res = await dio.post<dynamic>(ApiEndpoints.emailSyncRun, data: {});
+      if (res.data is Map<String, dynamic>) {
+        if (res.data['error'] == 'AUTH_REQUIRED') {
+          return 'AUTH_REQUIRED';
+        }
+        await fetchCircleEventsUnified();
+        final cnt = res.data['syncedEventsCount'] ?? gmailEvents.length;
+        return 'Synced Gmail: $cnt event(s) updated.';
+      }
+    } catch (e) {
+      return 'Gmail sync failed: $e';
+    }
+    return 'Gmail sync completed.';
+  }
+
+  Future<void> disconnectGmail() async {
+    try {
+      await dio.delete<dynamic>(ApiEndpoints.gmailDisconnect);
+      gmailConnected = false;
+      gmailEmail = null;
+      _safeNotify();
+    } catch (_) {}
+  }
+
+  Future<String?> connectGithubToken(String token) async {
+    try {
+      final res = await dio.post<dynamic>(
+        ApiEndpoints.mcpGithubToken,
+        data: {'token': token.trim()},
+      );
+      if (res.data is Map<String, dynamic> && res.data['connected'] == true) {
+        githubConnected = true;
+        final acc = res.data['account'];
+        if (acc is Map<String, dynamic>) {
+          githubHandle = acc['login']?.toString();
+        }
+        await fetchGithubRepos();
+        _safeNotify();
+        return null;
+      }
+      return 'Could not verify GitHub token.';
+    } on DioException catch (e) {
+      final msg = e.response?.data is Map ? e.response?.data['message'] : null;
+      return msg?.toString() ?? 'GitHub token verification failed.';
+    } catch (e) {
+      return 'GitHub connection error: $e';
+    }
+  }
+
+  Future<void> fetchGithubRepos() async {
+    try {
+      final res = await dio.get<dynamic>(
+        ApiEndpoints.mcpGithubRepos,
+        queryParameters: {'limit': 12},
+      );
+      if (res.data is Map<String, dynamic> && res.data['repos'] is List) {
+        githubRepos = (res.data['repos'] as List)
+            .whereType<Map<String, dynamic>>()
+            .map(GithubRepoItemModel.fromJson)
+            .toList();
+        _safeNotify();
+      }
+    } catch (_) {}
+  }
+
+  Future<void> disconnectGithub() async {
+    try {
+      await dio.delete<dynamic>(ApiEndpoints.mcpGithub);
+      githubConnected = false;
+      githubHandle = null;
+      githubRepos = const [];
+      _safeNotify();
+    } catch (_) {}
+  }
+
+  Future<void> updateCommunityRole({
+    required String communityId,
+    required String roleId,
+    String? name,
+    String? color,
+    required List<String> permissions,
+  }) async {
+    if (_isDetachedTestClient) return;
+    try {
+      await dio.patch<dynamic>(
+        ApiEndpoints.circleCommunityRoleById(communityId, roleId),
+        data: {
+          if (name != null && name.trim().isNotEmpty) 'name': name.trim(),
+          if (color != null && color.trim().isNotEmpty) 'color': color.trim(),
+          'permissions': permissions,
+        },
+      );
+      await selectCommunity(communityId);
+    } catch (_) {}
+  }
+
+  Future<void> assignCommunityMemberRoles({
+    required String communityId,
+    required String userId,
+    required List<String> roleIds,
+  }) async {
+    if (_isDetachedTestClient) return;
+    try {
+      await dio.put<dynamic>(
+        ApiEndpoints.circleCommunityMemberRoles(communityId, userId),
+        data: {'roleIds': roleIds},
+      );
+      await selectCommunity(communityId);
+    } catch (_) {}
   }
 
   // ---------------------------------------------------------------------------

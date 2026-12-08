@@ -197,8 +197,9 @@ class _NorthstarCommunitiesWorkbenchState
       });
     }
 
+    final effectiveUserId = widget.currentUserId ?? widget.chat.circleMe?.userId;
     final isOwnerOrAdmin = detail != null &&
-        (detail.ownerId == widget.currentUserId ||
+        (detail.ownerId == effectiveUserId ||
             (detail.myPermissions?.isAdmin ?? false));
     final canManageChannels = isOwnerOrAdmin ||
         (detail?.myPermissions?.canManageChannels ?? false);
@@ -469,7 +470,7 @@ class _NorthstarCommunitiesWorkbenchState
                   else if (_tabIndex == 2)
                     _buildInvitesTab(context, detail, canManageInvites)
                   else
-                    _buildMembersTab(context, detail, canModerate),
+                    _buildMembersTab(context, detail, canModerate, canManageRoles),
                 ],
               ),
             ),
@@ -691,6 +692,15 @@ class _NorthstarCommunitiesWorkbenchState
                     '${role.permissions.length} perms',
                     style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
                   ),
+                  if (canManageRoles) ...[
+                    const SizedBox(width: 6),
+                    IconButton(
+                      tooltip: 'Edit role permissions',
+                      visualDensity: VisualDensity.compact,
+                      icon: const Icon(Icons.edit_outlined, size: 17),
+                      onPressed: () => _openEditRoleDialog(context, detail, role),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -919,6 +929,7 @@ class _NorthstarCommunitiesWorkbenchState
     BuildContext context,
     CommunityDetailModel detail,
     bool canModerate,
+    bool canManageRoles,
   ) {
     return Column(
       children: [
@@ -952,37 +963,82 @@ class _NorthstarCommunitiesWorkbenchState
                         member.userId == detail.ownerId ? 'Community Owner' : 'Member',
                         style: TextStyle(fontSize: 11, color: AppColors.textMuted(context)),
                       ),
+                      if (member.roleIds.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Wrap(
+                          spacing: 4,
+                          runSpacing: 4,
+                          children: member.roleIds
+                              .map(
+                                (rid) => detail.roles
+                                    .where((r) => r.id == rid)
+                                    .firstOrNull,
+                              )
+                              .whereType<CommunityRoleModel>()
+                              .map(
+                                (role) => Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 1.5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.primary.withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Text(
+                                    role.name,
+                                    style: const TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.primary,
+                                    ),
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                        ),
+                      ],
                     ],
                   ),
                 ),
-                if (canModerate && member.userId != detail.ownerId)
+                if (canManageRoles || (canModerate && member.userId != detail.ownerId))
                   Wrap(
                     spacing: 2,
                     children: [
-                      IconButton(
-                        tooltip: 'Mute 10m',
-                        visualDensity: VisualDensity.compact,
-                        icon: const Icon(Icons.mic_off_rounded, size: 18, color: AppColors.warning),
-                        onPressed: () => unawaited(
-                          widget.chat.muteMember(detail.id, member.userId, 10),
+                      if (canManageRoles && detail.roles.isNotEmpty)
+                        IconButton(
+                          tooltip: 'Assign roles',
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(Icons.badge_outlined, size: 18),
+                          onPressed: () =>
+                              _openAssignMemberRolesDialog(context, detail, member),
                         ),
-                      ),
-                      IconButton(
-                        tooltip: 'Kick member',
-                        visualDensity: VisualDensity.compact,
-                        icon: const Icon(Icons.person_remove_outlined, size: 18),
-                        onPressed: () => unawaited(
-                          widget.chat.kickMember(detail.id, member.userId),
+                      if (canModerate && member.userId != detail.ownerId) ...[
+                        IconButton(
+                          tooltip: 'Mute 10m',
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(Icons.mic_off_rounded, size: 18, color: AppColors.warning),
+                          onPressed: () => unawaited(
+                            widget.chat.muteMember(detail.id, member.userId, 10),
+                          ),
                         ),
-                      ),
-                      IconButton(
-                        tooltip: 'Ban member',
-                        visualDensity: VisualDensity.compact,
-                        icon: const Icon(Icons.block_rounded, size: 18, color: AppColors.error),
-                        onPressed: () => unawaited(
-                          widget.chat.banMember(detail.id, member.userId),
+                        IconButton(
+                          tooltip: 'Kick member',
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(Icons.person_remove_outlined, size: 18),
+                          onPressed: () => unawaited(
+                            widget.chat.kickMember(detail.id, member.userId),
+                          ),
                         ),
-                      ),
+                        IconButton(
+                          tooltip: 'Ban member',
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(Icons.block_rounded, size: 18, color: AppColors.error),
+                          onPressed: () => unawaited(
+                            widget.chat.banMember(detail.id, member.userId),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
               ],
@@ -1108,46 +1164,91 @@ class _NorthstarCommunitiesWorkbenchState
 
   void _openAddTypedChannelDialog(BuildContext context, CommunityDetailModel detail) {
     final nameCtrl = TextEditingController();
+    final topicCtrl = TextEditingController();
     var selectedType = 'TEXT';
     var slowMode = 0;
+    var isPrivate = false;
+    String? categoryId = detail.categories.isNotEmpty
+        ? detail.categories.first.id
+        : null;
     showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDlg) => AlertDialog(
           title: const Text('Create Typed Channel'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: nameCtrl,
-                decoration: const InputDecoration(labelText: 'Channel name'),
-              ),
-              const SizedBox(height: 8),
-              DropdownButtonFormField<String>(
-                initialValue: selectedType,
-                decoration: const InputDecoration(labelText: 'Channel type'),
-                items: circleChannelTypes
-                    .map((t) => DropdownMenuItem(value: t, child: Text(t)))
-                    .toList(),
-                onChanged: (v) {
-                  if (v != null) setDlg(() => selectedType = v);
-                },
-              ),
-              const SizedBox(height: 8),
-              DropdownButtonFormField<int>(
-                initialValue: slowMode,
-                decoration: const InputDecoration(labelText: 'Slow mode'),
-                items: const [
-                  DropdownMenuItem(value: 0, child: Text('Off')),
-                  DropdownMenuItem(value: 5, child: Text('5 seconds')),
-                  DropdownMenuItem(value: 15, child: Text('15 seconds')),
-                  DropdownMenuItem(value: 30, child: Text('30 seconds')),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(labelText: 'Channel name'),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: topicCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Topic (optional)',
+                  ),
+                ),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String>(
+                  initialValue: selectedType,
+                  decoration: const InputDecoration(labelText: 'Channel type'),
+                  items: circleChannelTypes
+                      .map((t) => DropdownMenuItem(value: t, child: Text(t)))
+                      .toList(),
+                  onChanged: (v) {
+                    if (v != null) setDlg(() => selectedType = v);
+                  },
+                ),
+                if (detail.categories.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  DropdownButtonFormField<String?>(
+                    initialValue: categoryId,
+                    decoration: const InputDecoration(labelText: 'Category'),
+                    items: [
+                      const DropdownMenuItem<String?>(
+                        value: null,
+                        child: Text('No category'),
+                      ),
+                      ...detail.categories.map(
+                        (cat) => DropdownMenuItem<String?>(
+                          value: cat.id,
+                          child: Text(cat.name),
+                        ),
+                      ),
+                    ],
+                    onChanged: (v) => setDlg(() => categoryId = v),
+                  ),
                 ],
-                onChanged: (v) {
-                  if (v != null) setDlg(() => slowMode = v);
-                },
-              ),
-            ],
+                const SizedBox(height: 8),
+                DropdownButtonFormField<int>(
+                  initialValue: slowMode,
+                  decoration: const InputDecoration(labelText: 'Slow mode'),
+                  items: const [
+                    DropdownMenuItem(value: 0, child: Text('Off')),
+                    DropdownMenuItem(value: 5, child: Text('5 seconds')),
+                    DropdownMenuItem(value: 15, child: Text('15 seconds')),
+                    DropdownMenuItem(value: 30, child: Text('30 seconds')),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) setDlg(() => slowMode = v);
+                  },
+                ),
+                const SizedBox(height: 6),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Private channel', style: TextStyle(fontSize: 13)),
+                  subtitle: const Text(
+                    'Only selected roles can access',
+                    style: TextStyle(fontSize: 11),
+                  ),
+                  value: isPrivate,
+                  onChanged: (v) => setDlg(() => isPrivate = v),
+                ),
+              ],
+            ),
           ),
           actions: [
             TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
@@ -1160,7 +1261,12 @@ class _NorthstarCommunitiesWorkbenchState
                   widget.chat.createCommunityChannel(
                     communityId: detail.id,
                     name: name,
+                    topic: topicCtrl.text.trim().isEmpty
+                        ? null
+                        : topicCtrl.text.trim(),
                     type: selectedType,
+                    categoryId: categoryId,
+                    isPrivate: isPrivate,
                     slowModeSeconds: slowMode,
                   ),
                 );
@@ -1234,26 +1340,177 @@ class _NorthstarCommunitiesWorkbenchState
 
   void _openCreateRoleDialog(BuildContext context, CommunityDetailModel detail) {
     final nameCtrl = TextEditingController();
+    final selectedPerms = <String>{'VIEW_CHANNEL', 'SEND_MESSAGES', 'CREATE_THREADS', 'SEND_IN_THREADS'};
     showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Create Community Role'),
-        content: TextField(
-          controller: nameCtrl,
-          decoration: const InputDecoration(labelText: 'Role name'),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
-          FilledButton(
-            onPressed: () {
-              final n = nameCtrl.text.trim();
-              if (n.isEmpty) return;
-              Navigator.of(ctx).pop();
-              unawaited(widget.chat.createCommunityRole(communityId: detail.id, name: n));
-            },
-            child: const Text('Create'),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => AlertDialog(
+          title: const Text('Create Community Role'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(labelText: 'Role name'),
+                ),
+                const SizedBox(height: 10),
+                for (final entry in circleMatrixPermissions)
+                  CheckboxListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(entry.value, style: const TextStyle(fontSize: 13)),
+                    value: selectedPerms.contains(entry.key),
+                    onChanged: (checked) => setDlg(() {
+                      if (checked == true) {
+                        selectedPerms.add(entry.key);
+                      } else {
+                        selectedPerms.remove(entry.key);
+                      }
+                    }),
+                  ),
+              ],
+            ),
           ),
-        ],
+          actions: [
+            TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
+            FilledButton(
+              onPressed: () {
+                final n = nameCtrl.text.trim();
+                if (n.isEmpty) return;
+                Navigator.of(ctx).pop();
+                unawaited(
+                  widget.chat.createCommunityRole(
+                    communityId: detail.id,
+                    name: n,
+                    permissions: selectedPerms.toList(),
+                  ),
+                );
+              },
+              child: const Text('Create'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _openEditRoleDialog(
+    BuildContext context,
+    CommunityDetailModel detail,
+    CommunityRoleModel role,
+  ) {
+    final nameCtrl = TextEditingController(text: role.name);
+    final selectedPerms = role.permissions.toSet();
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => AlertDialog(
+          title: Text('Edit Role: ${role.name}'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(labelText: 'Role name'),
+                ),
+                const SizedBox(height: 10),
+                for (final entry in const [
+                  ...circleMatrixPermissions,
+                  MapEntry('MODERATE_MEMBERS', 'Moderate members'),
+                  MapEntry('MANAGE_INVITES', 'Manage invites'),
+                  MapEntry('ADMINISTRATOR', 'Full administrator'),
+                ])
+                  CheckboxListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(entry.value, style: const TextStyle(fontSize: 13)),
+                    value: selectedPerms.contains(entry.key),
+                    onChanged: (checked) => setDlg(() {
+                      if (checked == true) {
+                        selectedPerms.add(entry.key);
+                      } else {
+                        selectedPerms.remove(entry.key);
+                      }
+                    }),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
+            FilledButton(
+              onPressed: () {
+                final n = nameCtrl.text.trim();
+                if (n.isEmpty) return;
+                Navigator.of(ctx).pop();
+                unawaited(
+                  widget.chat.updateCommunityRole(
+                    communityId: detail.id,
+                    roleId: role.id,
+                    name: n,
+                    permissions: selectedPerms.toList(),
+                  ),
+                );
+              },
+              child: const Text('Save Role'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _openAssignMemberRolesDialog(
+    BuildContext context,
+    CommunityDetailModel detail,
+    CommunityMemberModel member,
+  ) {
+    final selectedRoleIds = member.roleIds.toSet();
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => AlertDialog(
+          title: Text('Roles for ${member.displayName}'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final role in detail.roles)
+                  CheckboxListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(role.name, style: const TextStyle(fontSize: 13)),
+                    value: selectedRoleIds.contains(role.id),
+                    onChanged: (checked) => setDlg(() {
+                      if (checked == true) {
+                        selectedRoleIds.add(role.id);
+                      } else {
+                        selectedRoleIds.remove(role.id);
+                      }
+                    }),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
+            FilledButton(
+              onPressed: () {
+                Navigator.of(ctx).pop();
+                unawaited(
+                  widget.chat.assignCommunityMemberRoles(
+                    communityId: detail.id,
+                    userId: member.userId,
+                    roleIds: selectedRoleIds.toList(),
+                  ),
+                );
+              },
+              child: const Text('Save Roles'),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -2,16 +2,20 @@ package `in`.edu.iiitnr.campus_mobile
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
+import android.provider.OpenableColumns
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -21,10 +25,13 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val REQ_POST_NOTIFICATIONS = 4101
         private const val REQ_LOCATION = 4102
+        private const val REQ_PICK_FILE = 4103
         private const val LOCATION_CHANNEL = "com.northstar.campus/location"
+        private const val FILES_CHANNEL = "com.northstar.campus/files"
     }
 
     private var pendingLocationResult: MethodChannel.Result? = null
+    private var pendingFileResult: MethodChannel.Result? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,6 +48,68 @@ class MainActivity : FlutterActivity() {
                     result.notImplemented()
                 }
             }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, FILES_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                if (call.method == "pickFile") {
+                    pendingFileResult?.error("CANCELLED", "Superseded by a newer file picker request.", null)
+                    pendingFileResult = result
+                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "*/*"
+                    }
+                    @Suppress("DEPRECATION")
+                    startActivityForResult(intent, REQ_PICK_FILE)
+                } else {
+                    result.notImplemented()
+                }
+            }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_PICK_FILE) {
+            val pending = pendingFileResult
+            pendingFileResult = null
+            if (pending == null) return
+            if (resultCode != Activity.RESULT_OK || data?.data == null) {
+                pending.success(null)
+                return
+            }
+            val uri: Uri = data.data!!
+            Thread {
+                try {
+                    var displayName = "document"
+                    contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                        if (cursor.moveToFirst()) {
+                            val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                            if (idx >= 0) {
+                                displayName = cursor.getString(idx) ?: displayName
+                            }
+                        }
+                    }
+                    val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    if (bytes == null || bytes.isEmpty()) {
+                        runOnUiThread { pending.error("EMPTY_FILE", "Selected file was empty.", null) }
+                        return@Thread
+                    }
+                    if (bytes.size > 25 * 1024 * 1024) {
+                        runOnUiThread { pending.error("TOO_LARGE", "File exceeds 25 MB mobile upload limit.", null) }
+                        return@Thread
+                    }
+                    runOnUiThread {
+                        pending.success(
+                            mapOf(
+                                "name" to displayName,
+                                "bytes" to bytes,
+                                "size" to bytes.size,
+                            ),
+                        )
+                    }
+                } catch (e: Exception) {
+                    runOnUiThread { pending.error("READ_ERROR", e.message ?: "Failed to read file.", null) }
+                }
+            }.start()
+        }
     }
 
     private fun hasLocationPermission(): Boolean {
