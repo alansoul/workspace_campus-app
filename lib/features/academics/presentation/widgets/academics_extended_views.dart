@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/utils/external_url_helper.dart';
 import '../../data/services/academics_service.dart';
+import 'academic_calendar_and_exams_widgets.dart';
+import 'academic_whatsapp_and_lostfound_widgets.dart';
 import 'academics_dialogs.dart';
 
 class _EmptyStateCard extends StatelessWidget {
@@ -434,6 +437,26 @@ class _AssignmentsSectionState extends State<AssignmentsSection> {
                     ),
                   ],
                   const SizedBox(height: 10),
+                  if (a.attachmentUrl != null && a.attachmentUrl!.isNotEmpty) ...[
+                    OutlinedButton.icon(
+                      onPressed: () async {
+                        final url = await widget.service
+                            .buildAuthorizedFileUrl(a.attachmentUrl!);
+                        if (context.mounted) {
+                          await openExternalUrlSafely(context, url,
+                              label: a.title);
+                        }
+                      },
+                      icon: const Icon(Icons.picture_as_pdf_rounded, size: 15),
+                      label: Text(
+                        a.attachments.isNotEmpty
+                            ? a.attachments.first
+                            : 'Open Attachment PDF',
+                        style: const TextStyle(fontSize: 11.5),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                  ],
                   Wrap(
                     spacing: 6,
                     children: ['Not Started', 'In Progress', 'Submitted']
@@ -455,8 +478,13 @@ class _AssignmentsSectionState extends State<AssignmentsSection> {
 }
 
 class ExamsAndPracticalsSection extends StatefulWidget {
-  const ExamsAndPracticalsSection({super.key, required this.service});
+  const ExamsAndPracticalsSection({
+    super.key,
+    required this.service,
+    this.initialSubTab = 0,
+  });
   final AcademicsService service;
+  final int initialSubTab;
 
   @override
   State<ExamsAndPracticalsSection> createState() =>
@@ -464,26 +492,27 @@ class ExamsAndPracticalsSection extends StatefulWidget {
 }
 
 class _ExamsAndPracticalsSectionState extends State<ExamsAndPracticalsSection> {
-  int _subTab = 0; // 0: Exams, 1: Practicals
+  late int _subTab;
+
+  @override
+  void initState() {
+    super.initState();
+    _subTab = widget.initialSubTab;
+  }
+
+  @override
+  void didUpdateWidget(covariant ExamsAndPracticalsSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialSubTab != widget.initialSubTab) {
+      _subTab = widget.initialSubTab;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final border = AppColors.cardBorder(context);
-    final textMain = AppColors.textMain(context);
-    final textMuted = AppColors.textMuted(context);
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _SectionHeader(
-          title: 'Exams & Lab Practicals',
-          subtitle: 'Datasheet schedules & lab manuals',
-          actionLabel: _subTab == 0 ? 'Exam' : 'Lab',
-          onAction: () => _subTab == 0
-              ? showCreateExamDialog(context, widget.service)
-              : showCreatePracticalDialog(context, widget.service),
-        ),
-        const SizedBox(height: 10),
         Row(
           children: [
             ChoiceChip(
@@ -500,133 +529,7 @@ class _ExamsAndPracticalsSectionState extends State<ExamsAndPracticalsSection> {
           ],
         ),
         const SizedBox(height: 12),
-        if (_subTab == 0) ...[
-          if (widget.service.exams.isEmpty)
-            _EmptyStateCard(
-              icon: Icons.event_note_rounded,
-              message: 'No upcoming exams posted yet.',
-              actionLabel: 'Schedule Exam',
-              onAction: () => showCreateExamDialog(context, widget.service),
-            )
-          else
-            ...widget.service.exams.map((ex) => Container(
-                  margin: const EdgeInsets.only(bottom: 10),
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: AppColors.pastelApricot(context),
-                    borderRadius: BorderRadius.circular(22),
-                    border: Border.all(color: border),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 8, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.78),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Text(
-                              ex.type,
-                              style: const TextStyle(
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w800,
-                                color: AppColors.inkNavy,
-                              ),
-                            ),
-                          ),
-                          const Spacer(),
-                          Text(
-                            '${ex.dateStr} ${ex.timeStr}',
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                              color: textMain,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        ex.title,
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                          color: textMain,
-                        ),
-                      ),
-                      Text(
-                        '${ex.subject}${ex.room.isNotEmpty ? ' · ${ex.room}' : ''}',
-                        style: TextStyle(fontSize: 12, color: textMuted),
-                      ),
-                      if (ex.syllabus.isNotEmpty) ...[
-                        const SizedBox(height: 6),
-                        Text(
-                          'Syllabus: ${ex.syllabus}',
-                          style: TextStyle(fontSize: 11.5, color: textMain),
-                        ),
-                      ],
-                    ],
-                  ),
-                )),
-        ] else ...[
-          if (widget.service.practicals.isEmpty)
-            _EmptyStateCard(
-              icon: Icons.science_outlined,
-              message: 'No practical experiments added yet.',
-              actionLabel: 'Add Practical',
-              onAction: () =>
-                  showCreatePracticalDialog(context, widget.service),
-            )
-          else
-            ...widget.service.practicals.map((p) => Container(
-                  margin: const EdgeInsets.only(bottom: 10),
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: p.completed
-                        ? AppColors.pastelMint(context)
-                        : AppColors.pastelPeriwinkle(context),
-                    borderRadius: BorderRadius.circular(22),
-                    border: Border.all(color: border),
-                  ),
-                  child: Row(
-                    children: [
-                      Checkbox(
-                        value: p.completed,
-                        shape: const CircleBorder(),
-                        onChanged: (v) => widget.service
-                            .togglePracticalComplete(p.id, v ?? !p.completed),
-                      ),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              p.title,
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w800,
-                                color: textMain,
-                                decoration: p.completed
-                                    ? TextDecoration.lineThrough
-                                    : null,
-                              ),
-                            ),
-                            Text(
-                              '${p.subject} · ${p.labName} · ${p.dueInDaysText}',
-                              style:
-                                  TextStyle(fontSize: 11.5, color: textMuted),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                )),
-        ],
+        RichExamsBoard(service: widget.service, initialMode: _subTab),
       ],
     );
   }
@@ -845,9 +748,19 @@ class EventsSection extends StatelessWidget {
       children: [
         _SectionHeader(
           title: 'Campus Events & Fests',
-          subtitle: 'Live PostgreSQL RSVPs across clubs',
+          subtitle: 'Synced from Gmail, WhatsApp Groups & Campus RSVPs',
           actionLabel: 'Event',
           onAction: () => showCreateEventDialog(context, service),
+        ),
+        const SizedBox(height: 8),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            onPressed: () => showWhatsAppGroupImportDialog(context, service),
+            icon: const Icon(Icons.forum_outlined, size: 16),
+            label: const Text('Import from WhatsApp Group Chats',
+                style: TextStyle(fontSize: 12)),
+          ),
         ),
         const SizedBox(height: 12),
         if (service.events.isEmpty)
@@ -1089,55 +1002,10 @@ class _CampusDeskSectionState extends State<CampusDeskSection> {
                   ),
                 )),
         ] else if (_subTab == 1) ...[
-          if (widget.service.lostItems.isEmpty)
-            _EmptyStateCard(
-              icon: Icons.find_in_page_outlined,
-              message: 'No lost or found reports.',
-              actionLabel: 'Report Item',
-              onAction: () =>
-                  showCreateLostFoundDialog(context, widget.service),
-            )
-          else
-            ...widget.service.lostItems.map((item) => Container(
-                  margin: const EdgeInsets.only(bottom: 10),
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: item.status == 'Claimed'
-                        ? AppColors.pastelMint(context)
-                        : AppColors.pastelApricot(context),
-                    borderRadius: BorderRadius.circular(22),
-                    border: Border.all(color: border),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              item.title,
-                              style: TextStyle(
-                                fontSize: 14.5,
-                                fontWeight: FontWeight.w800,
-                                color: textMain,
-                              ),
-                            ),
-                            Text(
-                              '${item.status} · ${item.location} · ${item.reportedDate}',
-                              style: TextStyle(fontSize: 12, color: textMuted),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (item.status != 'Claimed')
-                        FilledButton.tonal(
-                          onPressed: () =>
-                              widget.service.markLostFoundClaimed(item.id),
-                          child: const Text('Claim'),
-                        ),
-                    ],
-                  ),
-                )),
+          EnhancedLostFoundBoard(
+            service: widget.service,
+            defaultReporterName: 'Campus Student',
+          ),
         ] else ...[
           if (widget.service.complaints.isEmpty)
             _EmptyStateCard(

@@ -124,6 +124,25 @@ class AttendanceSubjectModel {
   }
 }
 
+class NoticeAttachmentModel {
+  final String name;
+  final String url;
+  final String? mimeType;
+
+  const NoticeAttachmentModel({
+    required this.name,
+    required this.url,
+    this.mimeType,
+  });
+
+  factory NoticeAttachmentModel.fromJson(Map<String, dynamic> json) =>
+      NoticeAttachmentModel(
+        name: (json['name'] as String?) ?? 'Document.pdf',
+        url: (json['url'] as String?) ?? '',
+        mimeType: json['mimeType'] as String?,
+      );
+}
+
 class CampusNoticeModel {
   final String id;
   final String title;
@@ -131,6 +150,11 @@ class CampusNoticeModel {
   final String summary;
   final bool isImportant;
   final String dateStr;
+  final String? sender;
+  final String? source;
+  final String? attachmentName;
+  final String? attachmentUrl;
+  final List<NoticeAttachmentModel> attachmentsJson;
 
   const CampusNoticeModel({
     required this.id,
@@ -139,9 +163,22 @@ class CampusNoticeModel {
     required this.summary,
     this.isImportant = false,
     this.dateStr = '',
+    this.sender,
+    this.source,
+    this.attachmentName,
+    this.attachmentUrl,
+    this.attachmentsJson = const [],
   });
 
   factory CampusNoticeModel.fromJson(Map<String, dynamic> json) {
+    final rawAtts = json['attachmentsJson'];
+    final atts = rawAtts is List
+        ? rawAtts
+            .whereType<Map<String, dynamic>>()
+            .map(NoticeAttachmentModel.fromJson)
+            .where((a) => a.url.isNotEmpty)
+            .toList()
+        : const <NoticeAttachmentModel>[];
     return CampusNoticeModel(
       id: (json['id'] as String?) ?? '',
       title: (json['title'] as String?) ?? 'Campus Bulletin',
@@ -149,6 +186,11 @@ class CampusNoticeModel {
       summary: (json['summary'] as String?) ?? '',
       isImportant: json['isImportant'] as bool? ?? false,
       dateStr: (json['dateStr'] as String?) ?? 'Today',
+      sender: json['sender'] as String?,
+      source: json['source'] as String?,
+      attachmentName: json['attachmentName'] as String?,
+      attachmentUrl: json['attachmentUrl'] as String?,
+      attachmentsJson: atts,
     );
   }
 }
@@ -162,6 +204,8 @@ class AssignmentModel {
   final String description;
   final String faculty;
   final String dueDate;
+  final String? attachmentUrl;
+  final List<String> attachments;
 
   const AssignmentModel({
     required this.id,
@@ -172,6 +216,8 @@ class AssignmentModel {
     this.description = '',
     this.faculty = 'Faculty',
     this.dueDate = 'Due soon',
+    this.attachmentUrl,
+    this.attachments = const [],
   });
 
   AssignmentModel copyWith({String? status}) => AssignmentModel(
@@ -183,18 +229,26 @@ class AssignmentModel {
         description: description,
         faculty: faculty,
         dueDate: dueDate,
+        attachmentUrl: attachmentUrl,
+        attachments: attachments,
       );
 
-  factory AssignmentModel.fromJson(Map<String, dynamic> json) => AssignmentModel(
-        id: (json['id'] as String?) ?? '',
-        title: (json['title'] as String?) ?? 'Assignment',
-        subject: (json['subject'] as String?) ?? 'Coursework',
-        status: (json['status'] as String?) ?? 'Not Started',
-        priority: (json['priority'] as String?) ?? 'Medium',
-        description: (json['description'] as String?) ?? '',
-        faculty: (json['faculty'] as String?) ?? 'Faculty',
-        dueDate: (json['dueDate'] as String?) ?? 'Upcoming',
-      );
+  factory AssignmentModel.fromJson(Map<String, dynamic> json) {
+    final rawAtt = json['attachments'];
+    return AssignmentModel(
+      id: (json['id'] as String?) ?? '',
+      title: (json['title'] as String?) ?? 'Assignment',
+      subject: (json['subject'] as String?) ?? 'Coursework',
+      status: (json['status'] as String?) ?? 'Not Started',
+      priority: (json['priority'] as String?) ?? 'Medium',
+      description: (json['description'] as String?) ?? '',
+      faculty: (json['faculty'] as String?) ?? 'Faculty',
+      dueDate: (json['dueDate'] as String?) ?? 'Upcoming',
+      attachmentUrl: json['attachmentUrl'] as String?,
+      attachments:
+          rawAtt is List ? rawAtt.map((e) => e.toString()).toList() : const [],
+    );
+  }
 }
 
 class PracticalModel {
@@ -204,8 +258,11 @@ class PracticalModel {
   final String labName;
   final String faculty;
   final String dueInDaysText;
+  final String? dueDateStr;
   final bool completed;
   final List<String> tags;
+  final String? attachmentName;
+  final String? attachmentUrl;
 
   const PracticalModel({
     required this.id,
@@ -214,8 +271,11 @@ class PracticalModel {
     this.labName = 'Lab 1',
     this.faculty = 'Faculty In-Charge',
     this.dueInDaysText = 'Due soon',
+    this.dueDateStr,
     this.completed = false,
     this.tags = const [],
+    this.attachmentName,
+    this.attachmentUrl,
   });
 
   PracticalModel copyWith({bool? completed}) => PracticalModel(
@@ -225,8 +285,11 @@ class PracticalModel {
         labName: labName,
         faculty: faculty,
         dueInDaysText: dueInDaysText,
+        dueDateStr: dueDateStr,
         completed: completed ?? this.completed,
         tags: tags,
+        attachmentName: attachmentName,
+        attachmentUrl: attachmentUrl,
       );
 
   factory PracticalModel.fromJson(Map<String, dynamic> json) {
@@ -238,8 +301,11 @@ class PracticalModel {
       labName: (json['labName'] as String?) ?? 'Lab 1',
       faculty: (json['faculty'] as String?) ?? 'Faculty In-Charge',
       dueInDaysText: (json['dueInDaysText'] as String?) ?? 'Due soon',
+      dueDateStr: json['dueDateStr'] as String?,
       completed: json['completed'] as bool? ?? false,
       tags: rawTags is List ? rawTags.map((e) => e.toString()).toList() : const [],
+      attachmentName: json['attachmentName'] as String?,
+      attachmentUrl: json['attachmentUrl'] as String?,
     );
   }
 }
@@ -252,7 +318,11 @@ class ExamModel {
   final String dateStr;
   final String timeStr;
   final String room;
+  final String? seatInfo;
   final String syllabus;
+  final String? attachmentName;
+  final String? attachmentUrl;
+  final String? source;
 
   const ExamModel({
     required this.id,
@@ -262,7 +332,11 @@ class ExamModel {
     required this.dateStr,
     this.timeStr = '',
     this.room = '',
+    this.seatInfo,
     this.syllabus = '',
+    this.attachmentName,
+    this.attachmentUrl,
+    this.source,
   });
 
   factory ExamModel.fromJson(Map<String, dynamic> json) => ExamModel(
@@ -273,7 +347,11 @@ class ExamModel {
         dateStr: (json['dateStr'] as String?) ?? 'TBA',
         timeStr: (json['timeStr'] as String?) ?? '',
         room: (json['room'] as String?) ?? '',
+        seatInfo: json['seatInfo'] as String?,
         syllabus: (json['syllabus'] as String?) ?? '',
+        attachmentName: json['attachmentName'] as String?,
+        attachmentUrl: json['attachmentUrl'] as String?,
+        source: json['source'] as String?,
       );
 }
 
@@ -404,6 +482,9 @@ class CampusEventModel {
   final String organizer;
   final int registeredCount;
   final bool isInterested;
+  final String? attachmentName;
+  final String? attachmentUrl;
+  final String? source;
 
   const CampusEventModel({
     required this.id,
@@ -415,6 +496,9 @@ class CampusEventModel {
     this.organizer = 'Campus Community',
     this.registeredCount = 0,
     this.isInterested = false,
+    this.attachmentName,
+    this.attachmentUrl,
+    this.source,
   });
 
   factory CampusEventModel.fromJson(Map<String, dynamic> json) => CampusEventModel(
@@ -427,6 +511,9 @@ class CampusEventModel {
         organizer: (json['organizer'] as String?) ?? 'Campus Community',
         registeredCount: (json['registeredCount'] as num?)?.toInt() ?? 0,
         isInterested: json['isInterested'] as bool? ?? false,
+        attachmentName: json['attachmentName'] as String?,
+        attachmentUrl: json['attachmentUrl'] as String?,
+        source: json['source'] as String?,
       );
 }
 
@@ -463,6 +550,13 @@ class LostFoundModel {
   final String location;
   final String status; // 'Found' | 'Lost' | 'Claimed'
   final String reportedDate;
+  final String category;
+  final String? description;
+  final String? photoUrl;
+  final String? reporterName;
+  final String? reporterContact;
+  final String? reporterDetails;
+  final String? claimedByName;
 
   const LostFoundModel({
     required this.id,
@@ -470,6 +564,13 @@ class LostFoundModel {
     required this.location,
     this.status = 'Found',
     this.reportedDate = 'Recently',
+    this.category = 'Other',
+    this.description,
+    this.photoUrl,
+    this.reporterName,
+    this.reporterContact,
+    this.reporterDetails,
+    this.claimedByName,
   });
 
   LostFoundModel copyWith({String? status}) => LostFoundModel(
@@ -478,6 +579,13 @@ class LostFoundModel {
         location: location,
         status: status ?? this.status,
         reportedDate: reportedDate,
+        category: category,
+        description: description,
+        photoUrl: photoUrl,
+        reporterName: reporterName,
+        reporterContact: reporterContact,
+        reporterDetails: reporterDetails,
+        claimedByName: claimedByName,
       );
 
   factory LostFoundModel.fromJson(Map<String, dynamic> json) => LostFoundModel(
@@ -486,7 +594,250 @@ class LostFoundModel {
         location: (json['location'] as String?) ?? 'Campus',
         status: (json['status'] as String?) ?? 'Found',
         reportedDate: (json['reportedDate'] as String?) ?? 'Recently',
+        category: (json['category'] as String?) ?? 'Other',
+        description: json['description'] as String?,
+        photoUrl: json['photoUrl'] as String?,
+        reporterName: json['reporterName'] as String?,
+        reporterContact: json['reporterContact'] as String?,
+        reporterDetails: json['reporterDetails'] as String?,
+        claimedByName: json['claimedByName'] as String?,
       );
+}
+
+class SubjectCatalogModel {
+  final String id;
+  final String code;
+  final String name;
+  final String branch;
+  final int semester;
+  final int credits;
+  final String faculty;
+  final String? room;
+  final int weeklyHours;
+  final int syllabusTotal;
+  final int syllabusDone;
+  final int assignmentsCount;
+  final int notesCount;
+  final int? attendancePct;
+  final String? nextExam;
+
+  const SubjectCatalogModel({
+    required this.id,
+    required this.code,
+    required this.name,
+    this.branch = 'CSE',
+    this.semester = 1,
+    this.credits = 4,
+    this.faculty = 'Faculty Assigned',
+    this.room,
+    this.weeklyHours = 4,
+    this.syllabusTotal = 4,
+    this.syllabusDone = 1,
+    this.assignmentsCount = 0,
+    this.notesCount = 0,
+    this.attendancePct,
+    this.nextExam,
+  });
+
+  factory SubjectCatalogModel.fromJson(Map<String, dynamic> json) =>
+      SubjectCatalogModel(
+        id: (json['id'] as String?) ?? '',
+        code: (json['code'] as String?) ?? '',
+        name: (json['name'] as String?) ?? 'Course',
+        branch: (json['branch'] as String?) ?? 'CSE',
+        semester: (json['semester'] as num?)?.toInt() ?? 1,
+        credits: (json['credits'] as num?)?.toInt() ?? 4,
+        faculty: (json['faculty'] as String?) ?? 'Faculty Assigned',
+        room: json['room'] as String?,
+        weeklyHours: (json['weeklyHours'] as num?)?.toInt() ?? 4,
+        syllabusTotal: (json['syllabusTotal'] as num?)?.toInt() ?? 4,
+        syllabusDone: (json['syllabusDone'] as num?)?.toInt() ?? 0,
+        assignmentsCount: (json['assignmentsCount'] as num?)?.toInt() ?? 0,
+        notesCount: (json['notesCount'] as num?)?.toInt() ?? 0,
+        attendancePct: (json['attendancePct'] as num?)?.toInt(),
+        nextExam: json['nextExam'] as String?,
+      );
+}
+
+class StudentProfileFullModel {
+  final String userId;
+  final String fullName;
+  final String? avatarUrl;
+  final String? coverBannerUrl;
+  final String bannerPreset;
+  final String? headline;
+  final String? bio;
+  final String? phone;
+  final String? personalEmail;
+  final String? address;
+  final String? city;
+  final String? state;
+  final String? country;
+  final List<String> languages;
+  final String? universityName;
+  final String? department;
+  final String? degree;
+  final String branch;
+  final int semester;
+  final String? academicYear;
+  final String? section;
+  final String? enrollmentNumber;
+  final int? admissionYear;
+  final int? graduationYear;
+  final double? cgpa;
+  final String? facultyMentor;
+  final String? idCardFrontUrl;
+  final String? idCardBackUrl;
+  final Map<String, dynamic>? ocrExtractedJson;
+  final String verificationStatus;
+  final String? verificationNotes;
+  final Map<String, dynamic> skillsJson;
+  final List<Map<String, dynamic>> portfolioJson;
+  final List<Map<String, dynamic>> experienceJson;
+  final List<Map<String, dynamic>> achievementsJson;
+  final Map<String, dynamic> socialLinksJson;
+  final String? resumeUrl;
+  final String? resumeFileName;
+  final List<String> careerInterests;
+  final Map<String, dynamic> jobPreferencesJson;
+  final String availability;
+  final String profileVisibility;
+  final bool showContactDetails;
+  final bool showAddress;
+  final bool showAcademicDetails;
+  final bool showCgpa;
+  final bool allowResumeDownload;
+  final bool allowPublicPreview;
+  final int completenessScore;
+  final String? accountEmail;
+
+  const StudentProfileFullModel({
+    required this.userId,
+    required this.fullName,
+    this.avatarUrl,
+    this.coverBannerUrl,
+    this.bannerPreset = 'aurora-teal',
+    this.headline,
+    this.bio,
+    this.phone,
+    this.personalEmail,
+    this.address,
+    this.city,
+    this.state,
+    this.country,
+    this.languages = const ['English'],
+    this.universityName,
+    this.department,
+    this.degree,
+    this.branch = 'CSE',
+    this.semester = 1,
+    this.academicYear,
+    this.section,
+    this.enrollmentNumber,
+    this.admissionYear,
+    this.graduationYear,
+    this.cgpa,
+    this.facultyMentor,
+    this.idCardFrontUrl,
+    this.idCardBackUrl,
+    this.ocrExtractedJson,
+    this.verificationStatus = 'UNVERIFIED',
+    this.verificationNotes,
+    this.skillsJson = const {},
+    this.portfolioJson = const [],
+    this.experienceJson = const [],
+    this.achievementsJson = const [],
+    this.socialLinksJson = const {},
+    this.resumeUrl,
+    this.resumeFileName,
+    this.careerInterests = const [],
+    this.jobPreferencesJson = const {},
+    this.availability = 'OPEN_TO_OPPORTUNITIES',
+    this.profileVisibility = 'CAMPUS_ONLY',
+    this.showContactDetails = false,
+    this.showAddress = false,
+    this.showAcademicDetails = true,
+    this.showCgpa = false,
+    this.allowResumeDownload = true,
+    this.allowPublicPreview = true,
+    this.completenessScore = 20,
+    this.accountEmail,
+  });
+
+  factory StudentProfileFullModel.fromJson(Map<String, dynamic> json) {
+    List<Map<String, dynamic>> mapList(dynamic raw) => raw is List
+        ? raw.whereType<Map<String, dynamic>>().toList()
+        : <Map<String, dynamic>>[];
+
+    final acct = json['account'];
+    return StudentProfileFullModel(
+      userId: (json['userId'] as String?) ?? '',
+      fullName: (json['fullName'] as String?) ?? '',
+      avatarUrl: json['avatarUrl'] as String?,
+      coverBannerUrl: json['coverBannerUrl'] as String?,
+      bannerPreset: (json['bannerPreset'] as String?) ?? 'aurora-teal',
+      headline: json['headline'] as String?,
+      bio: json['bio'] as String?,
+      phone: json['phone'] as String?,
+      personalEmail: json['personalEmail'] as String?,
+      address: json['address'] as String?,
+      city: json['city'] as String?,
+      state: json['state'] as String?,
+      country: json['country'] as String?,
+      languages: json['languages'] is List
+          ? (json['languages'] as List).map((e) => e.toString()).toList()
+          : const ['English'],
+      universityName: json['universityName'] as String?,
+      department: json['department'] as String?,
+      degree: json['degree'] as String?,
+      branch: (json['branch'] as String?) ?? 'CSE',
+      semester: (json['semester'] as num?)?.toInt() ?? 1,
+      academicYear: json['academicYear'] as String?,
+      section: json['section'] as String?,
+      enrollmentNumber: json['enrollmentNumber'] as String?,
+      admissionYear: (json['admissionYear'] as num?)?.toInt(),
+      graduationYear: (json['graduationYear'] as num?)?.toInt(),
+      cgpa: (json['cgpa'] as num?)?.toDouble(),
+      facultyMentor: json['facultyMentor'] as String?,
+      idCardFrontUrl: json['idCardFrontUrl'] as String?,
+      idCardBackUrl: json['idCardBackUrl'] as String?,
+      ocrExtractedJson: json['ocrExtractedJson'] is Map<String, dynamic>
+          ? json['ocrExtractedJson'] as Map<String, dynamic>
+          : null,
+      verificationStatus:
+          (json['verificationStatus'] as String?) ?? 'UNVERIFIED',
+      verificationNotes: json['verificationNotes'] as String?,
+      skillsJson: json['skillsJson'] is Map<String, dynamic>
+          ? json['skillsJson'] as Map<String, dynamic>
+          : <String, dynamic>{},
+      portfolioJson: mapList(json['portfolioJson']),
+      experienceJson: mapList(json['experienceJson']),
+      achievementsJson: mapList(json['achievementsJson']),
+      socialLinksJson: json['socialLinksJson'] is Map<String, dynamic>
+          ? json['socialLinksJson'] as Map<String, dynamic>
+          : <String, dynamic>{},
+      resumeUrl: json['resumeUrl'] as String?,
+      resumeFileName: json['resumeFileName'] as String?,
+      careerInterests: json['careerInterests'] is List
+          ? (json['careerInterests'] as List).map((e) => e.toString()).toList()
+          : const [],
+      jobPreferencesJson: json['jobPreferencesJson'] is Map<String, dynamic>
+          ? json['jobPreferencesJson'] as Map<String, dynamic>
+          : <String, dynamic>{},
+      availability:
+          (json['availability'] as String?) ?? 'OPEN_TO_OPPORTUNITIES',
+      profileVisibility:
+          (json['profileVisibility'] as String?) ?? 'CAMPUS_ONLY',
+      showContactDetails: json['showContactDetails'] as bool? ?? false,
+      showAddress: json['showAddress'] as bool? ?? false,
+      showAcademicDetails: json['showAcademicDetails'] as bool? ?? true,
+      showCgpa: json['showCgpa'] as bool? ?? false,
+      allowResumeDownload: json['allowResumeDownload'] as bool? ?? true,
+      allowPublicPreview: json['allowPublicPreview'] as bool? ?? true,
+      completenessScore: (json['completenessScore'] as num?)?.toInt() ?? 20,
+      accountEmail: acct is Map<String, dynamic> ? acct['email'] as String? : null,
+    );
+  }
 }
 
 class ComplaintModel {
@@ -569,7 +920,7 @@ class AcademicOverviewModel {
 }
 
 int computeOverallAttendancePct(List<AttendanceSubjectModel> records) {
-  if (records.isEmpty) return 100;
+  if (records.isEmpty) return 0;
   int totalAttended = 0;
   int totalHeld = 0;
   for (final r in records) {

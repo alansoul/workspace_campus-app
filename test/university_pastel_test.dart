@@ -186,8 +186,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Hack-a-Sol 2026'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('Campus Desk'));
-    await tester.tap(find.text('Campus Desk'));
+    await tester.ensureVisible(find.text('Resources'));
+    await tester.tap(find.text('Resources'));
     await tester.pumpAndSettle();
     expect(find.text('Campus Directory & Help Desk'), findsOneWidget);
   });

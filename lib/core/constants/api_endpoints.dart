@@ -74,7 +74,36 @@ class ApiEndpoints {
   static const String gmailStatus = '/university/auth/google-gmail/status';
   static const String gmailConnectUrl =
       '/university/auth/google-gmail/connect-url';
+  static const String gmailDisconnect = '/university/auth/google-gmail';
   static const String emailSyncRun = '/university/email-sync/run';
+  static const String driveStatus = '/university/auth/google-drive/status';
+  static const String driveConnectUrl =
+      '/university/auth/google-drive/connect-url';
+  static const String driveDisconnect = '/university/auth/google-drive';
+  static const String driveSyncRun = '/university/drive-sync/run';
+  static String driveFileDownload(String fileId) =>
+      '/university/drive/files/${Uri.encodeComponent(fileId)}/download';
+  static const String subjects = '/university/subjects';
+  static String subjectById(String id) =>
+      '/university/subjects/${Uri.encodeComponent(id)}';
+  static String examById(String id) =>
+      '/university/exams/${Uri.encodeComponent(id)}';
+  static String practicalById(String id) =>
+      '/university/practicals/${Uri.encodeComponent(id)}';
+  static String assignmentById(String id) =>
+      '/university/assignments/${Uri.encodeComponent(id)}';
+  static const String whatsappParseAndSync =
+      '/university/whatsapp/parse-and-sync';
+  static const String universityAssetsUpload = '/university/assets/upload';
+  static const String studentProfileMe = '/university/student-profile/me';
+  static const String studentProfileVerificationSubmit =
+      '/university/student-profile/verification/submit';
+  static String studentProfilePublic(String userId) =>
+      '/university/student-profile/public/${Uri.encodeComponent(userId)}';
+  static const String adminStudentVerifications =
+      '/admin/control/student-verifications';
+  static String adminReviewStudentVerification(String userId) =>
+      '/admin/control/student-verifications/${Uri.encodeComponent(userId)}';
 
   // Administration
   static const String adminOverview = '/admin/overview';
@@ -140,7 +169,6 @@ class ApiEndpoints {
   static const String circleLocationsSend = '/circle/locations/send';
 
   // MCP & Gmail / GitHub Integrations
-  static const String gmailDisconnect = '/universities/auth/google-gmail';
   static const String mcpConnectors = '/mcp/connectors';
   static const String mcpGithubConnectUrl = '/mcp/github/connect-url';
   static const String mcpGithubToken = '/mcp/github/token';

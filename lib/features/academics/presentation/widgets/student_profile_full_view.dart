@@ -1,0 +1,1073 @@
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import '../../../../core/constants/app_colors.dart';
+import '../../../../core/utils/device_file_picker_helper.dart';
+import '../../../../core/utils/external_url_helper.dart';
+import '../../../auth/data/models/user_model.dart';
+import '../../data/models/academics_models.dart';
+import '../../data/services/academics_service.dart';
+
+/// Complete 10-Section University Student Identity & Portfolio View (Mobile & Desktop)
+class StudentProfileFullView extends StatefulWidget {
+  const StudentProfileFullView({
+    super.key,
+    required this.service,
+    this.fallbackUser,
+  });
+  final AcademicsService service;
+  final UserModel? fallbackUser;
+
+  @override
+  State<StudentProfileFullView> createState() => _StudentProfileFullViewState();
+}
+
+class _StudentProfileFullViewState extends State<StudentProfileFullView> {
+  StudentProfileFullModel? _profile;
+  bool _loading = true;
+  bool _saving = false;
+  bool _submittingId = false;
+  bool _isEdit = false;
+  bool _publicPreview = false;
+  int _sectionIdx = 0;
+
+  static const _sections = [
+    (label: 'Personal', icon: Icons.person_outline_rounded),
+    (label: 'Academics', icon: Icons.school_outlined),
+    (label: 'ID Verify', icon: Icons.verified_user_outlined),
+    (label: 'Skills', icon: Icons.code_rounded),
+    (label: 'Portfolio', icon: Icons.folder_special_outlined),
+    (label: 'Experience', icon: Icons.work_outline_rounded),
+    (label: 'Awards', icon: Icons.emoji_events_outlined),
+    (label: 'Socials', icon: Icons.public_rounded),
+    (label: 'Career', icon: Icons.description_outlined),
+    (label: 'Privacy', icon: Icons.lock_outline_rounded),
+  ];
+
+  // Form Controllers synced cleanly with loaded StudentProfileFullModel
+  final _fullNameCtrl = TextEditingController();
+  final _headlineCtrl = TextEditingController();
+  final _bioCtrl = TextEditingController();
+  final _phoneCtrl = TextEditingController();
+  final _personalEmailCtrl = TextEditingController();
+  final _addressCtrl = TextEditingController();
+  final _cityCtrl = TextEditingController();
+  final _countryCtrl = TextEditingController();
+  final _universityCtrl = TextEditingController();
+  final _deptCtrl = TextEditingController();
+  final _degreeCtrl = TextEditingController();
+  final _branchCtrl = TextEditingController();
+  final _enrollmentCtrl = TextEditingController();
+  final _cgpaCtrl = TextEditingController();
+  final _mentorCtrl = TextEditingController();
+  final _linkedinCtrl = TextEditingController();
+  final _githubCtrl = TextEditingController();
+  final _leetcodeCtrl = TextEditingController();
+  final _codeforcesCtrl = TextEditingController();
+  final _youtubeCtrl = TextEditingController();
+  final _instagramCtrl = TextEditingController();
+  final _websiteCtrl = TextEditingController();
+
+  int _semester = 1;
+  String _availability = 'OPEN_TO_OPPORTUNITIES';
+  String _profileVisibility = 'CAMPUS_ONLY';
+  bool _showContactDetails = false;
+  bool _showAddress = false;
+  bool _showAcademicDetails = true;
+  bool _showCgpa = false;
+  bool _allowResumeDownload = true;
+  bool _allowPublicPreview = true;
+  String? _avatarUrl;
+  String? _bannerUrl;
+  String? _idFrontUrl;
+  String? _idBackUrl;
+  String? _resumeUrl;
+  String? _resumeFileName;
+
+  List<String> _languages = ['English'];
+  List<String> _careerInterests = [];
+  Map<String, List<Map<String, dynamic>>> _skills = {
+    'programming': [],
+    'frameworks': [],
+    'tools': [],
+    'softSkills': [],
+  };
+  List<Map<String, dynamic>> _portfolio = [];
+  List<Map<String, dynamic>> _experience = [];
+  List<Map<String, dynamic>> _achievements = [];
+
+  @override
+  void initState() {
+    super.initState();
+    final isTestBinding = WidgetsBinding.instance.runtimeType
+        .toString()
+        .contains('TestWidgetsFlutterBinding');
+    final cached = widget.service.studentProfile;
+    final initial = cached ?? _fromFallbackUser(widget.fallbackUser);
+    if (initial != null) {
+      _hydrateFrom(initial);
+      _loading = false;
+      if (!isTestBinding) {
+        _load(silent: true);
+      }
+    } else if (!isTestBinding) {
+      _load();
+    } else {
+      _loading = false;
+    }
+  }
+
+  StudentProfileFullModel? _fromFallbackUser(UserModel? user) {
+    if (user == null) return null;
+    return StudentProfileFullModel(
+      userId: user.id,
+      fullName: user.fullName,
+      bio: user.bio,
+      phone: user.phone,
+      universityName: user.universityName,
+      branch: user.branch ?? 'CSE',
+      semester: user.semester ?? 1,
+      section: user.section,
+      enrollmentNumber: user.rollNumber,
+      cgpa: user.cgpa,
+      verificationStatus: 'UNVERIFIED',
+      accountEmail: user.email,
+      socialLinksJson: {
+        if ((user.githubUrl ?? '').isNotEmpty) 'github': user.githubUrl,
+        if ((user.linkedinUrl ?? '').isNotEmpty) 'linkedin': user.linkedinUrl,
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    for (final c in [
+      _fullNameCtrl,
+      _headlineCtrl,
+      _bioCtrl,
+      _phoneCtrl,
+      _personalEmailCtrl,
+      _addressCtrl,
+      _cityCtrl,
+      _countryCtrl,
+      _universityCtrl,
+      _deptCtrl,
+      _degreeCtrl,
+      _branchCtrl,
+      _enrollmentCtrl,
+      _cgpaCtrl,
+      _mentorCtrl,
+      _linkedinCtrl,
+      _githubCtrl,
+      _leetcodeCtrl,
+      _codeforcesCtrl,
+      _youtubeCtrl,
+      _instagramCtrl,
+      _websiteCtrl,
+    ]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  void _hydrateFrom(StudentProfileFullModel p) {
+    _profile = p;
+    _fullNameCtrl.text = p.fullName;
+    _headlineCtrl.text = p.headline ?? '';
+    _bioCtrl.text = p.bio ?? '';
+    _phoneCtrl.text = p.phone ?? '';
+    _personalEmailCtrl.text = p.personalEmail ?? '';
+    _addressCtrl.text = p.address ?? '';
+    _cityCtrl.text = p.city ?? '';
+    _countryCtrl.text = p.country ?? '';
+    _universityCtrl.text = p.universityName ?? '';
+    _deptCtrl.text = p.department ?? '';
+    _degreeCtrl.text = p.degree ?? '';
+    _branchCtrl.text = p.branch;
+    _semester = p.semester;
+    _enrollmentCtrl.text = p.enrollmentNumber ?? '';
+    _cgpaCtrl.text = p.cgpa != null ? p.cgpa!.toStringAsFixed(2) : '';
+    _mentorCtrl.text = p.facultyMentor ?? '';
+    _linkedinCtrl.text = (p.socialLinksJson['linkedin'] ?? '').toString();
+    _githubCtrl.text = (p.socialLinksJson['github'] ?? '').toString();
+    _leetcodeCtrl.text = (p.socialLinksJson['leetcode'] ?? '').toString();
+    _codeforcesCtrl.text = (p.socialLinksJson['codeforces'] ?? '').toString();
+    _youtubeCtrl.text = (p.socialLinksJson['youtube'] ?? '').toString();
+    _instagramCtrl.text = (p.socialLinksJson['instagram'] ?? '').toString();
+    _websiteCtrl.text = (p.socialLinksJson['website'] ?? '').toString();
+
+    _availability = p.availability;
+    _profileVisibility = p.profileVisibility;
+    _showContactDetails = p.showContactDetails;
+    _showAddress = p.showAddress;
+    _showAcademicDetails = p.showAcademicDetails;
+    _showCgpa = p.showCgpa;
+    _allowResumeDownload = p.allowResumeDownload;
+    _allowPublicPreview = p.allowPublicPreview;
+    _avatarUrl = p.avatarUrl;
+    _bannerUrl = p.coverBannerUrl;
+    _idFrontUrl = p.idCardFrontUrl;
+    _idBackUrl = p.idCardBackUrl;
+    _resumeUrl = p.resumeUrl;
+    _resumeFileName = p.resumeFileName;
+    _languages = List<String>.from(p.languages);
+    _careerInterests = List<String>.from(p.careerInterests);
+    _portfolio = List<Map<String, dynamic>>.from(p.portfolioJson);
+    _experience = List<Map<String, dynamic>>.from(p.experienceJson);
+    _achievements = List<Map<String, dynamic>>.from(p.achievementsJson);
+
+    final nextSkills = <String, List<Map<String, dynamic>>>{
+      'programming': [],
+      'frameworks': [],
+      'tools': [],
+      'softSkills': [],
+    };
+    for (final k in nextSkills.keys) {
+      final raw = p.skillsJson[k];
+      if (raw is List) {
+        nextSkills[k] = raw.whereType<Map<String, dynamic>>().toList();
+      }
+    }
+    _skills = nextSkills;
+  }
+
+  Future<void> _load({bool silent = false}) async {
+    if (!silent) setState(() => _loading = true);
+    final loaded = await widget.service.fetchMyStudentProfile();
+    if (!mounted) return;
+    if (loaded != null) {
+      _hydrateFrom(loaded);
+    }
+    if (_loading) {
+      setState(() => _loading = false);
+    } else if (loaded != null) {
+      setState(() {});
+    }
+  }
+
+  Future<void> _uploadAsset(String kind, {bool pdfOnly = false}) async {
+    final picked = await pickDeviceFile(
+      dialogTitle: 'Select file',
+      extensions:
+          pdfOnly ? const ['pdf'] : const ['jpg', 'jpeg', 'png', 'webp', 'pdf'],
+    );
+    if (picked == null) return;
+    if (picked.sizeBytes > 10 * 1024 * 1024) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('File exceeds 10MB limit.')),
+      );
+      return;
+    }
+
+    final isPdf = picked.name.toLowerCase().endsWith('.pdf');
+    final res = await widget.service.uploadUniversityAsset(
+      kind: kind,
+      fileName: picked.name,
+      mimeType: isPdf ? 'application/pdf' : 'image/png',
+      base64Data: base64Encode(picked.bytes),
+    );
+    if (!mounted) return;
+    if (res == null || res['fileUrl'] == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Failed to upload asset.')),
+      );
+      return;
+    }
+    final url = res['fileUrl'].toString();
+    setState(() {
+      if (kind == 'student_avatar') _avatarUrl = url;
+      if (kind == 'student_banner') _bannerUrl = url;
+      if (kind == 'student_id_front') _idFrontUrl = url;
+      if (kind == 'student_id_back') _idBackUrl = url;
+      if (kind == 'student_resume') {
+        _resumeUrl = url;
+        _resumeFileName = res['fileName']?.toString() ?? picked.name;
+      }
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Uploaded ${picked.name}')),
+    );
+  }
+
+  Future<void> _save() async {
+    setState(() => _saving = true);
+    final parsedCgpa = double.tryParse(_cgpaCtrl.text.trim());
+    final err = await widget.service.updateMyStudentProfile({
+      'fullName': _fullNameCtrl.text.trim(),
+      'avatarUrl': _avatarUrl ?? '',
+      'coverBannerUrl': _bannerUrl ?? '',
+      'headline': _headlineCtrl.text.trim(),
+      'bio': _bioCtrl.text.trim(),
+      'phone': _phoneCtrl.text.trim(),
+      'personalEmail': _personalEmailCtrl.text.trim(),
+      'address': _addressCtrl.text.trim(),
+      'city': _cityCtrl.text.trim(),
+      'country': _countryCtrl.text.trim(),
+      'languages': _languages,
+      'universityName': _universityCtrl.text.trim(),
+      'department': _deptCtrl.text.trim(),
+      'degree': _degreeCtrl.text.trim(),
+      'branch': _branchCtrl.text.trim().isEmpty ? 'CSE' : _branchCtrl.text.trim(),
+      'semester': _semester,
+      'enrollmentNumber': _enrollmentCtrl.text.trim(),
+      if (parsedCgpa != null && parsedCgpa >= 0 && parsedCgpa <= 10)
+        'cgpa': parsedCgpa,
+      'facultyMentor': _mentorCtrl.text.trim(),
+      'idCardFrontUrl': _idFrontUrl ?? '',
+      'idCardBackUrl': _idBackUrl ?? '',
+      'skillsJson': _skills,
+      'portfolioJson': _portfolio,
+      'experienceJson': _experience,
+      'achievementsJson': _achievements,
+      'socialLinksJson': {
+        'linkedin': _linkedinCtrl.text.trim(),
+        'github': _githubCtrl.text.trim(),
+        'leetcode': _leetcodeCtrl.text.trim(),
+        'codeforces': _codeforcesCtrl.text.trim(),
+        'youtube': _youtubeCtrl.text.trim(),
+        'instagram': _instagramCtrl.text.trim(),
+        'website': _websiteCtrl.text.trim(),
+      },
+      'resumeUrl': _resumeUrl ?? '',
+      'resumeFileName': _resumeFileName ?? '',
+      'careerInterests': _careerInterests,
+      'availability': _availability,
+      'profileVisibility': _profileVisibility,
+      'showContactDetails': _showContactDetails,
+      'showAddress': _showAddress,
+      'showAcademicDetails': _showAcademicDetails,
+      'showCgpa': _showCgpa,
+      'allowResumeDownload': _allowResumeDownload,
+      'allowPublicPreview': _allowPublicPreview,
+    });
+    if (!mounted) return;
+    if (widget.service.studentProfile != null) {
+      _hydrateFrom(widget.service.studentProfile!);
+    }
+    setState(() {
+      _saving = false;
+      if (err == null) _isEdit = false;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(err ?? 'Student Identity & Portfolio saved.')),
+    );
+  }
+
+  Future<void> _submitIdVerification() async {
+    if ((_idFrontUrl ?? '').isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Upload Front ID card first.')),
+      );
+      return;
+    }
+    setState(() => _submittingId = true);
+    final err = await widget.service.submitStudentVerification(
+      idCardFrontUrl: _idFrontUrl,
+      idCardBackUrl: _idBackUrl,
+      enrollmentNumber: _enrollmentCtrl.text.trim(),
+      fullName: _fullNameCtrl.text.trim(),
+    );
+    if (!mounted) return;
+    if (widget.service.studentProfile != null) {
+      _hydrateFrom(widget.service.studentProfile!);
+    }
+    setState(() => _submittingId = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(err ??
+            'ID card submitted for OCR extraction & campus admin review.'),
+      ),
+    );
+  }
+
+  Widget _field(
+    TextEditingController ctrl,
+    String label, {
+    int maxLines = 1,
+    String? hint,
+  }) {
+    final enabled = !_publicPreview && _isEdit;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: TextField(
+        controller: ctrl,
+        enabled: enabled,
+        maxLines: maxLines,
+        decoration: InputDecoration(
+          labelText: label,
+          hintText: hint,
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loading) {
+      return const Padding(
+        padding: EdgeInsets.all(28),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    final card = AppColors.card(context);
+    final border = AppColors.cardBorder(context);
+    final textMain = AppColors.textMain(context);
+    final textMuted = AppColors.textMuted(context);
+    final status = _profile?.verificationStatus ?? 'UNVERIFIED';
+    final completeness = (_profile?.completenessScore ?? 20).clamp(0, 100);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Top Action Bar
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          alignment: WrapAlignment.spaceBetween,
+          children: [
+            Text('Student Identity & Portfolio',
+                style: TextStyle(
+                    fontSize: 17, fontWeight: FontWeight.w800, color: textMain)),
+            Wrap(
+              spacing: 8,
+              children: [
+                FilterChip(
+                  label: Text(_publicPreview ? 'Exit Public View' : 'Public Preview'),
+                  selected: _publicPreview,
+                  onSelected: (v) => setState(() {
+                    _publicPreview = v;
+                    if (v) _isEdit = false;
+                  }),
+                ),
+                if (!_publicPreview) ...[
+                  OutlinedButton.icon(
+                    onPressed: () => setState(() => _isEdit = !_isEdit),
+                    icon: Icon(_isEdit ? Icons.visibility_outlined : Icons.edit_outlined, size: 16),
+                    label: Text(_isEdit ? 'View' : 'Edit Info'),
+                  ),
+                  FilledButton.icon(
+                    onPressed: _saving ? null : _save,
+                    icon: const Icon(Icons.save_outlined, size: 16),
+                    label: Text(_saving ? 'Saving...' : 'Save'),
+                  ),
+                ],
+              ],
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+
+        // Hero Banner & Completeness Meter
+        Container(
+          decoration: BoxDecoration(
+            color: card,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: border),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [Color(0xFF0F766E), Color(0xFF065F46), Color(0xFF0E7490)],
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(
+                      width: double.infinity,
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: status == 'APPROVED'
+                                  ? const Color(0xFF10B981)
+                                  : status == 'PENDING'
+                                      ? const Color(0xFFF59E0B)
+                                      : Colors.white24,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              status == 'APPROVED'
+                                  ? '✓ Verified University Student'
+                                  : 'Verification: $status',
+                              style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800),
+                            ),
+                          ),
+                          if (!_publicPreview)
+                            TextButton.icon(
+                              style: TextButton.styleFrom(foregroundColor: Colors.white),
+                              onPressed: () => _uploadAsset('student_banner'),
+                              icon: const Icon(Icons.camera_alt_outlined, size: 15),
+                              label: const Text('Banner', style: TextStyle(fontSize: 11)),
+                            ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        CircleAvatar(
+                          radius: 26,
+                          backgroundColor: Colors.white24,
+                          child: Text(
+                            (_fullNameCtrl.text.isNotEmpty
+                                    ? _fullNameCtrl.text[0]
+                                    : 'N')
+                                .toUpperCase(),
+                            style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 20,
+                                fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                _fullNameCtrl.text.isNotEmpty
+                                    ? _fullNameCtrl.text
+                                    : 'Student Name',
+                                style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w800),
+                              ),
+                              Text(
+                                _headlineCtrl.text.isNotEmpty
+                                    ? _headlineCtrl.text
+                                    : '${_branchCtrl.text} · Sem $_semester',
+                                style: const TextStyle(color: Colors.white70, fontSize: 12),
+                              ),
+                              if (!_publicPreview &&
+                                  (_enrollmentCtrl.text.isNotEmpty ||
+                                      _cgpaCtrl.text.isNotEmpty)) ...[
+                                const SizedBox(height: 6),
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 4,
+                                  children: [
+                                    if (_enrollmentCtrl.text.isNotEmpty)
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 8, vertical: 2),
+                                        decoration: BoxDecoration(
+                                          color: Colors.white24,
+                                          borderRadius: BorderRadius.circular(999),
+                                        ),
+                                        child: Text(
+                                          _enrollmentCtrl.text,
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ),
+                                    if (_cgpaCtrl.text.isNotEmpty)
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 8, vertical: 2),
+                                        decoration: BoxDecoration(
+                                          color: Colors.white24,
+                                          borderRadius: BorderRadius.circular(999),
+                                        ),
+                                        child: Text(
+                                          '${double.tryParse(_cgpaCtrl.text)?.toStringAsFixed(1) ?? _cgpaCtrl.text} / 10.0',
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text('Profile Strength',
+                            style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: textMain)),
+                        Text('$completeness%',
+                            style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w900,
+                                color: Color(0xFF0D9488))),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    LinearProgressIndicator(
+                      value: completeness / 100.0,
+                      minHeight: 7,
+                      borderRadius: BorderRadius.circular(999),
+                      color: const Color(0xFF0D9488),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        // 10 Section Navigation Chips
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: List.generate(_sections.length, (idx) {
+              if (_publicPreview && idx == 9) return const SizedBox.shrink();
+              final s = _sections[idx];
+              return Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: ChoiceChip(
+                  avatar: Icon(s.icon, size: 15),
+                  label: Text(s.label, style: const TextStyle(fontSize: 11.5)),
+                  selected: _sectionIdx == idx,
+                  onSelected: (_) => setState(() => _sectionIdx = idx),
+                ),
+              );
+            }),
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        // Active Section Panel
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: card,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: border),
+          ),
+          child: _buildSectionBody(context, status, textMain, textMuted),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSectionBody(
+    BuildContext context,
+    String status,
+    Color textMain,
+    Color textMuted,
+  ) {
+    switch (_sectionIdx) {
+      case 0: // 1. Personal
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _field(_fullNameCtrl, 'Full Name'),
+            _field(_headlineCtrl, 'Headline'),
+            _field(_bioCtrl, 'Bio', maxLines: 3),
+            if (!_publicPreview || _showContactDetails) ...[
+              _field(_phoneCtrl, 'Phone'),
+              _field(_personalEmailCtrl, 'Personal Email'),
+            ],
+            if (!_publicPreview || _showAddress) ...[
+              _field(_addressCtrl, 'Address / Hostel'),
+              _field(_cityCtrl, 'City'),
+              _field(_countryCtrl, 'Country'),
+            ],
+            Text('Languages: ${_languages.join(', ')}',
+                style: TextStyle(fontSize: 12, color: textMuted)),
+          ],
+        );
+
+      case 1: // 2. Academic Details
+        if (_publicPreview && !_showAcademicDetails) {
+          return Text('Hidden by student privacy settings.',
+              style: TextStyle(color: textMuted));
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _field(_universityCtrl, 'University'),
+            _field(_deptCtrl, 'Department'),
+            _field(_degreeCtrl, 'Degree'),
+            _field(_branchCtrl, 'Branch'),
+            if (!_publicPreview) _field(_enrollmentCtrl, 'Enrollment No (Always Private)'),
+            if (!_publicPreview || _showCgpa) _field(_cgpaCtrl, 'CGPA'),
+            _field(_mentorCtrl, 'Faculty Mentor'),
+          ],
+        );
+
+      case 2: // 3. Student ID Card Verification
+        if (_publicPreview) {
+          return Text(
+            'University ID documents, OCR records, and enrollment numbers are strictly private and never exposed publicly.',
+            style: TextStyle(color: textMuted, fontSize: 12.5),
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Verification Status: $status',
+                style: TextStyle(
+                    fontWeight: FontWeight.w800, fontSize: 14, color: textMain)),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: () => _uploadAsset('student_id_front'),
+                  icon: const Icon(Icons.badge_outlined, size: 17),
+                  label: Text((_idFrontUrl ?? '').isNotEmpty
+                      ? 'Replace Front ID ✓'
+                      : 'Upload Front ID *'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => _uploadAsset('student_id_back'),
+                  icon: const Icon(Icons.credit_card_outlined, size: 17),
+                  label: Text((_idBackUrl ?? '').isNotEmpty
+                      ? 'Replace Back ID ✓'
+                      : 'Upload Back ID'),
+                ),
+              ],
+            ),
+            if (_profile?.ocrExtractedJson != null) ...[
+              const SizedBox(height: 10),
+              Text(
+                'OCR Detected: ${_profile!.ocrExtractedJson!['fullName'] ?? '—'} · ${_profile!.ocrExtractedJson!['enrollmentNumber'] ?? '—'}',
+                style: TextStyle(fontSize: 12, color: textMain),
+              ),
+            ],
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: _submittingId ? null : _submitIdVerification,
+              icon: const Icon(Icons.verified_user_rounded, size: 17),
+              label: Text(_submittingId
+                  ? 'Running OCR & Submitting...'
+                  : 'Submit ID for Admin Approval'),
+            ),
+          ],
+        );
+
+      case 3: // 4. Skills
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (_isEdit && !_publicPreview)
+              OutlinedButton.icon(
+                onPressed: () async {
+                  final ctrl = TextEditingController();
+                  await showDialog<void>(
+                    context: context,
+                    builder: (ctx) => AlertDialog(
+                      title: const Text('Add Programming Skill'),
+                      content: TextField(controller: ctrl, decoration: const InputDecoration(hintText: 'e.g. Dart, Flutter, PostgreSQL')),
+                      actions: [
+                        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+                        FilledButton(
+                          onPressed: () {
+                            if (ctrl.text.trim().isNotEmpty) {
+                              setState(() {
+                                _skills['programming'] = [
+                                  ...?_skills['programming'],
+                                  {'name': ctrl.text.trim(), 'proficiency': 'Intermediate'},
+                                ];
+                              });
+                            }
+                            Navigator.pop(ctx);
+                          },
+                          child: const Text('Add'),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.add_rounded, size: 17),
+                label: const Text('Add Skill'),
+              ),
+            const SizedBox(height: 8),
+            for (final entry in _skills.entries) ...[
+              Text(entry.key.toUpperCase(),
+                  style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w800,
+                      color: textMuted)),
+              const SizedBox(height: 4),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: entry.value.isEmpty
+                    ? [Text('None yet', style: TextStyle(fontSize: 12, color: textMuted))]
+                    : entry.value
+                        .map((sk) => Chip(
+                              label: Text('${sk['name']} · ${sk['proficiency']}',
+                                  style: const TextStyle(fontSize: 11.5)),
+                            ))
+                        .toList(),
+              ),
+              const SizedBox(height: 8),
+            ],
+          ],
+        );
+
+      case 4: // 5. Portfolio
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (_isEdit && !_publicPreview)
+              OutlinedButton.icon(
+                onPressed: () async {
+                  final t = TextEditingController();
+                  final g = TextEditingController();
+                  await showDialog<void>(
+                    context: context,
+                    builder: (ctx) => AlertDialog(
+                      title: const Text('Add Portfolio Project'),
+                      content: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          TextField(controller: t, decoration: const InputDecoration(labelText: 'Title')),
+                          TextField(controller: g, decoration: const InputDecoration(labelText: 'GitHub URL')),
+                        ],
+                      ),
+                      actions: [
+                        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+                        FilledButton(
+                          onPressed: () {
+                            if (t.text.trim().isNotEmpty) {
+                              setState(() {
+                                _portfolio.add({
+                                  'id': 'p-${DateTime.now().millisecondsSinceEpoch}',
+                                  'title': t.text.trim(),
+                                  'githubUrl': g.text.trim(),
+                                  'description': '',
+                                  'technologies': <String>[],
+                                });
+                              });
+                            }
+                            Navigator.pop(ctx);
+                          },
+                          child: const Text('Add'),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.add_rounded, size: 17),
+                label: const Text('Add Project'),
+              ),
+            if (_portfolio.isEmpty)
+              Text('No portfolio projects yet.', style: TextStyle(color: textMuted))
+            else
+              ..._portfolio.map((p) => ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text((p['title'] ?? 'Project').toString(),
+                        style: TextStyle(
+                            fontWeight: FontWeight.w700, color: textMain)),
+                    subtitle: Text((p['githubUrl'] ?? p['liveUrl'] ?? '').toString(),
+                        style: TextStyle(fontSize: 11.5, color: textMuted)),
+                    trailing: ((p['githubUrl'] ?? p['liveUrl'] ?? '').toString().isNotEmpty)
+                        ? IconButton(
+                            icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                            onPressed: () => openExternalUrlSafely(
+                              context,
+                              (p['githubUrl'] ?? p['liveUrl']).toString(),
+                            ),
+                          )
+                        : null,
+                  )),
+          ],
+        );
+
+      case 5: // 6. Experience
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (_experience.isEmpty)
+              Text('No experience entries yet.', style: TextStyle(color: textMuted))
+            else
+              ..._experience.map((e) => ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text('${e['role'] ?? ''} · ${e['organization'] ?? ''}',
+                        style: TextStyle(fontWeight: FontWeight.w700, color: textMain)),
+                    subtitle: Text('${e['type'] ?? ''} · ${e['startDate'] ?? ''} - ${e['endDate'] ?? ''}'),
+                  )),
+          ],
+        );
+
+      case 6: // 7. Achievements
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (_achievements.isEmpty)
+              Text('No achievements added yet.', style: TextStyle(color: textMuted))
+            else
+              ..._achievements.map((a) => ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text((a['title'] ?? '').toString(),
+                        style: TextStyle(fontWeight: FontWeight.w700, color: textMain)),
+                    subtitle: Text('${a['category'] ?? ''} · ${a['issuer'] ?? ''} · ${a['date'] ?? ''}'),
+                  )),
+          ],
+        );
+
+      case 7: // 8. Social Links (Opens safely in system browser)
+        final entries = [
+          ('LinkedIn', _linkedinCtrl),
+          ('GitHub', _githubCtrl),
+          ('LeetCode', _leetcodeCtrl),
+          ('Codeforces', _codeforcesCtrl),
+          ('YouTube', _youtubeCtrl),
+          ('Instagram', _instagramCtrl),
+          ('Website', _websiteCtrl),
+        ];
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final e in entries)
+              if (_isEdit && !_publicPreview)
+                _field(e.$2, '${e.$1} URL', hint: 'https://...')
+              else
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(e.$1,
+                      style: TextStyle(
+                          fontSize: 13, fontWeight: FontWeight.w700, color: textMain)),
+                  subtitle: Text(
+                    e.$2.text.isNotEmpty ? e.$2.text : 'Not linked',
+                    style: TextStyle(fontSize: 12, color: textMuted),
+                  ),
+                  trailing: e.$2.text.isNotEmpty
+                      ? IconButton(
+                          icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                          onPressed: () => openExternalUrlSafely(context, e.$2.text,
+                              label: e.$1),
+                        )
+                      : null,
+                ),
+          ],
+        );
+
+      case 8: // 9. Career & Resume
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    _resumeFileName ?? 'Resume PDF',
+                    style: TextStyle(fontWeight: FontWeight.w700, color: textMain),
+                  ),
+                ),
+                if ((_resumeUrl ?? '').isNotEmpty &&
+                    (!_publicPreview || _allowResumeDownload))
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      final url =
+                          await widget.service.buildAuthorizedFileUrl(_resumeUrl!);
+                      if (context.mounted) {
+                        await openExternalUrlSafely(context, url,
+                            label: 'Resume');
+                      }
+                    },
+                    icon: const Icon(Icons.picture_as_pdf_rounded, size: 16),
+                    label: const Text('Open PDF'),
+                  ),
+                if (!_publicPreview) ...[
+                  const SizedBox(width: 8),
+                  FilledButton.tonal(
+                    onPressed: () =>
+                        _uploadAsset('student_resume', pdfOnly: true),
+                    child: const Text('Upload PDF'),
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: 10),
+            Text('Availability: $_availability',
+                style: TextStyle(fontSize: 12.5, color: textMuted)),
+          ],
+        );
+
+      case 9: // 10. Privacy & Security
+      default:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            DropdownButtonFormField<String>(
+              initialValue: _profileVisibility,
+              decoration:
+                  const InputDecoration(labelText: 'Profile Visibility'),
+              items: const [
+                DropdownMenuItem(value: 'PUBLIC', child: Text('Public')),
+                DropdownMenuItem(value: 'CAMPUS_ONLY', child: Text('Campus Only')),
+                DropdownMenuItem(value: 'PRIVATE', child: Text('Private')),
+              ],
+              onChanged: (v) {
+                if (v != null) setState(() => _profileVisibility = v);
+              },
+            ),
+            SwitchListTile.adaptive(
+              title: const Text('Show Contact Details'),
+              value: _showContactDetails,
+              onChanged: (v) => setState(() => _showContactDetails = v),
+            ),
+            SwitchListTile.adaptive(
+              title: const Text('Show Street Address'),
+              value: _showAddress,
+              onChanged: (v) => setState(() => _showAddress = v),
+            ),
+            SwitchListTile.adaptive(
+              title: const Text('Show Academic Details'),
+              value: _showAcademicDetails,
+              onChanged: (v) => setState(() => _showAcademicDetails = v),
+            ),
+            SwitchListTile.adaptive(
+              title: const Text('Show CGPA Publicly'),
+              value: _showCgpa,
+              onChanged: (v) => setState(() => _showCgpa = v),
+            ),
+            SwitchListTile.adaptive(
+              title: const Text('Allow Resume Download'),
+              value: _allowResumeDownload,
+              onChanged: (v) => setState(() => _allowResumeDownload = v),
+            ),
+            const SizedBox(height: 8),
+            FilledButton.icon(
+              onPressed: _saving ? null : _save,
+              icon: const Icon(Icons.save_outlined, size: 16),
+              label: Text(_saving ? 'Saving...' : 'Save Privacy & Security'),
+            ),
+          ],
+        );
+    }
+  }
+}

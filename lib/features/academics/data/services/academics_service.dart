@@ -1,8 +1,10 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../../../../core/constants/api_endpoints.dart';
 import '../../../../core/network/api_client.dart';
+import '../../../../core/storage/secure_storage_service.dart';
 import '../models/academics_models.dart';
 
 final academicsServiceProvider = ChangeNotifierProvider<AcademicsService>((ref) {
@@ -34,6 +36,11 @@ class AcademicsService extends ChangeNotifier {
 
   bool gmailConnected = false;
   String? gmailEmail;
+  bool driveConnected = false;
+  String? driveEmail;
+  List<String> expectedDomains = const [];
+  List<SubjectCatalogModel> subjectsCatalog = const [];
+  StudentProfileFullModel? studentProfile;
   String? lastSyncStatus;
 
   bool isLoading = false;
@@ -186,7 +193,18 @@ class AcademicsService extends ChangeNotifier {
       if (gmailData is Map<String, dynamic>) {
         gmailConnected = gmailData['connected'] as bool? ?? false;
         gmailEmail = gmailData['email'] as String?;
+        if (gmailData['expectedDomains'] is List) {
+          expectedDomains = (gmailData['expectedDomains'] as List)
+              .map((e) => e.toString())
+              .toList();
+        }
       }
+      // Load Drive status, live subjects, and 10-section student profile in parallel
+      await Future.wait([
+        fetchDriveStatus(),
+        fetchSubjectsCatalog(),
+        fetchMyStudentProfile(),
+      ]);
     } catch (_) {
       errorMessage = 'Could not sync live academic data. Pull down to retry.';
     } finally {
@@ -326,7 +344,10 @@ class AcademicsService extends ChangeNotifier {
       if (data is Map<String, dynamic>) {
         if (data['success'] == true) {
           final count = (data['scannedCount'] as num?)?.toInt() ?? 0;
-          lastSyncStatus = 'Synced $count campus emails from Gmail';
+          final pdfs = (data['pdfDownloadedCount'] as num?)?.toInt() ?? 0;
+          lastSyncStatus =
+              'Synced $count campus emails from Gmail ($pdfs PDFs saved)';
+          await fetchAll();
           _safeNotify();
           return lastSyncStatus!;
         }
@@ -687,6 +708,12 @@ class AcademicsService extends ChangeNotifier {
     required String title,
     required String location,
     String status = 'Found',
+    String category = 'Other',
+    String? description,
+    String? photoUrl,
+    String? reporterName,
+    String? reporterContact,
+    String? reporterDetails,
   }) async {
     try {
       final res = await dio.post<dynamic>(
@@ -695,6 +722,17 @@ class AcademicsService extends ChangeNotifier {
           'title': title.trim(),
           'location': location.trim(),
           'status': status,
+          'category': category,
+          if (description != null && description.trim().isNotEmpty)
+            'description': description.trim(),
+          if (photoUrl != null && photoUrl.trim().isNotEmpty)
+            'photoUrl': photoUrl.trim(),
+          if (reporterName != null && reporterName.trim().isNotEmpty)
+            'reporterName': reporterName.trim(),
+          if (reporterContact != null && reporterContact.trim().isNotEmpty)
+            'reporterContact': reporterContact.trim(),
+          if (reporterDetails != null && reporterDetails.trim().isNotEmpty)
+            'reporterDetails': reporterDetails.trim(),
         },
       );
       if (res.data is Map<String, dynamic>) {
@@ -711,15 +749,15 @@ class AcademicsService extends ChangeNotifier {
     }
   }
 
-  Future<void> markLostFoundClaimed(String id) async {
+  Future<void> markLostFoundClaimed(String id, {String status = 'Claimed'}) async {
     lostItems = lostItems
-        .map((i) => i.id == id ? i.copyWith(status: 'Claimed') : i)
+        .map((i) => i.id == id ? i.copyWith(status: status) : i)
         .toList();
     _safeNotify();
     try {
       await dio.patch<dynamic>(
         ApiEndpoints.lostFoundStatus(id),
-        data: {'status': 'Claimed'},
+        data: {'status': status},
       );
     } catch (_) {
       await fetchAll();
@@ -840,6 +878,275 @@ class AcademicsService extends ChangeNotifier {
     } catch (e) {
       return _extractDioError(e, 'Could not save timetable slot.');
     }
+  }
+
+  // --- GOOGLE GMAIL & DRIVE OAUTH (INSTITUTIONAL DOMAIN LOCKED) ---
+  Future<String?> getGmailConnectUrl({String returnTo = 'mobile'}) async {
+    try {
+      final res = await dio.get<dynamic>(
+        ApiEndpoints.gmailConnectUrl,
+        queryParameters: {'returnTo': returnTo},
+      );
+      if (res.data is Map<String, dynamic>) {
+        return res.data['url'] as String?;
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> disconnectGmail() async {
+    try {
+      await dio.delete<void>(ApiEndpoints.gmailDisconnect);
+      gmailConnected = false;
+      gmailEmail = null;
+      _safeNotify();
+    } catch (_) {}
+  }
+
+  Future<void> fetchDriveStatus() async {
+    try {
+      final res = await dio.get<dynamic>(ApiEndpoints.driveStatus);
+      if (res.data is Map<String, dynamic>) {
+        final d = res.data as Map<String, dynamic>;
+        driveConnected = d['connected'] as bool? ?? false;
+        driveEmail = d['email'] as String?;
+        if (d['expectedDomains'] is List && expectedDomains.isEmpty) {
+          expectedDomains = (d['expectedDomains'] as List)
+              .map((e) => e.toString())
+              .toList();
+        }
+        _safeNotify();
+      }
+    } catch (_) {}
+  }
+
+  Future<String?> getDriveConnectUrl({String returnTo = 'mobile'}) async {
+    try {
+      final res = await dio.get<dynamic>(
+        ApiEndpoints.driveConnectUrl,
+        queryParameters: {'returnTo': returnTo},
+      );
+      if (res.data is Map<String, dynamic>) {
+        return res.data['url'] as String?;
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> disconnectDrive() async {
+    try {
+      await dio.delete<void>(ApiEndpoints.driveDisconnect);
+      driveConnected = false;
+      driveEmail = null;
+      _safeNotify();
+    } catch (_) {}
+  }
+
+  Future<String> runDriveSync() async {
+    try {
+      final res = await dio.post<dynamic>(
+        ApiEndpoints.driveSyncRun,
+        data: {'branch': selectedBranch, 'semester': selectedSemester},
+      );
+      final data = res.data;
+      if (data is Map<String, dynamic> && data['success'] == true) {
+        final count = (data['syncedCount'] as num?)?.toInt() ?? 0;
+        await fetchAll();
+        return 'Synced $count document(s) from institutional Google Drive.';
+      }
+      return (data is Map ? data['message']?.toString() : null) ??
+          'Connect your institutional Google Drive first.';
+    } catch (e) {
+      return _extractDioError(e, 'Drive sync failed.');
+    }
+  }
+
+  // --- SUBJECTS CATALOG CRUD ---
+  Future<void> fetchSubjectsCatalog() async {
+    try {
+      final res = await dio.get<dynamic>(
+        ApiEndpoints.subjects,
+        queryParameters: {'branch': selectedBranch, 'semester': selectedSemester},
+      );
+      if (res.data != null) {
+        subjectsCatalog = _parseList(res.data, SubjectCatalogModel.fromJson);
+        _safeNotify();
+      }
+    } catch (_) {}
+  }
+
+  Future<String?> createSubject({
+    required String code,
+    required String name,
+    String faculty = '',
+    String room = '',
+    int credits = 4,
+    int weeklyHours = 4,
+  }) async {
+    try {
+      await dio.post<dynamic>(
+        ApiEndpoints.subjects,
+        data: {
+          'code': code.trim(),
+          'name': name.trim(),
+          'branch': selectedBranch,
+          'semester': selectedSemester,
+          'faculty': faculty.trim(),
+          'room': room.trim(),
+          'credits': credits,
+          'weeklyHours': weeklyHours,
+        },
+      );
+      await fetchSubjectsCatalog();
+      return null;
+    } catch (e) {
+      return _extractDioError(e, 'Could not add subject.');
+    }
+  }
+
+  Future<void> deleteSubject(String id) async {
+    try {
+      await dio.delete<void>(ApiEndpoints.subjectById(id));
+      subjectsCatalog = subjectsCatalog.where((s) => s.id != id).toList();
+      _safeNotify();
+    } catch (_) {}
+  }
+
+  // --- WHATSAPP SELECTIVE GROUP SYNC ---
+  Future<Map<String, dynamic>?> parseAndSyncWhatsApp({
+    required String rawText,
+    List<String>? selectedGroups,
+    bool previewOnly = false,
+  }) async {
+    try {
+      final res = await dio.post<dynamic>(
+        ApiEndpoints.whatsappParseAndSync,
+        data: {
+          'rawText': rawText,
+          if (selectedGroups != null) 'selectedGroups': selectedGroups,
+          'previewOnly': previewOnly,
+        },
+      );
+      if (!previewOnly) {
+        await fetchAll();
+      }
+      return res.data is Map<String, dynamic>
+          ? res.data as Map<String, dynamic>
+          : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // --- ASSETS UPLOAD & 10-SECTION STUDENT PROFILE ---
+  Future<Map<String, dynamic>?> uploadUniversityAsset({
+    required String kind,
+    required String fileName,
+    required String mimeType,
+    required String base64Data,
+  }) async {
+    try {
+      final res = await dio.post<dynamic>(
+        ApiEndpoints.universityAssetsUpload,
+        data: {
+          'kind': kind,
+          'fileName': fileName,
+          'mimeType': mimeType,
+          'base64Data': base64Data,
+        },
+      );
+      return res.data is Map<String, dynamic>
+          ? res.data as Map<String, dynamic>
+          : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<StudentProfileFullModel?> fetchMyStudentProfile() async {
+    try {
+      final res = await dio.get<dynamic>(ApiEndpoints.studentProfileMe);
+      if (res.data is Map<String, dynamic>) {
+        studentProfile =
+            StudentProfileFullModel.fromJson(res.data as Map<String, dynamic>);
+        _safeNotify();
+        return studentProfile;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<String?> updateMyStudentProfile(Map<String, dynamic> payload) async {
+    try {
+      final res = await dio.patch<dynamic>(
+        ApiEndpoints.studentProfileMe,
+        data: payload,
+      );
+      if (res.data is Map<String, dynamic>) {
+        studentProfile =
+            StudentProfileFullModel.fromJson(res.data as Map<String, dynamic>);
+        _safeNotify();
+      }
+      return null;
+    } catch (e) {
+      return _extractDioError(e, 'Could not save student profile.');
+    }
+  }
+
+  Future<String?> submitStudentVerification({
+    String? idCardFrontUrl,
+    String? idCardBackUrl,
+    String? enrollmentNumber,
+    String? fullName,
+  }) async {
+    try {
+      final res = await dio.post<dynamic>(
+        ApiEndpoints.studentProfileVerificationSubmit,
+        data: {
+          if (idCardFrontUrl != null) 'idCardFrontUrl': idCardFrontUrl,
+          if (idCardBackUrl != null) 'idCardBackUrl': idCardBackUrl,
+          if (enrollmentNumber != null) 'enrollmentNumber': enrollmentNumber,
+          if (fullName != null) 'fullName': fullName,
+        },
+      );
+      if (res.data is Map<String, dynamic>) {
+        await fetchMyStudentProfile();
+      }
+      return null;
+    } catch (e) {
+      return _extractDioError(e, 'Verification submission failed.');
+    }
+  }
+
+  Future<String> buildAuthorizedFileUrl(String rawUrl) async {
+    var trimmed = rawUrl.trim();
+    if (trimmed.isEmpty) return '';
+    if (trimmed.startsWith('/api/')) {
+      trimmed = '${ApiEndpoints.socketUrl}$trimmed';
+    } else if (trimmed.startsWith('/')) {
+      trimmed = '${ApiEndpoints.baseUrl}$trimmed';
+    }
+    if (trimmed.contains('/api/chat/files/') ||
+        trimmed.contains('/api/universities/drive/files/') ||
+        trimmed.contains('/api/university/drive/files/')) {
+      try {
+        final token = await SecureStorageService(
+          const FlutterSecureStorage(
+            aOptions: AndroidOptions(encryptedSharedPreferences: true),
+            iOptions: IOSOptions(accessibility: KeychainAccessibility.first_unlock),
+          ),
+        ).getAccessToken();
+        if (token != null && token.trim().isNotEmpty) {
+          final sep = trimmed.contains('?') ? '&' : '?';
+          return '$trimmed${sep}token=${Uri.encodeQueryComponent(token.trim())}';
+        }
+      } catch (_) {}
+    }
+    return trimmed;
   }
 
   void _safeNotify() {

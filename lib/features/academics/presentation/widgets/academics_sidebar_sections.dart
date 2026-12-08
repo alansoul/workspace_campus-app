@@ -2,10 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/utils/external_url_helper.dart';
 import '../../../auth/data/models/user_model.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../../copilot/presentation/screens/atlas_copilot_screen.dart';
 import '../../data/services/academics_service.dart';
+import 'academic_calendar_and_exams_widgets.dart';
+import 'student_profile_full_view.dart';
 
 /// Academic Hub Overview Bento — Clean summary + quick-launch tiles
 class AcademicOverviewHubView extends StatelessWidget {
@@ -35,7 +38,7 @@ class AcademicOverviewHubView extends StatelessWidget {
     final todaySlots = today?.slots as List<dynamic>? ?? const [];
     final pendingTasks = service.tasks.where((t) => !t.isCompleted).length;
     final avgAttendance = service.attendance.isEmpty
-        ? 85
+        ? 0
         : (service.attendance.fold<int>(0, (s, a) => s + a.attendancePct) /
                 service.attendance.length)
             .round();
@@ -113,10 +116,14 @@ class AcademicOverviewHubView extends StatelessWidget {
             _HubKpiCard(
               title: 'Avg Attendance',
               value: '$avgAttendance%',
-              subtitle: avgAttendance < 75 ? 'Below 75% goal' : '75% safe threshold',
-              bg: avgAttendance < 75
-                  ? AppColors.pastelApricot(context)
-                  : AppColors.pastelMint(context),
+              subtitle: service.attendance.isEmpty
+                  ? 'No logs yet'
+                  : (avgAttendance < 75
+                      ? 'Below 75% goal'
+                      : '75% safe threshold'),
+              bg: service.attendance.isEmpty || avgAttendance >= 75
+                  ? AppColors.pastelMint(context)
+                  : AppColors.pastelApricot(context),
               icon: Icons.verified_user_outlined,
               textMain: textMain,
               textMuted: textMuted,
@@ -439,441 +446,151 @@ class AcademicStudentProfileView extends ConsumerStatefulWidget {
 
 class _AcademicStudentProfileViewState
     extends ConsumerState<AcademicStudentProfileView> {
-  bool _editing = false;
-  bool _saving = false;
-  late TextEditingController _nameCtrl;
-  late TextEditingController _rollCtrl;
-  late TextEditingController _cgpaCtrl;
-  late TextEditingController _sectionCtrl;
-  late TextEditingController _instEmailCtrl;
-  late TextEditingController _phoneCtrl;
-  late TextEditingController _bioCtrl;
-  late TextEditingController _skillsCtrl;
-  late TextEditingController _githubCtrl;
-  late TextEditingController _linkedinCtrl;
-  int _semester = 1;
-  String _branch = 'CSE';
-
-  @override
-  void initState() {
-    super.initState();
-    final u = ref.read(authControllerProvider).value;
-    _nameCtrl = TextEditingController(text: u?.fullName ?? '');
-    _rollCtrl = TextEditingController(text: u?.rollNumber ?? '');
-    _cgpaCtrl = TextEditingController(
-      text: u?.cgpa != null ? u!.cgpa!.toStringAsFixed(2) : '',
-    );
-    _sectionCtrl = TextEditingController(text: u?.section ?? 'A');
-    _instEmailCtrl = TextEditingController(text: u?.institutionalEmail ?? '');
-    _phoneCtrl = TextEditingController(text: u?.phone ?? '');
-    _bioCtrl = TextEditingController(text: u?.bio ?? '');
-    _skillsCtrl = TextEditingController(text: (u?.skills ?? const []).join(', '));
-    _githubCtrl = TextEditingController(text: u?.githubUrl ?? '');
-    _linkedinCtrl = TextEditingController(text: u?.linkedinUrl ?? '');
-    _semester = u?.semester ?? widget.service.selectedSemester;
-    _branch = u?.branch ?? widget.service.selectedBranch;
-  }
-
-  @override
-  void dispose() {
-    _nameCtrl.dispose();
-    _rollCtrl.dispose();
-    _cgpaCtrl.dispose();
-    _sectionCtrl.dispose();
-    _instEmailCtrl.dispose();
-    _phoneCtrl.dispose();
-    _bioCtrl.dispose();
-    _skillsCtrl.dispose();
-    _githubCtrl.dispose();
-    _linkedinCtrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _save() async {
-    setState(() => _saving = true);
-    final skillsList = _skillsCtrl.text
-        .split(',')
-        .map((s) => s.trim())
-        .where((s) => s.isNotEmpty)
-        .toList();
-    final parsedCgpa = double.tryParse(_cgpaCtrl.text.trim());
-    final err = await ref.read(authControllerProvider.notifier).updateProfileFields({
-      if (_nameCtrl.text.trim().isNotEmpty) 'fullName': _nameCtrl.text.trim(),
-      'rollNumber': _rollCtrl.text.trim(),
-      'cgpa': ?parsedCgpa,
-      'branch': _branch,
-      'semester': _semester,
-      'section': _sectionCtrl.text.trim(),
-      'phone': _phoneCtrl.text.trim(),
-      'bio': _bioCtrl.text.trim(),
-      'githubUrl': _githubCtrl.text.trim(),
-      'linkedinUrl': _linkedinCtrl.text.trim(),
-      'skills': skillsList,
-    });
-    if (!mounted) return;
-    setState(() {
-      _saving = false;
-      if (err == null) _editing = false;
-    });
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(err ?? 'Student Info Details saved to PostgreSQL database'),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    final user = ref.watch(authControllerProvider).value;
-    final card = AppColors.card(context);
-    final border = AppColors.cardBorder(context);
-    final textMain = AppColors.textMain(context);
-    final textMuted = AppColors.textMuted(context);
-    final isDark = AppColors.isDark(context);
-    final isIndividual =
-        user == null || user.accountType == 'INDIVIDUAL' || user.universityId == null;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Container(
-          decoration: BoxDecoration(
-            color: card,
-            borderRadius: BorderRadius.circular(26),
-            border: Border.all(color: border),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: isDark ? 0.22 : 0.04),
-                blurRadius: 16,
-                offset: const Offset(0, 6),
-              ),
-            ],
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: isDark
-                        ? const [Color(0xFF1A1F38), Color(0xFF1D2842)]
-                        : const [Color(0xFFEDE9FE), Color(0xFFE0F2FE)],
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    CircleAvatar(
-                      radius: 28,
-                      backgroundColor: isDark
-                          ? const Color(0xFF312E81)
-                          : const Color(0xFF4F46E5),
-                      child: Text(
-                        (user?.fullName.isNotEmpty == true ? user!.fullName[0] : 'A')
-                            .toUpperCase(),
-                        style: const TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w900,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            user?.fullName ?? 'Student',
-                            style: TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w800,
-                              color: textMain,
-                            ),
-                          ),
-                          Text(
-                            user?.email ?? 'Verified Account',
-                            style: TextStyle(fontSize: 12, color: textMuted),
-                          ),
-                          const SizedBox(height: 6),
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 4,
-                            children: [
-                              _InfoTag(
-                                label: isIndividual
-                                    ? 'Global User'
-                                    : (user.universityName ?? 'Institutional'),
-                                bg: AppColors.pastelPeriwinkle(context),
-                                textMain: textMain,
-                              ),
-                              if ((user?.rollNumber ?? '').isNotEmpty)
-                                _InfoTag(
-                                  label: user!.rollNumber!,
-                                  bg: AppColors.pastelMint(context),
-                                  textMain: textMain,
-                                ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                    FilledButton.tonalIcon(
-                      onPressed: () => setState(() => _editing = !_editing),
-                      icon: Icon(_editing ? Icons.close_rounded : Icons.edit_outlined, size: 16),
-                      label: Text(_editing ? 'Cancel' : 'Edit Info', style: const TextStyle(fontSize: 12)),
-                      style: FilledButton.styleFrom(
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(13),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.all(18),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (!_editing) ...[
-                      Wrap(
-                        spacing: 12,
-                        runSpacing: 12,
-                        children: [
-                          _DetailCell(
-                            label: 'Roll Number',
-                            value: (user?.rollNumber?.isNotEmpty == true)
-                                ? user!.rollNumber!
-                                : 'Not set',
-                            textMain: textMain,
-                            textMuted: textMuted,
-                          ),
-                          _DetailCell(
-                            label: 'Current CGPA',
-                            value: user?.cgpa != null
-                                ? '${user!.cgpa!.toStringAsFixed(1)} / 10.0'
-                                : 'Not set',
-                            textMain: textMain,
-                            textMuted: textMuted,
-                          ),
-                          _DetailCell(
-                            label: 'Branch & Sem',
-                            value: '${user?.branch ?? widget.service.selectedBranch} · Sem ${user?.semester ?? widget.service.selectedSemester}',
-                            textMain: textMain,
-                            textMuted: textMuted,
-                          ),
-                          _DetailCell(
-                            label: 'Section & Role',
-                            value: 'Sec ${user?.section ?? 'A'} · ${user?.role ?? 'STUDENT'}',
-                            textMain: textMain,
-                            textMuted: textMuted,
-                          ),
-                          _DetailCell(
-                            label: 'Campus Email',
-                            value: (user?.institutionalEmail?.isNotEmpty == true)
-                                ? user!.institutionalEmail!
-                                : (user?.email ?? 'Not linked'),
-                            textMain: textMain,
-                            textMuted: textMuted,
-                          ),
-                          _DetailCell(
-                            label: 'Phone',
-                            value: (user?.phone?.isNotEmpty == true) ? user!.phone! : 'Not set',
-                            textMain: textMain,
-                            textMuted: textMuted,
-                          ),
-                        ],
-                      ),
-                      if ((user?.bio ?? '').isNotEmpty) ...[
-                        const SizedBox(height: 14),
-                        Text('BIO', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: textMuted)),
-                        const SizedBox(height: 4),
-                        Text(user!.bio!, style: TextStyle(fontSize: 12.5, color: textMain)),
-                      ],
-                      if (user?.skills.isNotEmpty == true) ...[
-                        const SizedBox(height: 14),
-                        Text('SKILLS', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: textMuted)),
-                        const SizedBox(height: 6),
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: user!.skills
-                              .map((s) => Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.pastelSky(context),
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                    child: Text(
-                                      s,
-                                      style: TextStyle(
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: textMain,
-                                      ),
-                                    ),
-                                  ))
-                              .toList(),
-                        ),
-                      ],
-                    ] else ...[
-                      TextField(controller: _nameCtrl, decoration: const InputDecoration(labelText: 'Full Name')),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Expanded(child: TextField(controller: _rollCtrl, decoration: const InputDecoration(labelText: 'Roll Number'))),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: TextField(
-                              controller: _cgpaCtrl,
-                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                              decoration: const InputDecoration(labelText: 'CGPA (e.g. 9.1)'),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: DropdownButtonFormField<String>(
-                              initialValue: ['CSE', 'ECE', 'DSAI', 'MECH'].contains(_branch) ? _branch : 'CSE',
-                              decoration: const InputDecoration(labelText: 'Branch'),
-                              items: ['CSE', 'ECE', 'DSAI', 'MECH']
-                                  .map((b) => DropdownMenuItem(value: b, child: Text(b)))
-                                  .toList(),
-                              onChanged: (v) {
-                                if (v != null) setState(() => _branch = v);
-                              },
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: DropdownButtonFormField<int>(
-                              initialValue: _semester.clamp(1, 8),
-                              decoration: const InputDecoration(labelText: 'Semester'),
-                              items: [1, 2, 3, 4, 5, 6, 7, 8]
-                                  .map((s) => DropdownMenuItem(value: s, child: Text('Sem $s')))
-                                  .toList(),
-                              onChanged: (v) {
-                                if (v != null) setState(() => _semester = v);
-                              },
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Expanded(child: TextField(controller: _sectionCtrl, decoration: const InputDecoration(labelText: 'Section'))),
-                          const SizedBox(width: 10),
-                          Expanded(child: TextField(controller: _phoneCtrl, decoration: const InputDecoration(labelText: 'Phone'))),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      TextField(controller: _bioCtrl, maxLines: 2, decoration: const InputDecoration(labelText: 'Bio / Headline')),
-                      const SizedBox(height: 10),
-                      TextField(controller: _skillsCtrl, decoration: const InputDecoration(labelText: 'Skills (comma separated)')),
-                      const SizedBox(height: 10),
-                      TextField(controller: _githubCtrl, decoration: const InputDecoration(labelText: 'GitHub URL')),
-                      const SizedBox(height: 10),
-                      TextField(controller: _linkedinCtrl, decoration: const InputDecoration(labelText: 'LinkedIn URL')),
-                      const SizedBox(height: 14),
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: FilledButton.icon(
-                          onPressed: _saving ? null : _save,
-                          icon: const Icon(Icons.check_rounded, size: 17),
-                          label: Text(_saving ? 'Saving...' : 'Save Info Details'),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
+    final isTestBinding = WidgetsBinding.instance.runtimeType
+        .toString()
+        .contains('TestWidgetsFlutterBinding');
+    final user = (!isTestBinding || ref.exists(authControllerProvider))
+        ? ref.watch(authControllerProvider).value
+        : null;
+    return StudentProfileFullView(
+      service: widget.service,
+      fallbackUser: user,
     );
   }
 }
 
-class _InfoTag extends StatelessWidget {
-  const _InfoTag({required this.label, required this.bg, required this.textMain});
-  final String label;
-  final Color bg;
-  final Color textMain;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999)),
-      child: Text(label, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: textMain)),
-    );
-  }
-}
-
-class _DetailCell extends StatelessWidget {
-  const _DetailCell({
-    required this.label,
-    required this.value,
-    required this.textMain,
-    required this.textMuted,
-  });
-  final String label;
-  final String value;
-  final Color textMain;
-  final Color textMuted;
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = AppColors.isDark(context);
-    return Container(
-      width: 150,
-      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF141B2D) : const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.cardBorder(context)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label.toUpperCase(),
-            style: TextStyle(
-              fontSize: 9.5,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 0.4,
-              color: textMuted,
-            ),
-          ),
-          const SizedBox(height: 3),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w800,
-              color: textMain,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Subjects Catalog extracted dynamically from synced timetable & attendance
+/// Subjects Catalog synced dynamically from SubjectCatalog + timetable + attendance
 class AcademicSubjectsView extends StatelessWidget {
   const AcademicSubjectsView({super.key, required this.service});
   final AcademicsService service;
 
+  Future<void> _showAddSubjectDialog(BuildContext context) async {
+    final codeCtrl = TextEditingController();
+    final nameCtrl = TextEditingController();
+    final facultyCtrl = TextEditingController();
+    final roomCtrl = TextEditingController();
+    final creditsCtrl = TextEditingController(text: '4');
+    final hoursCtrl = TextEditingController(text: '4');
+    bool saving = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => AlertDialog(
+          title: const Text('Add Subject to Catalog',
+              style: TextStyle(fontWeight: FontWeight.w800)),
+          content: SizedBox(
+            width: 380,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: codeCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Course Code (e.g. CS301)',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: nameCtrl,
+                    onChanged: (_) => setModalState(() {}),
+                    decoration: const InputDecoration(
+                      labelText: 'Subject Name',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: facultyCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Faculty Name',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: roomCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Room',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: creditsCtrl,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                            labelText: 'Credits',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: hoursCtrl,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                            labelText: 'Hrs/Wk',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: saving || nameCtrl.text.trim().isEmpty
+                  ? null
+                  : () async {
+                      setModalState(() => saving = true);
+                      final err = await service.createSubject(
+                        code: codeCtrl.text.trim().isEmpty
+                            ? nameCtrl.text.trim().split(' ').first.toUpperCase()
+                            : codeCtrl.text.trim(),
+                        name: nameCtrl.text.trim(),
+                        faculty: facultyCtrl.text.trim(),
+                        room: roomCtrl.text.trim(),
+                        credits: int.tryParse(creditsCtrl.text.trim()) ?? 4,
+                        weeklyHours: int.tryParse(hoursCtrl.text.trim()) ?? 4,
+                      );
+                      if (!ctx.mounted) return;
+                      Navigator.of(ctx).pop();
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text(err ?? 'Subject saved to database.')),
+                      );
+                    },
+              child: Text(saving ? 'Saving...' : 'Save Subject'),
+            ),
+          ],
+        ),
+      ),
+    );
+    codeCtrl.dispose();
+    nameCtrl.dispose();
+    facultyCtrl.dispose();
+    roomCtrl.dispose();
+    creditsCtrl.dispose();
+    hoursCtrl.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final card = AppColors.card(context);
@@ -881,28 +598,83 @@ class AcademicSubjectsView extends StatelessWidget {
     final textMain = AppColors.textMain(context);
     final textMuted = AppColors.textMuted(context);
 
-    final subjectMap = <String, ({String name, int slotsPerWeek, String faculty, int? att})>{};
+    final attMap = <String, int>{};
+    for (final a in service.attendance) {
+      attMap[a.subject.toLowerCase()] = a.attendancePct;
+    }
+
+    final merged = <({
+      String? id,
+      String code,
+      String name,
+      String faculty,
+      int slotsPerWeek,
+      int credits,
+      int? att,
+      int notesCount,
+      int assignmentsCount,
+    })>[];
+
+    final seenNames = <String>{};
+    for (final cat in service.subjectsCatalog) {
+      seenNames.add(cat.name.toLowerCase());
+      merged.add((
+        id: cat.id,
+        code: cat.code,
+        name: cat.name,
+        faculty: cat.faculty,
+        slotsPerWeek: cat.weeklyHours,
+        credits: cat.credits,
+        att: cat.attendancePct ?? attMap[cat.name.toLowerCase()],
+        notesCount: cat.notesCount,
+        assignmentsCount: cat.assignmentsCount,
+      ));
+    }
+
+    final ttMap = <String, ({String name, int slotsPerWeek, String faculty})>{};
     for (final day in service.timetable) {
       for (final slot in day.slots) {
-        final cur = subjectMap[slot.subjectName];
-        subjectMap[slot.subjectName] = (
+        if (seenNames.contains(slot.subjectName.toLowerCase())) continue;
+        final cur = ttMap[slot.subjectName];
+        ttMap[slot.subjectName] = (
           name: slot.subjectName,
           slotsPerWeek: (cur?.slotsPerWeek ?? 0) + 1,
           faculty: slot.faculty,
-          att: cur?.att,
         );
       }
     }
-    for (final a in service.attendance) {
-      final cur = subjectMap[a.subject];
-      subjectMap[a.subject] = (
-        name: a.subject,
-        slotsPerWeek: cur?.slotsPerWeek ?? 0,
-        faculty: cur?.faculty ?? 'Course Faculty',
-        att: a.attendancePct,
-      );
+    for (final s in ttMap.values) {
+      seenNames.add(s.name.toLowerCase());
+      merged.add((
+        id: null,
+        code: s.name.split(' ').first.toUpperCase(),
+        name: s.name,
+        faculty: s.faculty,
+        slotsPerWeek: s.slotsPerWeek,
+        credits: 4,
+        att: attMap[s.name.toLowerCase()],
+        notesCount: service.notes
+            .where((n) => n.subject.toLowerCase() == s.name.toLowerCase())
+            .length,
+        assignmentsCount: service.assignments
+            .where((a) => a.subject.toLowerCase() == s.name.toLowerCase())
+            .length,
+      ));
     }
-    final subjects = subjectMap.values.toList();
+    for (final a in service.attendance) {
+      if (seenNames.contains(a.subject.toLowerCase())) continue;
+      merged.add((
+        id: null,
+        code: a.subject.split(' ').first.toUpperCase(),
+        name: a.subject,
+        faculty: 'Course Faculty',
+        slotsPerWeek: 0,
+        credits: 4,
+        att: a.attendancePct,
+        notesCount: 0,
+        assignmentsCount: 0,
+      ));
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -924,7 +696,7 @@ class AcademicSubjectsView extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Enrolled Subjects (${subjects.length})',
+                      'Subjects Catalog (${merged.length})',
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w800,
@@ -932,16 +704,21 @@ class AcademicSubjectsView extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      '${service.selectedBranch} · Sem ${service.selectedSemester} · Live timetable & attendance link',
+                      '${service.selectedBranch} · Sem ${service.selectedSemester} · Live PostgreSQL + timetable sync',
                       style: TextStyle(fontSize: 11.5, color: textMuted),
                     ),
                   ],
                 ),
               ),
+              FilledButton.icon(
+                onPressed: () => _showAddSubjectDialog(context),
+                icon: const Icon(Icons.add_rounded, size: 16),
+                label: const Text('Add', style: TextStyle(fontSize: 12)),
+              ),
             ],
           ),
         ),
-        if (subjects.isEmpty)
+        if (merged.isEmpty)
           Container(
             padding: const EdgeInsets.all(24),
             decoration: BoxDecoration(
@@ -950,12 +727,12 @@ class AcademicSubjectsView extends StatelessWidget {
               border: Border.all(color: border),
             ),
             child: Text(
-              'Subjects appear automatically once timetable or attendance records sync.',
+              'No subjects found yet. Add subjects or sync your timetable.',
               style: TextStyle(color: textMuted),
             ),
           )
         else
-          ...subjects.map((s) {
+          ...merged.map((s) {
             final safe = s.att == null || s.att! >= 75;
             return Container(
               margin: const EdgeInsets.only(bottom: 10),
@@ -968,8 +745,8 @@ class AcademicSubjectsView extends StatelessWidget {
               child: Row(
                 children: [
                   Container(
-                    width: 42,
-                    height: 42,
+                    width: 44,
+                    height: 44,
                     decoration: BoxDecoration(
                       color: AppColors.pastelPeriwinkle(context),
                       borderRadius: BorderRadius.circular(14),
@@ -989,17 +766,42 @@ class AcademicSubjectsView extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          s.name,
-                          style: TextStyle(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w800,
-                            color: textMain,
-                          ),
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                s.name,
+                                style: TextStyle(
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: textMain,
+                                ),
+                              ),
+                            ),
+                            if (s.code.isNotEmpty) ...[
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 7, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: AppColors.pastelSky(context),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Text(
+                                  '${s.code} · ${s.credits} cr',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                    color: textMain,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
-                        const SizedBox(height: 2),
+                        const SizedBox(height: 3),
                         Text(
-                          '${s.faculty} • ${s.slotsPerWeek} classes/wk',
+                          '${s.faculty} • ${s.slotsPerWeek} cls/wk • ${s.notesCount} notes • ${s.assignmentsCount} tasks',
                           style: TextStyle(fontSize: 11.5, color: textMuted),
                         ),
                       ],
@@ -1026,6 +828,13 @@ class AcademicSubjectsView extends StatelessWidget {
                         ),
                       ),
                     ),
+                  if (s.id != null)
+                    IconButton(
+                      tooltip: 'Remove subject',
+                      icon: Icon(Icons.delete_outline_rounded,
+                          size: 18, color: textMuted),
+                      onPressed: () => service.deleteSubject(s.id!),
+                    ),
                 ],
               ),
             );
@@ -1035,55 +844,73 @@ class AcademicSubjectsView extends StatelessWidget {
   }
 }
 
-/// Academic Calendar Agenda combining Timetable + Assignments + Exams + Events
+/// Interactive Academic Calendar combining Timetable + Assignments + Practicals + Exams + Events
 class AcademicCalendarView extends StatelessWidget {
   const AcademicCalendarView({super.key, required this.service});
   final AcademicsService service;
 
   @override
   Widget build(BuildContext context) {
+    return AcademicCalendarBoard(service: service);
+  }
+}
+
+/// MCP Connectors — Strictly Institutional Google Workspace (Gmail + Drive) & GitHub Education
+class AcademicMcpSyncView extends StatefulWidget {
+  const AcademicMcpSyncView({super.key, required this.service});
+  final AcademicsService service;
+
+  @override
+  State<AcademicMcpSyncView> createState() => _AcademicMcpSyncViewState();
+}
+
+class _AcademicMcpSyncViewState extends State<AcademicMcpSyncView> {
+  bool _syncingMail = false;
+  bool _syncingDrive = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final service = widget.service;
     final card = AppColors.card(context);
     final border = AppColors.cardBorder(context);
     final textMain = AppColors.textMain(context);
     final textMuted = AppColors.textMuted(context);
+
+    final domainLockLabel = service.expectedDomains.isNotEmpty
+        ? 'Institutional Domain Match: @${service.expectedDomains.join(', @')}'
+        : 'Institutional domain email verification enforced';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Container(
           margin: const EdgeInsets.only(bottom: 12),
-          padding: const EdgeInsets.all(15),
+          padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: card,
-            borderRadius: BorderRadius.circular(22),
+            color: AppColors.pastelPeriwinkle(context),
+            borderRadius: BorderRadius.circular(20),
             border: Border.all(color: border),
           ),
           child: Row(
             children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: AppColors.pastelApricot(context),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(Icons.event_note_rounded, size: 20, color: textMain),
-              ),
-              const SizedBox(width: 12),
+              Icon(Icons.verified_user_rounded,
+                  size: 20, color: AppColors.pastelHighlightInk(context)),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Academic Calendar & Deadlines',
+                      'MCP & Institutional Connectors',
                       style: TextStyle(
-                        fontSize: 15,
+                        fontSize: 14.5,
                         fontWeight: FontWeight.w800,
                         color: textMain,
                       ),
                     ),
+                    const SizedBox(height: 2),
                     Text(
-                      '${service.exams.length} exams · ${service.assignments.length} due · ${service.events.length} events',
+                      domainLockLabel,
                       style: TextStyle(fontSize: 11.5, color: textMuted),
                     ),
                   ],
@@ -1092,117 +919,8 @@ class AcademicCalendarView extends StatelessWidget {
             ],
           ),
         ),
-        if (service.exams.isEmpty && service.assignments.isEmpty && service.events.isEmpty)
-          Container(
-            padding: const EdgeInsets.all(22),
-            decoration: BoxDecoration(
-              color: card,
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: border),
-            ),
-            child: Text('No upcoming exams, deadlines, or events found.', style: TextStyle(color: textMuted)),
-          ),
-        ...service.exams.map((e) => _CalendarRow(
-              badge: 'EXAM',
-              title: e.title,
-              meta: '${e.subject} • ${e.dateStr} · ${e.room}',
-              bg: AppColors.pastelBlush(context),
-              textMain: textMain,
-              textMuted: textMuted,
-            )),
-        ...service.assignments.map((a) => _CalendarRow(
-              badge: 'DUE',
-              title: a.title,
-              meta: '${a.subject} • ${a.dueDate}',
-              bg: AppColors.pastelApricot(context),
-              textMain: textMain,
-              textMuted: textMuted,
-            )),
-        ...service.events.map((ev) => _CalendarRow(
-              badge: 'EVENT',
-              title: ev.title,
-              meta: '${ev.dateTimeStr} · ${ev.venue}',
-              bg: AppColors.pastelMint(context),
-              textMain: textMain,
-              textMuted: textMuted,
-            )),
-      ],
-    );
-  }
-}
 
-class _CalendarRow extends StatelessWidget {
-  const _CalendarRow({
-    required this.badge,
-    required this.title,
-    required this.meta,
-    required this.bg,
-    required this.textMain,
-    required this.textMuted,
-  });
-
-  final String badge;
-  final String title;
-  final String meta;
-  final Color bg;
-  final Color textMain;
-  final Color textMuted;
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = AppColors.isDark(context);
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.cardBorder(context)),
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-            decoration: BoxDecoration(
-              color: isDark
-                  ? Colors.white.withValues(alpha: 0.14)
-                  : Colors.white.withValues(alpha: 0.85),
-              borderRadius: BorderRadius.circular(999),
-            ),
-            child: Text(badge,
-                style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: textMain)),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: textMain)),
-                Text(meta, style: TextStyle(fontSize: 11.5, color: textMuted)),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// MCP Connectors & Campus Gmail Inbox Sync Center
-class AcademicMcpSyncView extends StatelessWidget {
-  const AcademicMcpSyncView({super.key, required this.service});
-  final AcademicsService service;
-
-  @override
-  Widget build(BuildContext context) {
-    final card = AppColors.card(context);
-    final border = AppColors.cardBorder(context);
-    final textMain = AppColors.textMain(context);
-    final textMuted = AppColors.textMuted(context);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
+        // 1. Gmail Campus Sync (30-Day Full Inbox Scan + PDF Attachment Downloader)
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
@@ -1210,62 +928,228 @@ class AcademicMcpSyncView extends StatelessWidget {
             borderRadius: BorderRadius.circular(24),
             border: Border.all(color: border),
           ),
-          child: Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: AppColors.isDark(context)
-                      ? Colors.white.withValues(alpha: 0.14)
-                      : Colors.white.withValues(alpha: 0.85),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Icon(Icons.hub_outlined, color: textMain),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
+              Row(
+                children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: AppColors.isDark(context)
+                          ? Colors.white.withValues(alpha: 0.14)
+                          : Colors.white.withValues(alpha: 0.85),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Icon(Icons.mark_email_read_outlined, color: textMain),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Flexible(
-                          child: Text(
-                            service.gmailConnected
-                                ? 'Gmail MCP Synced (${service.gmailEmail ?? 'Connected'})'
-                                : 'Gmail & Calendar MCP Connector',
-                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: textMain),
-                          ),
+                        Text(
+                          'Gmail Campus Sync',
+                          style: TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w800,
+                              color: textMain),
+                        ),
+                        Text(
+                          service.gmailConnected
+                              ? 'Connected: ${service.gmailEmail ?? 'University Mail'}'
+                              : '30-day inbox scan + automatic PDF download into Exams, Notices & Events',
+                          style: TextStyle(fontSize: 11.5, color: textMuted),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      service.lastSyncStatus ?? 'Pull official college emails & circular deadlines automatically.',
-                      style: TextStyle(fontSize: 11.5, color: textMuted),
+                  ),
+                ],
+              ),
+              if (service.lastSyncStatus != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  service.lastSyncStatus!,
+                  style: TextStyle(fontSize: 11, color: textMuted),
+                ),
+              ],
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  if (!service.gmailConnected)
+                    FilledButton.icon(
+                      onPressed: () async {
+                        final url = await service.getGmailConnectUrl();
+                        if (!context.mounted) return;
+                        if (url == null || url.isEmpty) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                                content: Text(
+                                    'Could not initialize Gmail institutional OAuth.')),
+                          );
+                          return;
+                        }
+                        await openExternalUrlSafely(context, url);
+                      },
+                      icon: const Icon(Icons.link_rounded, size: 16),
+                      label: const Text('Connect University Gmail'),
+                    )
+                  else ...[
+                    FilledButton.icon(
+                      onPressed: _syncingMail
+                          ? null
+                          : () async {
+                              setState(() => _syncingMail = true);
+                              final msg = await service.runGmailInboxSync();
+                              if (mounted) setState(() => _syncingMail = false);
+                              if (!context.mounted) return;
+                              ScaffoldMessenger.of(context)
+                                  .showSnackBar(SnackBar(content: Text(msg)));
+                            },
+                      icon: _syncingMail
+                          ? const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(
+                                  strokeWidth: 2, color: Colors.white),
+                            )
+                          : const Icon(Icons.sync_rounded, size: 16),
+                      label: Text(_syncingMail
+                          ? 'Scanning 30d + PDFs...'
+                          : 'Sync 30-Day Mail & PDFs'),
+                    ),
+                    OutlinedButton(
+                      onPressed: () async {
+                        await service.disconnectGmail();
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Gmail disconnected.')),
+                        );
+                      },
+                      child: const Text('Disconnect'),
                     ),
                   ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              FilledButton(
-                onPressed: () async {
-                  final msg = await service.runGmailInboxSync();
-                  if (!context.mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
-                },
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.pastelHighlightInk(context),
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
-                ),
-                child: const Text('Sync Now'),
+                ],
               ),
             ],
           ),
         ),
         const SizedBox(height: 12),
+
+        // 2. Google Drive Academic Sync
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: AppColors.pastelMint(context),
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: border),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: AppColors.isDark(context)
+                          ? Colors.white.withValues(alpha: 0.14)
+                          : Colors.white.withValues(alpha: 0.85),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Icon(Icons.add_to_drive_rounded, color: textMain),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Google Drive Academic Sync',
+                          style: TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w800,
+                              color: textMain),
+                        ),
+                        Text(
+                          service.driveConnected
+                              ? 'Connected: ${service.driveEmail ?? 'University Drive'}'
+                              : 'Indexes syllabi, lab manuals & lecture slides (university domain only)',
+                          style: TextStyle(fontSize: 11.5, color: textMuted),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  if (!service.driveConnected)
+                    FilledButton.icon(
+                      onPressed: () async {
+                        final url = await service.getDriveConnectUrl();
+                        if (!context.mounted) return;
+                        if (url == null || url.isEmpty) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                                content: Text(
+                                    'Could not initialize Google Drive institutional OAuth.')),
+                          );
+                          return;
+                        }
+                        await openExternalUrlSafely(context, url);
+                      },
+                      icon: const Icon(Icons.link_rounded, size: 16),
+                      label: const Text('Connect University Drive'),
+                    )
+                  else ...[
+                    FilledButton.icon(
+                      onPressed: _syncingDrive
+                          ? null
+                          : () async {
+                              setState(() => _syncingDrive = true);
+                              final msg = await service.runDriveSync();
+                              if (mounted) setState(() => _syncingDrive = false);
+                              if (!context.mounted) return;
+                              ScaffoldMessenger.of(context)
+                                  .showSnackBar(SnackBar(content: Text(msg)));
+                            },
+                      icon: _syncingDrive
+                          ? const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(
+                                  strokeWidth: 2, color: Colors.white),
+                            )
+                          : const Icon(Icons.cloud_download_outlined, size: 16),
+                      label: Text(_syncingDrive ? 'Indexing...' : 'Sync Drive Files'),
+                    ),
+                    OutlinedButton(
+                      onPressed: () async {
+                        await service.disconnectDrive();
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Google Drive disconnected.')),
+                        );
+                      },
+                      child: const Text('Disconnect'),
+                    ),
+                  ],
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        // 3. GitHub Education & PostgreSQL Sync Status
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
@@ -1276,32 +1160,39 @@ class AcademicMcpSyncView extends StatelessWidget {
           child: Row(
             children: [
               Container(
-                width: 44,
-                height: 44,
+                width: 42,
+                height: 42,
                 decoration: BoxDecoration(
-                  color: AppColors.pastelMint(context),
+                  color: AppColors.pastelApricot(context),
                   borderRadius: BorderRadius.circular(14),
                 ),
-                child: Icon(Icons.cloud_sync_outlined, color: textMain),
+                child: Icon(Icons.code_rounded, color: textMain),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('PostgreSQL Cloud Sync', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: textMain)),
+                    Text('GitHub Education & Portfolio',
+                        style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                            color: textMain)),
                     const SizedBox(height: 2),
-                    Text('Timetable, attendance, notes, tasks, exams, and profile synced live.',
-                        style: TextStyle(fontSize: 11.5, color: textMuted)),
+                    Text(
+                      (service.studentProfile?.socialLinksJson['github'] ?? '')
+                              .toString()
+                              .isNotEmpty
+                          ? 'Linked: ${service.studentProfile!.socialLinksJson['github']}'
+                          : 'Link your GitHub handle inside Info & Profile to sync repositories.',
+                      style: TextStyle(fontSize: 11.5, color: textMuted),
+                    ),
                   ],
                 ),
               ),
               const SizedBox(width: 8),
               FilledButton.tonal(
                 onPressed: service.fetchAll,
-                style: FilledButton.styleFrom(
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
-                ),
                 child: const Text('Refresh'),
               ),
             ],

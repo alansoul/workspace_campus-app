@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import '../../../../core/constants/api_endpoints.dart';
+import '../../../../core/storage/secure_storage_service.dart';
+import '../../../../core/utils/external_url_helper.dart';
 import '../../data/services/admin_service.dart';
 import 'admin_ui_kit.dart';
 
@@ -19,10 +23,51 @@ class AdminPeopleOrgsTab extends StatefulWidget {
 }
 
 class _AdminPeopleOrgsTabState extends State<AdminPeopleOrgsTab> {
-  int _subTab = 0; // 0: Users, 1: Agencies, 2: Universities
+  int _subTab = 0; // 0: Users, 1: Agencies, 2: Universities, 3: ID Verify
   final _searchCtrl = TextEditingController();
   String _statusFilter = 'ALL';
   String _segmentFilter = 'ALL';
+  List<Map<String, dynamic>> _verifications = [];
+  String _verificationStatusFilter = 'PENDING';
+  bool _loadingVerifications = false;
+
+  Future<void> _reloadVerifications() async {
+    setState(() => _loadingVerifications = true);
+    final rows = await widget.admin.fetchStudentVerifications(
+      status: _verificationStatusFilter,
+    );
+    if (!mounted) return;
+    setState(() {
+      _verifications = rows;
+      _loadingVerifications = false;
+    });
+  }
+
+  Future<void> _openProtectedIdUrl(String rawUrl) async {
+    var trimmed = rawUrl.trim();
+    if (trimmed.isEmpty) return;
+    if (trimmed.startsWith('/api/')) {
+      trimmed = '${ApiEndpoints.socketUrl}$trimmed';
+    } else if (trimmed.startsWith('/')) {
+      trimmed = '${ApiEndpoints.baseUrl}$trimmed';
+    }
+    if (trimmed.contains('/api/chat/files/')) {
+      try {
+        final token = await SecureStorageService(
+          const FlutterSecureStorage(
+            aOptions: AndroidOptions(encryptedSharedPreferences: true),
+            iOptions: IOSOptions(accessibility: KeychainAccessibility.first_unlock),
+          ),
+        ).getAccessToken();
+        if (token != null && token.trim().isNotEmpty) {
+          final sep = trimmed.contains('?') ? '&' : '?';
+          trimmed = '$trimmed${sep}token=${Uri.encodeQueryComponent(token.trim())}';
+        }
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    await openExternalUrlSafely(context, trimmed);
+  }
 
   @override
   void dispose() {
@@ -306,6 +351,14 @@ class _AdminPeopleOrgsTabState extends State<AdminPeopleOrgsTab> {
                 admin.fetchUniversities();
               },
             ),
+            ChoiceChip(
+              label: Text('ID Verify (${_verifications.length})'),
+              selected: _subTab == 3,
+              onSelected: (_) {
+                setState(() => _subTab = 3);
+                _reloadVerifications();
+              },
+            ),
           ],
         ),
         const SizedBox(height: 12),
@@ -500,7 +553,7 @@ class _AdminPeopleOrgsTabState extends State<AdminPeopleOrgsTab> {
                 ),
               );
             }),
-        ] else ...[
+        ] else if (_subTab == 2) ...[
           if (admin.universities.isEmpty)
             AdminCard(
               child: Text('No campuses returned.', style: TextStyle(color: muted)),
@@ -581,6 +634,166 @@ class _AdminPeopleOrgsTabState extends State<AdminPeopleOrgsTab> {
                         ],
                       ),
                     ],
+                  ],
+                ),
+              );
+            }),
+        ] else ...[
+          AdminCard(
+            margin: const EdgeInsets.only(bottom: 10),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: ['PENDING', 'APPROVED', 'REJECTED', 'EXPIRED', 'ALL']
+                  .map(
+                    (st) => ChoiceChip(
+                      label: Text(st),
+                      selected: _verificationStatusFilter == st,
+                      onSelected: (_) {
+                        setState(() => _verificationStatusFilter = st);
+                        _reloadVerifications();
+                      },
+                    ),
+                  )
+                  .toList(),
+            ),
+          ),
+          if (_loadingVerifications)
+            const Padding(
+              padding: EdgeInsets.all(24),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (_verifications.isEmpty)
+            AdminCard(
+              child: Text(
+                'No student ID verification submissions found for $_verificationStatusFilter.',
+                style: TextStyle(color: muted),
+              ),
+            )
+          else
+            ..._verifications.map((item) {
+              final user = item['user'] is Map<String, dynamic>
+                  ? item['user'] as Map<String, dynamic>
+                  : const <String, dynamic>{};
+              final uni = user['university'] is Map<String, dynamic>
+                  ? user['university'] as Map<String, dynamic>
+                  : const <String, dynamic>{};
+              final uid = (item['userId'] ?? user['id'] ?? '').toString();
+              final st = (item['verificationStatus'] ?? 'PENDING').toString();
+              final enroll = (item['enrollmentNumber'] ?? 'Not specified').toString();
+              final frontUrl = (item['idCardFrontUrl'] ?? '').toString();
+              final backUrl = (item['idCardBackUrl'] ?? '').toString();
+              final ocrText = (item['idCardOcrText'] ?? '').toString();
+
+              return AdminCard(
+                margin: const EdgeInsets.only(bottom: 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                (user['fullName'] ?? 'Student').toString(),
+                                style: TextStyle(fontWeight: FontWeight.w800, color: ink),
+                              ),
+                              Text(
+                                '${user['email'] ?? ''} · ${uni['name'] ?? 'Campus'}',
+                                style: TextStyle(fontSize: 11.5, color: muted),
+                              ),
+                            ],
+                          ),
+                        ),
+                        AdminBadge(label: st),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Enrollment: $enroll · ${item['branch'] ?? 'CSE'} Sem ${item['semester'] ?? 1}',
+                      style: TextStyle(fontSize: 12, color: ink, fontWeight: FontWeight.w600),
+                    ),
+                    if (ocrText.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.04),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          'OCR: $ocrText',
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 11, color: muted),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        if (frontUrl.isNotEmpty)
+                          OutlinedButton.icon(
+                            onPressed: () => _openProtectedIdUrl(frontUrl),
+                            icon: const Icon(Icons.badge_outlined, size: 15),
+                            label: const Text('View Front ID'),
+                          ),
+                        if (backUrl.isNotEmpty)
+                          OutlinedButton.icon(
+                            onPressed: () => _openProtectedIdUrl(backUrl),
+                            icon: const Icon(Icons.flip_to_back_outlined, size: 15),
+                            label: const Text('View Back ID'),
+                          ),
+                        FilledButton(
+                          onPressed: () async {
+                            final err = await admin.reviewStudentVerification(
+                              userId: uid,
+                              status: 'APPROVED',
+                              notes: 'Verified via admin ID queue.',
+                            );
+                            widget.onNotify(err ?? 'Student ID approved.');
+                            await _reloadVerifications();
+                          },
+                          child: const Text('Approve'),
+                        ),
+                        OutlinedButton(
+                          onPressed: () async {
+                            final reason = await showAdminReasonPrompt(
+                              context,
+                              title: 'Reject Student ID',
+                              hint: 'Reason for rejection (blurry ID, domain mismatch...)',
+                              confirmLabel: 'Reject ID',
+                            );
+                            if (reason == null) return;
+                            final err = await admin.reviewStudentVerification(
+                              userId: uid,
+                              status: 'REJECTED',
+                              notes: reason,
+                            );
+                            widget.onNotify(err ?? 'Student ID rejected.');
+                            await _reloadVerifications();
+                          },
+                          child: const Text('Reject'),
+                        ),
+                        OutlinedButton(
+                          onPressed: () async {
+                            final err = await admin.reviewStudentVerification(
+                              userId: uid,
+                              status: 'EXPIRED',
+                              notes: 'Marked expired by administrator.',
+                            );
+                            widget.onNotify(err ?? 'Verification marked EXPIRED.');
+                            await _reloadVerifications();
+                          },
+                          child: const Text('Mark Expired'),
+                        ),
+                      ],
+                    ),
                   ],
                 ),
               );
