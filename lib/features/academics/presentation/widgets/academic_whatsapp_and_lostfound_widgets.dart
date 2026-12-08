@@ -1,0 +1,576 @@
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import '../../../../core/constants/app_colors.dart';
+import '../../../../core/utils/device_file_picker_helper.dart';
+import '../../../../core/utils/external_url_helper.dart';
+import '../../data/services/academics_service.dart';
+
+/// 2-Step WhatsApp Selective Group Chat Importer (Excludes personal/DM chats)
+Future<void> showWhatsAppGroupImportDialog(
+  BuildContext context,
+  AcademicsService service,
+) async {
+  final textCtrl = TextEditingController();
+  List<Map<String, dynamic>> detectedGroups = [];
+  Set<String> selected = {};
+  int excludedCount = 0;
+  bool scanning = false;
+  int step = 0;
+
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setModalState) => AlertDialog(
+        title: const Text('WhatsApp Group Chat Importer',
+            style: TextStyle(fontWeight: FontWeight.w800)),
+        content: SizedBox(
+          width: 480,
+          child: SingleChildScrollView(
+            child: step == 0
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Text(
+                        'Paste WhatsApp export or multiple group messages below. Personal/DM chats are filtered out automatically so you choose only campus groups.',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: textCtrl,
+                        maxLines: 8,
+                        decoration: const InputDecoration(
+                          border: OutlineInputBorder(),
+                          hintText:
+                              '=== Group: CSE Sem 1 Official ===\n08/12/2026, 09:30 - CR: Exam notice...',
+                        ),
+                      ),
+                    ],
+                  )
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Detected ${detectedGroups.length} group chat(s) ($excludedCount personal chat(s) excluded):',
+                        style: const TextStyle(
+                            fontSize: 12.5, fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 8),
+                      if (detectedGroups.isEmpty)
+                        const Text('No multi-member group chats detected.')
+                      else
+                        ...detectedGroups.map((g) {
+                          final gName = (g['name'] ?? '').toString();
+                          return CheckboxListTile(
+                            dense: true,
+                            value: selected.contains(gName),
+                            title: Text(gName,
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w700, fontSize: 13)),
+                            subtitle: Text('${g['messageCount'] ?? 0} messages',
+                                style: const TextStyle(fontSize: 11)),
+                            onChanged: (v) {
+                              setModalState(() {
+                                if (v == true) {
+                                  selected.add(gName);
+                                } else {
+                                  selected.remove(gName);
+                                }
+                              });
+                            },
+                          );
+                        }),
+                    ],
+                  ),
+          ),
+        ),
+        actions: [
+          if (step == 1)
+            TextButton(
+              onPressed: scanning ? null : () => setModalState(() => step = 0),
+              child: const Text('Back'),
+            ),
+          TextButton(
+            onPressed: scanning ? null : () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: scanning
+                ? null
+                : () async {
+                    if (step == 0) {
+                      if (textCtrl.text.trim().isEmpty) return;
+                      setModalState(() => scanning = true);
+                      final res = await service.parseAndSyncWhatsApp(
+                        rawText: textCtrl.text,
+                        previewOnly: true,
+                      );
+                      if (!ctx.mounted) return;
+                      final raw = res?['groups'];
+                      final groups = raw is List
+                          ? raw.whereType<Map<String, dynamic>>().toList()
+                          : <Map<String, dynamic>>[];
+                      setModalState(() {
+                        scanning = false;
+                        detectedGroups = groups;
+                        selected = groups
+                            .map((g) => (g['name'] ?? '').toString())
+                            .toSet();
+                        excludedCount =
+                            (res?['personalChatsExcluded'] as num?)?.toInt() ?? 0;
+                        step = 1;
+                      });
+                    } else {
+                      setModalState(() => scanning = true);
+                      final res = await service.parseAndSyncWhatsApp(
+                        rawText: textCtrl.text,
+                        selectedGroups: selected.toList(),
+                        previewOnly: false,
+                      );
+                      if (!ctx.mounted) return;
+                      Navigator.of(ctx).pop();
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              'Imported ${res?['noticesCreated'] ?? 0} notices, ${res?['eventsCreated'] ?? 0} events, ${res?['examsCreated'] ?? 0} exams',
+                            ),
+                          ),
+                        );
+                      }
+                    }
+                  },
+            child: Text(
+              scanning
+                  ? 'Working...'
+                  : step == 0
+                      ? 'Scan Group Chats'
+                      : 'Import ${selected.length} Group(s)',
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Enhanced Lost & Found Board with photos, status/category filters, search & student reporter details
+class EnhancedLostFoundBoard extends StatefulWidget {
+  const EnhancedLostFoundBoard({
+    super.key,
+    required this.service,
+    required this.defaultReporterName,
+  });
+
+  final AcademicsService service;
+  final String defaultReporterName;
+
+  @override
+  State<EnhancedLostFoundBoard> createState() => _EnhancedLostFoundBoardState();
+}
+
+class _EnhancedLostFoundBoardState extends State<EnhancedLostFoundBoard> {
+  String _statusFilter = 'All';
+  String _categoryFilter = 'All';
+  final _searchCtrl = TextEditingController();
+
+  static const _categories = [
+    'All',
+    'ID Card',
+    'Electronics',
+    'Books & Notes',
+    'Keys & Wallet',
+    'Bags',
+    'Other',
+  ];
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _openCreateModal() async {
+    final titleCtrl = TextEditingController();
+    final locCtrl = TextEditingController();
+    final descCtrl = TextEditingController();
+    final nameCtrl = TextEditingController(text: widget.defaultReporterName);
+    final contactCtrl = TextEditingController();
+    final detailsCtrl = TextEditingController();
+    String status = 'Found';
+    String category = 'Electronics';
+    String? uploadedPhotoUrl;
+    bool uploading = false;
+    bool saving = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => AlertDialog(
+          title: const Text('Report Lost or Found Item',
+              style: TextStyle(fontWeight: FontWeight.w800)),
+          content: SizedBox(
+            width: 460,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: DropdownButtonFormField<String>(
+                          initialValue: status,
+                          decoration: const InputDecoration(labelText: 'Status'),
+                          items: const [
+                            DropdownMenuItem(value: 'Found', child: Text('Found')),
+                            DropdownMenuItem(value: 'Lost', child: Text('Lost')),
+                          ],
+                          onChanged: (v) {
+                            if (v != null) setModalState(() => status = v);
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: DropdownButtonFormField<String>(
+                          initialValue: category,
+                          decoration: const InputDecoration(labelText: 'Category'),
+                          items: _categories
+                              .where((c) => c != 'All')
+                              .map((c) =>
+                                  DropdownMenuItem(value: c, child: Text(c)))
+                              .toList(),
+                          onChanged: (v) {
+                            if (v != null) setModalState(() => category = v);
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: titleCtrl,
+                    decoration: const InputDecoration(labelText: 'Item Title *'),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: locCtrl,
+                    decoration: const InputDecoration(
+                        labelText: 'Location Last Seen / Found *'),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: descCtrl,
+                    maxLines: 2,
+                    decoration:
+                        const InputDecoration(labelText: 'Item Description'),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: nameCtrl,
+                    decoration: const InputDecoration(
+                        labelText: 'Student Reporter Name *'),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: contactCtrl,
+                    decoration:
+                        const InputDecoration(labelText: 'Phone / Campus Email'),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: detailsCtrl,
+                    decoration: const InputDecoration(
+                        labelText: 'Extra Student Details (Branch / Hostel)'),
+                  ),
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    onPressed: uploading
+                        ? null
+                        : () async {
+                            final picked = await pickDeviceFile(
+                              dialogTitle: 'Select Lost/Found Item Photo',
+                              extensions: const ['jpg', 'jpeg', 'png', 'webp'],
+                            );
+                            if (picked == null) return;
+                            setModalState(() => uploading = true);
+                            final res =
+                                await widget.service.uploadUniversityAsset(
+                              kind: 'lost_found_photo',
+                              fileName: picked.name,
+                              mimeType: picked.name.toLowerCase().endsWith('.png')
+                                  ? 'image/png'
+                                  : 'image/jpeg',
+                              base64Data: base64Encode(picked.bytes),
+                            );
+                            setModalState(() {
+                              uploading = false;
+                              uploadedPhotoUrl = res?['fileUrl'] as String?;
+                            });
+                          },
+                    icon: const Icon(Icons.photo_camera_outlined, size: 17),
+                    label: Text(
+                      uploading
+                          ? 'Uploading Photo...'
+                          : uploadedPhotoUrl != null
+                              ? 'Photo Attached ✓'
+                              : 'Attach Photo',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: saving ? null : () => Navigator.of(ctx).pop(),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: saving || uploading
+                  ? null
+                  : () async {
+                      if (titleCtrl.text.trim().isEmpty ||
+                          locCtrl.text.trim().isEmpty) {
+                        return;
+                      }
+                      setModalState(() => saving = true);
+                      final err = await widget.service.createLostFound(
+                        title: titleCtrl.text,
+                        location: locCtrl.text,
+                        status: status,
+                        category: category,
+                        description: descCtrl.text,
+                        photoUrl: uploadedPhotoUrl,
+                        reporterName: nameCtrl.text,
+                        reporterContact: contactCtrl.text,
+                        reporterDetails: detailsCtrl.text,
+                      );
+                      if (!ctx.mounted) return;
+                      Navigator.of(ctx).pop();
+                      if (err != null && context.mounted) {
+                        ScaffoldMessenger.of(context)
+                            .showSnackBar(SnackBar(content: Text(err)));
+                      }
+                    },
+              child: Text(saving ? 'Saving...' : 'Submit Report'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final card = AppColors.card(context);
+    final border = AppColors.cardBorder(context);
+    final textMain = AppColors.textMain(context);
+    final textMuted = AppColors.textMuted(context);
+    final q = _searchCtrl.text.trim().toLowerCase();
+
+    final items = widget.service.lostItems.where((item) {
+      if (_statusFilter != 'All' && item.status != _statusFilter) return false;
+      if (_categoryFilter != 'All' && item.category != _categoryFilter) {
+        return false;
+      }
+      if (q.isNotEmpty) {
+        return item.title.toLowerCase().contains(q) ||
+            item.location.toLowerCase().contains(q) ||
+            (item.description ?? '').toLowerCase().contains(q) ||
+            (item.reporterName ?? '').toLowerCase().contains(q);
+      }
+      return true;
+    }).toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text('Lost & Found Board',
+                  style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: textMain)),
+            ),
+            FilledButton.tonalIcon(
+              onPressed: _openCreateModal,
+              icon: const Icon(Icons.add_rounded, size: 17),
+              label: const Text('Report Item'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: ['All', 'Found', 'Lost', 'Claimed']
+                .map((st) => Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: ChoiceChip(
+                        label: Text(st, style: const TextStyle(fontSize: 11.5)),
+                        selected: _statusFilter == st,
+                        onSelected: (_) => setState(() => _statusFilter = st),
+                      ),
+                    ))
+                .toList(),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _searchCtrl,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  isDense: true,
+                  prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                  hintText: 'Search item, location, or student...',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            DropdownButton<String>(
+              value: _categoryFilter,
+              items: _categories
+                  .map((c) => DropdownMenuItem(
+                      value: c,
+                      child: Text(c, style: const TextStyle(fontSize: 12))))
+                  .toList(),
+              onChanged: (v) {
+                if (v != null) setState(() => _categoryFilter = v);
+              },
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        if (items.isEmpty)
+          Container(
+            padding: const EdgeInsets.all(22),
+            decoration: BoxDecoration(
+              color: card,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: border),
+            ),
+            child: Center(
+              child: Text('No lost or found reports match filters.',
+                  style: TextStyle(color: textMuted)),
+            ),
+          )
+        else
+          ...items.map((item) => Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: item.status == 'Claimed'
+                      ? AppColors.pastelMint(context)
+                      : card,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: border),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: item.status == 'Found'
+                                ? const Color(0xFF059669).withValues(alpha: 0.14)
+                                : item.status == 'Claimed'
+                                    ? Colors.grey.withValues(alpha: 0.16)
+                                    : const Color(0xFFD97706).withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            '${item.status} · ${item.category}',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w800,
+                              color: textMain,
+                            ),
+                          ),
+                        ),
+                        const Spacer(),
+                        if (item.photoUrl != null && item.photoUrl!.isNotEmpty)
+                          TextButton.icon(
+                            onPressed: () async {
+                              final url = await widget.service
+                                  .buildAuthorizedFileUrl(item.photoUrl!);
+                              if (context.mounted) {
+                                await openExternalUrlSafely(context, url,
+                                    label: item.title);
+                              }
+                            },
+                            icon: const Icon(Icons.image_outlined, size: 16),
+                            label: const Text('Photo',
+                                style: TextStyle(fontSize: 11.5)),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(item.title,
+                        style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            color: textMain)),
+                    if (item.description != null &&
+                        item.description!.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 3),
+                        child: Text(item.description!,
+                            style: TextStyle(fontSize: 12, color: textMuted)),
+                      ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Location: ${item.location} · Reported ${item.reportedDate}',
+                      style: TextStyle(fontSize: 11.5, color: textMuted),
+                    ),
+                    if (item.reporterName != null &&
+                        item.reporterName!.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          'Student: ${item.reporterName}'
+                          '${item.reporterContact != null ? ' · ${item.reporterContact}' : ''}'
+                          '${item.reporterDetails != null ? ' (${item.reporterDetails})' : ''}',
+                          style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: textMain),
+                        ),
+                      ),
+                    const SizedBox(height: 8),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        if (item.status != 'Claimed')
+                          FilledButton.tonal(
+                            onPressed: () => widget.service
+                                .markLostFoundClaimed(item.id, status: 'Claimed'),
+                            child: const Text('Mark Claimed'),
+                          )
+                        else
+                          OutlinedButton(
+                            onPressed: () => widget.service
+                                .markLostFoundClaimed(item.id, status: 'Found'),
+                            child: const Text('Reopen'),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              )),
+      ],
+    );
+  }
+}

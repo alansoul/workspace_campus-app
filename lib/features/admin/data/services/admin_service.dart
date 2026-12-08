@@ -949,6 +949,42 @@ class AdminService extends ChangeNotifier {
     }
   }
 
+  Future<List<Map<String, dynamic>>> fetchStudentVerifications({
+    String status = 'PENDING',
+  }) async {
+    try {
+      final res = await dio.get<dynamic>(
+        ApiEndpoints.adminStudentVerifications,
+        queryParameters: status != 'ALL' ? {'status': status} : null,
+      );
+      if (res.data is List) {
+        return (res.data as List).whereType<Map<String, dynamic>>().toList();
+      }
+      return [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<String?> reviewStudentVerification({
+    required String userId,
+    required String status,
+    String? notes,
+  }) async {
+    try {
+      await dio.patch<dynamic>(
+        ApiEndpoints.adminReviewStudentVerification(userId),
+        data: {
+          'status': status,
+          if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+        },
+      );
+      return null;
+    } catch (e) {
+      return 'Could not update student verification.';
+    }
+  }
+
   void _safeNotify() {
     if (!_disposed) {
       notifyListeners();

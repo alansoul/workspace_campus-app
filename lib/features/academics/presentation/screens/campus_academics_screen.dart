@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/utils/external_url_helper.dart';
 import '../../../../shared/widgets/interactive_spline_chart.dart';
 import '../../../../shared/widgets/pastel_bento_widgets.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../data/models/academics_models.dart';
 import '../../data/services/academics_service.dart';
+import '../widgets/academic_whatsapp_and_lostfound_widgets.dart';
 import '../widgets/academics_dialogs.dart';
 import '../widgets/academics_extended_views.dart';
 import '../widgets/academics_sidebar_sections.dart';
@@ -150,17 +152,18 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
     final isDesktop = MediaQuery.sizeOf(context).width >= 900;
 
     final extendedTabs = [
-      (idx: 9, label: 'Overview Hub', icon: Icons.dashboard_customize_outlined),
-      (idx: 12, label: 'Info & Profile', icon: Icons.badge_outlined),
-      (idx: 3, label: 'Tasks (${service.tasks.where((t) => !t.isCompleted).length})', icon: Icons.task_alt_rounded),
-      (idx: 4, label: 'Assignments (${service.assignments.length})', icon: Icons.assignment_outlined),
-      (idx: 5, label: 'Exams & Labs', icon: Icons.school_outlined),
-      (idx: 6, label: 'Notes & Q&A', icon: Icons.folder_copy_outlined),
+      (idx: 9, label: 'Dashboard', icon: Icons.dashboard_customize_outlined),
       (idx: 10, label: 'Calendar', icon: Icons.event_note_outlined),
       (idx: 11, label: 'Subjects', icon: Icons.menu_book_outlined),
+      (idx: 6, label: 'Lecture Drive', icon: Icons.folder_copy_outlined),
+      (idx: 4, label: 'Assignments (${service.assignments.length})', icon: Icons.assignment_outlined),
+      (idx: 14, label: 'Practicals (${service.practicals.length})', icon: Icons.science_outlined),
+      (idx: 5, label: 'Exams (${service.exams.length})', icon: Icons.school_outlined),
+      (idx: 3, label: 'Tasks (${service.tasks.where((t) => !t.isCompleted).length})', icon: Icons.task_alt_rounded),
       (idx: 7, label: 'Events (${service.events.length})', icon: Icons.celebration_outlined),
-      (idx: 8, label: 'Campus Desk', icon: Icons.support_agent_outlined),
-      (idx: 13, label: 'MCP & Sync', icon: Icons.hub_outlined),
+      (idx: 8, label: 'Resources', icon: Icons.support_agent_outlined),
+      (idx: 13, label: 'MCP & Plugins', icon: Icons.hub_outlined),
+      (idx: 12, label: 'Info & Profile', icon: Icons.badge_outlined),
     ];
 
     void openHubDirectorySheet() {
@@ -173,20 +176,21 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
         ),
         builder: (ctx) {
           final allTools = [
-            (idx: 9, label: 'Overview Hub', icon: Icons.dashboard_customize_rounded, tint: AppColors.pastelPeriwinkle(ctx)),
-            (idx: 12, label: 'Info & Profile', icon: Icons.badge_rounded, tint: AppColors.pastelBlush(ctx)),
+            (idx: 9, label: 'Dashboard', icon: Icons.dashboard_customize_rounded, tint: AppColors.pastelPeriwinkle(ctx)),
             (idx: 0, label: 'Timetable', icon: Icons.calendar_today_rounded, tint: AppColors.pastelSky(ctx)),
-            (idx: 1, label: 'Attendance', icon: Icons.verified_user_rounded, tint: AppColors.pastelMint(ctx)),
-            (idx: 2, label: 'Notices', icon: Icons.campaign_rounded, tint: AppColors.pastelApricot(ctx)),
-            (idx: 3, label: 'Tasks', icon: Icons.task_alt_rounded, tint: AppColors.pastelPeriwinkle(ctx)),
-            (idx: 4, label: 'Assignments', icon: Icons.assignment_rounded, tint: AppColors.pastelSky(ctx)),
-            (idx: 5, label: 'Exams & Labs', icon: Icons.school_rounded, tint: AppColors.pastelBlush(ctx)),
-            (idx: 6, label: 'Drive & Notes', icon: Icons.folder_copy_rounded, tint: AppColors.pastelMint(ctx)),
             (idx: 10, label: 'Calendar', icon: Icons.event_note_rounded, tint: AppColors.pastelApricot(ctx)),
             (idx: 11, label: 'Subjects', icon: Icons.menu_book_rounded, tint: AppColors.pastelPeriwinkle(ctx)),
+            (idx: 6, label: 'Lecture Drive', icon: Icons.folder_copy_rounded, tint: AppColors.pastelMint(ctx)),
+            (idx: 4, label: 'Assignments', icon: Icons.assignment_rounded, tint: AppColors.pastelSky(ctx)),
+            (idx: 14, label: 'Practicals', icon: Icons.science_rounded, tint: AppColors.pastelMint(ctx)),
+            (idx: 5, label: 'Exams', icon: Icons.school_rounded, tint: AppColors.pastelBlush(ctx)),
+            (idx: 1, label: 'Attendance', icon: Icons.verified_user_rounded, tint: AppColors.pastelMint(ctx)),
+            (idx: 3, label: 'Tasks', icon: Icons.task_alt_rounded, tint: AppColors.pastelPeriwinkle(ctx)),
+            (idx: 2, label: 'Notices', icon: Icons.campaign_rounded, tint: AppColors.pastelApricot(ctx)),
             (idx: 7, label: 'Events', icon: Icons.celebration_rounded, tint: AppColors.pastelBlush(ctx)),
-            (idx: 8, label: 'Campus Desk', icon: Icons.support_agent_rounded, tint: AppColors.pastelMint(ctx)),
-            (idx: 13, label: 'MCP & Sync', icon: Icons.hub_rounded, tint: AppColors.pastelSky(ctx)),
+            (idx: 8, label: 'Resources', icon: Icons.support_agent_rounded, tint: AppColors.pastelMint(ctx)),
+            (idx: 13, label: 'MCP & Plugins', icon: Icons.hub_rounded, tint: AppColors.pastelSky(ctx)),
+            (idx: 12, label: 'Info & Profile', icon: Icons.badge_rounded, tint: AppColors.pastelBlush(ctx)),
           ];
           return SafeArea(
             child: Padding(
@@ -360,15 +364,19 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
                                     borderRadius: BorderRadius.circular(999),
                                   ),
                                   child: Text(
-                                    isWarning
-                                        ? 'Below 75% goal'
-                                        : '75% Statutory Safe',
+                                    service.attendance.isEmpty
+                                        ? 'No attendance logs'
+                                        : (isWarning
+                                            ? 'Below 75% goal'
+                                            : '75% Statutory Safe'),
                                     style: TextStyle(
                                       fontSize: 10.5,
                                       fontWeight: FontWeight.w800,
-                                      color: isWarning
-                                          ? const Color(0xFFB45309)
-                                          : const Color(0xFF047857),
+                                      color: service.attendance.isEmpty
+                                          ? const Color(0xFF047857)
+                                          : (isWarning
+                                              ? const Color(0xFFB45309)
+                                              : const Color(0xFF047857)),
                                     ),
                                   ),
                                 ),
@@ -380,11 +388,13 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
                       const SizedBox(width: 10),
                       RadialProgressRing(
                         percentage: overallAttendance.toDouble(),
-                        centerTitle: isWarning ? 'Goal' : 'Safe',
+                        centerTitle: service.attendance.isEmpty
+                            ? '0%'
+                            : (isWarning ? 'Goal' : 'Safe'),
                         centerSubtitle: '75%+',
                         size: 76,
                         strokeWidth: 7.5,
-                        progressColor: isWarning
+                        progressColor: isWarning && service.attendance.isNotEmpty
                             ? AppColors.warning
                             : AppColors.pastelHighlightInk(context),
                         trackColor: isDark
@@ -405,8 +415,10 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: _AcademicHeroStat(
-                          label: 'Tracked Courses',
-                          value: '${service.attendance.length}',
+                          label: 'Next Exam',
+                          value: service.exams.isNotEmpty
+                              ? service.exams.first.subject
+                              : 'None',
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -1066,15 +1078,27 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
                         ],
                       ),
                     ),
-                    FilledButton.tonal(
-                      onPressed: () async {
-                        final msg = await service.runGmailInboxSync();
-                        if (!context.mounted) return;
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text(msg)),
-                        );
-                      },
-                      child: const Text('Sync'),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        FilledButton.tonal(
+                          onPressed: () async {
+                            final msg = await service.runGmailInboxSync();
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(msg)),
+                            );
+                          },
+                          child: const Text('Sync 30d'),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: () =>
+                              showWhatsAppGroupImportDialog(context, service),
+                          icon: const Icon(Icons.forum_outlined, size: 15),
+                          label: const Text('WhatsApp'),
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -1096,78 +1120,122 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
                 )
               else
                 ...service.notices.map(
-                  (notice) => Container(
-                    margin: const EdgeInsets.only(bottom: 12),
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: notice.isImportant
-                          ? AppColors.pastelBlush(context)
-                          : card,
-                      borderRadius: BorderRadius.circular(22),
-                      border: Border.all(
+                  (notice) {
+                    final allFiles = <({String name, String url})>[
+                      if (notice.attachmentUrl != null &&
+                          notice.attachmentUrl!.isNotEmpty)
+                        (
+                          name: notice.attachmentName ?? 'Attachment PDF',
+                          url: notice.attachmentUrl!,
+                        ),
+                      for (final att in notice.attachmentsJson)
+                        (name: att.name, url: att.url),
+                    ];
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 12),
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
                         color: notice.isImportant
-                            ? const Color(0xFFFCA5A5)
-                            : border,
+                            ? AppColors.pastelBlush(context)
+                            : card,
+                        borderRadius: BorderRadius.circular(22),
+                        border: Border.all(
+                          color: notice.isImportant
+                              ? const Color(0xFFFCA5A5)
+                              : border,
+                        ),
                       ),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 9,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: isDark
-                                    ? Colors.white.withValues(alpha: 0.14)
-                                    : Colors.white.withValues(alpha: 0.85),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Text(
-                                notice.isImportant ? 'Priority' : notice.category,
-                                style: TextStyle(
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w800,
-                                  color: notice.isImportant
-                                      ? AppColors.error
-                                      : AppColors.pastelHighlightInk(context),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 9,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: isDark
+                                      ? Colors.white.withValues(alpha: 0.14)
+                                      : Colors.white.withValues(alpha: 0.85),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Text(
+                                  notice.isImportant
+                                      ? 'Priority'
+                                      : notice.category,
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: notice.isImportant
+                                        ? AppColors.error
+                                        : AppColors.pastelHighlightInk(context),
+                                  ),
                                 ),
                               ),
+                              const Spacer(),
+                              Text(
+                                notice.dateStr,
+                                style:
+                                    TextStyle(fontSize: 11, color: textMuted),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            notice.title,
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                              color: textMain,
                             ),
-                            const Spacer(),
-                            Text(
-                              notice.dateStr,
-                              style: TextStyle(fontSize: 11, color: textMuted),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            notice.summary,
+                            style: TextStyle(fontSize: 12.5, color: textMuted),
+                          ),
+                          if (allFiles.isNotEmpty) ...[
+                            const SizedBox(height: 10),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
+                              children: allFiles
+                                  .map(
+                                    (f) => OutlinedButton.icon(
+                                      onPressed: () async {
+                                        final resolved = await service
+                                            .buildAuthorizedFileUrl(f.url);
+                                        if (!context.mounted) return;
+                                        await openExternalUrlSafely(
+                                            context, resolved);
+                                      },
+                                      icon: const Icon(
+                                          Icons.picture_as_pdf_rounded,
+                                          size: 15),
+                                      label: Text(
+                                        f.name,
+                                        style: const TextStyle(fontSize: 11.5),
+                                      ),
+                                    ),
+                                  )
+                                  .toList(),
                             ),
                           ],
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          notice.title,
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w800,
-                            color: textMain,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          notice.summary,
-                          style: TextStyle(fontSize: 12.5, color: textMuted),
-                        ),
-                      ],
-                    ),
-                  ),
+                        ],
+                      ),
+                    );
+                  },
                 ),
             ] else if (_activeTab == 3)
               TasksSection(service: service)
             else if (_activeTab == 4)
               AssignmentsSection(service: service)
             else if (_activeTab == 5)
-              ExamsAndPracticalsSection(service: service)
+              ExamsAndPracticalsSection(service: service, initialSubTab: 0)
+            else if (_activeTab == 14)
+              ExamsAndPracticalsSection(service: service, initialSubTab: 1)
             else if (_activeTab == 6)
               NotesAndForumSection(service: service)
             else if (_activeTab == 7)
@@ -1264,9 +1332,8 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
                             (
                               header: 'CORE WORKSPACE',
                               items: [
-                                (idx: 9, label: 'Overview Hub', icon: Icons.dashboard_customize_outlined),
+                                (idx: 9, label: 'Dashboard', icon: Icons.dashboard_customize_outlined),
                                 (idx: 0, label: 'Timetable', icon: Icons.calendar_today_outlined),
-                                (idx: 1, label: 'Attendance (${service.attendance.length})', icon: Icons.verified_user_outlined),
                                 (idx: 10, label: 'Calendar', icon: Icons.event_note_outlined),
                                 (idx: 11, label: 'Subjects', icon: Icons.menu_book_outlined),
                               ],
@@ -1274,10 +1341,12 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
                             (
                               header: 'COURSEWORK & EXAMS',
                               items: [
-                                (idx: 3, label: 'Tasks (${service.tasks.where((t) => !t.isCompleted).length})', icon: Icons.task_alt_rounded),
+                                (idx: 6, label: 'Lecture Drive', icon: Icons.folder_copy_outlined),
                                 (idx: 4, label: 'Assignments (${service.assignments.length})', icon: Icons.assignment_outlined),
-                                (idx: 5, label: 'Exams & Labs', icon: Icons.school_outlined),
-                                (idx: 6, label: 'Notes & Q&A', icon: Icons.folder_copy_outlined),
+                                (idx: 14, label: 'Practicals (${service.practicals.length})', icon: Icons.science_outlined),
+                                (idx: 5, label: 'Exams (${service.exams.length})', icon: Icons.school_outlined),
+                                (idx: 1, label: 'Attendance (${service.attendance.length})', icon: Icons.verified_user_outlined),
+                                (idx: 3, label: 'Tasks (${service.tasks.where((t) => !t.isCompleted).length})', icon: Icons.task_alt_rounded),
                               ],
                             ),
                             (
@@ -1285,9 +1354,9 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
                               items: [
                                 (idx: 2, label: 'Notices (${service.notices.length})', icon: Icons.campaign_outlined),
                                 (idx: 7, label: 'Events (${service.events.length})', icon: Icons.celebration_outlined),
-                                (idx: 8, label: 'Campus Desk', icon: Icons.support_agent_outlined),
+                                (idx: 8, label: 'Resources', icon: Icons.support_agent_outlined),
+                                (idx: 13, label: 'MCP & Plugins', icon: Icons.hub_outlined),
                                 (idx: 12, label: 'Info & Profile', icon: Icons.badge_outlined),
-                                (idx: 13, label: 'MCP & Sync', icon: Icons.hub_outlined),
                               ],
                             ),
                           ]) ...[
@@ -1306,33 +1375,36 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
                             for (final railItem in group.items)
                               Padding(
                                 padding: const EdgeInsets.only(bottom: 3),
-                                child: ListTile(
-                                  dense: true,
-                                  visualDensity: VisualDensity.compact,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(13),
-                                  ),
-                                  selected: _activeTab == railItem.idx,
-                                  selectedTileColor: AppColors.pastelHighlightInk(context)
-                                      .withValues(alpha: 0.14),
-                                  leading: Icon(
-                                    railItem.icon,
-                                    size: 17,
-                                    color: _activeTab == railItem.idx
-                                        ? AppColors.pastelHighlightInk(context)
-                                        : textMuted,
-                                  ),
-                                  title: Text(
-                                    railItem.label,
-                                    style: TextStyle(
-                                      fontSize: 12.5,
-                                      fontWeight: _activeTab == railItem.idx
-                                          ? FontWeight.w800
-                                          : FontWeight.w600,
-                                      color: textMain,
+                                child: Material(
+                                  type: MaterialType.transparency,
+                                  child: ListTile(
+                                    dense: true,
+                                    visualDensity: VisualDensity.compact,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(13),
                                     ),
+                                    selected: _activeTab == railItem.idx,
+                                    selectedTileColor: AppColors.pastelHighlightInk(context)
+                                        .withValues(alpha: 0.14),
+                                    leading: Icon(
+                                      railItem.icon,
+                                      size: 17,
+                                      color: _activeTab == railItem.idx
+                                          ? AppColors.pastelHighlightInk(context)
+                                          : textMuted,
+                                    ),
+                                    title: Text(
+                                      railItem.label,
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: _activeTab == railItem.idx
+                                            ? FontWeight.w800
+                                            : FontWeight.w600,
+                                        color: textMain,
+                                      ),
+                                    ),
+                                    onTap: () => setState(() => _activeTab = railItem.idx),
                                   ),
-                                  onTap: () => setState(() => _activeTab = railItem.idx),
                                 ),
                               ),
                           ],
