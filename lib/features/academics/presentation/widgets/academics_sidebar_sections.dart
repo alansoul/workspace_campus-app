@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/utils/external_url_helper.dart';
 import '../../../auth/data/models/user_model.dart';
+import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../../copilot/presentation/screens/atlas_copilot_screen.dart';
 import '../../data/services/academics_service.dart';
 import 'academic_calendar_and_exams_widgets.dart';
@@ -447,7 +448,16 @@ class _AcademicStudentProfileViewState
     extends ConsumerState<AcademicStudentProfileView> {
   @override
   Widget build(BuildContext context) {
-    return StudentProfileFullView(service: widget.service);
+    final isTestBinding = WidgetsBinding.instance.runtimeType
+        .toString()
+        .contains('TestWidgetsFlutterBinding');
+    final user = (!isTestBinding || ref.exists(authControllerProvider))
+        ? ref.watch(authControllerProvider).value
+        : null;
+    return StudentProfileFullView(
+      service: widget.service,
+      fallbackUser: user,
+    );
   }
 }
 

@@ -7,15 +7,15 @@
 
 | Status | File | What It Is For |
 | :--- | :--- | :--- |
+| `✏️ Edited` | [`lib/features/academics/presentation/widgets/academics_sidebar_sections.dart`](../lib/features/academics/presentation/widgets/academics_sidebar_sections.dart) | 🎨 Academic Hub Overview Bento — Clean summary + quick-launch tiles |
+| `✏️ Edited` | [`lib/features/academics/presentation/widgets/student_profile_full_view.dart`](../lib/features/academics/presentation/widgets/student_profile_full_view.dart) | 🎨 Complete 10-Section University Student Identity & Portfolio View (Mobile & Desktop) |
 | `✏️ Edited` | [`lib/features/academics/presentation/widgets/academic_calendar_and_exams_widgets.dart`](../lib/features/academics/presentation/widgets/academic_calendar_and_exams_widgets.dart) | 🎨 UI widget (_AgendaEntry) |
 | `✏️ Edited` | [`lib/features/academics/presentation/widgets/academic_whatsapp_and_lostfound_widgets.dart`](../lib/features/academics/presentation/widgets/academic_whatsapp_and_lostfound_widgets.dart) | 🎨 2-Step WhatsApp Selective Group Chat Importer (Excludes personal/DM chats) |
-| `✏️ Edited` | [`lib/features/academics/presentation/widgets/academics_sidebar_sections.dart`](../lib/features/academics/presentation/widgets/academics_sidebar_sections.dart) | 🎨 Academic Hub Overview Bento — Clean summary + quick-launch tiles |
 | `✏️ Edited` | [`lib/core/constants/api_endpoints.dart`](../lib/core/constants/api_endpoints.dart) | ✅ Backend base URL & auth/university API routes |
 | `✏️ Edited` | [`lib/features/academics/data/models/academics_models.dart`](../lib/features/academics/data/models/academics_models.dart) | ✅ Model (TimetableSlotModel) |
 | `✏️ Edited` | [`lib/features/academics/data/services/academics_service.dart`](../lib/features/academics/data/services/academics_service.dart) | ✅ Service (AcademicsService) |
 | `✏️ Edited` | [`lib/features/academics/presentation/screens/campus_academics_screen.dart`](../lib/features/academics/presentation/screens/campus_academics_screen.dart) | 🎨 Screen UI (CampusAcademicsScreen) |
 | `✏️ Edited` | [`lib/features/academics/presentation/widgets/academics_extended_views.dart`](../lib/features/academics/presentation/widgets/academics_extended_views.dart) | 🎨 UI widget (_EmptyStateCard) |
-| `🆕 New` | [`lib/features/academics/presentation/widgets/student_profile_full_view.dart`](../lib/features/academics/presentation/widgets/student_profile_full_view.dart) | 🎨 Complete 10-Section University Student Identity & Portfolio View (Mobile & Desktop) |
 | `✏️ Edited` | [`lib/features/admin/data/services/admin_service.dart`](../lib/features/admin/data/services/admin_service.dart) | ✅ Service (AdminUserRow) |
 | `✏️ Edited` | [`lib/features/admin/presentation/views/admin_people_orgs_tab.dart`](../lib/features/admin/presentation/views/admin_people_orgs_tab.dart) | 🎨 Widget (AdminPeopleOrgsTab) |
 | `🆕 New` | [`test/academics_parity_and_profile_test.dart`](../test/academics_parity_and_profile_test.dart) | 🧪 Tests |
@@ -47,9 +47,9 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │       ├── device_file_picker_helper_io.dart      # ✅ Dart module [New]
 │   │       ├── device_file_picker_helper_stub.dart    # ✅ Dart module (PickedDeviceFile) [New]
 │   │       ├── device_file_picker_helper.dart         # ✅ Dart module [New]
-│   │       ├── device_location_helper_io.dart         # ✅ Dart module [New]
-│   │       ├── device_location_helper_stub.dart       # ✅ Dart module (PlatformLocationResult) [New]
-│   │       ├── device_location_helper.dart            # ✅ Dart module (DeviceLocationFix) [New]
+│   │       ├── device_location_helper_io.dart         # ✅ Dart module
+│   │       ├── device_location_helper_stub.dart       # ✅ Dart module (PlatformLocationResult)
+│   │       ├── device_location_helper.dart            # ✅ Dart module (DeviceLocationFix)
 │   │       └── external_url_helper.dart               # ✅ Dart module
 │   ├── features/                                      # Feature modules (active code only; empty scaffolds summarized below)
 │   │   ├── academics/                                 # Feature module folder
@@ -67,7 +67,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │           ├── academics_dialogs.dart         # 🎨 UI widget
 │   │   │           ├── academics_extended_views.dart  # 🎨 UI widget (_EmptyStateCard) [Edited]
 │   │   │           ├── academics_sidebar_sections.dart   # 🎨 Academic Hub Overview Bento — Clean summary + quick-launch tiles [Edited]
-│   │   │           └── student_profile_full_view.dart   # 🎨 Complete 10-Section University Student Identity & Portfolio View (Mobile & Desktop) [New]
+│   │   │           └── student_profile_full_view.dart   # 🎨 Complete 10-Section University Student Identity & Portfolio View (Mobile & Desktop) [Edited]
 │   │   ├── admin/                                     # Feature module folder
 │   │   │   ├── data/                                  # Data layer
 │   │   │   │   └── services/                          # API & platform services
@@ -196,7 +196,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   ├── desktop_theme_test.dart                        # 🧪 Tests (_SignedInFakeAuthRepository)
 │   ├── freelance_full_profile_and_rtc_test.dart       # 🧪 Tests
 │   ├── freelance_screen_test.dart                     # 🧪 Tests
-│   ├── location_sharing_test.dart                     # 🧪 Tests [New]
+│   ├── location_sharing_test.dart                     # 🧪 Tests
 │   ├── mochi_settings_test.dart                       # 🧪 Tests
 │   ├── university_pastel_test.dart                    # 🧪 Tests (_StudentFakeAuthRepo) [Edited]
 │   └── widget_test.dart                               # 🧪 App boot & login screen smoke tests

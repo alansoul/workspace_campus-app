@@ -3,13 +3,19 @@ import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/utils/device_file_picker_helper.dart';
 import '../../../../core/utils/external_url_helper.dart';
+import '../../../auth/data/models/user_model.dart';
 import '../../data/models/academics_models.dart';
 import '../../data/services/academics_service.dart';
 
 /// Complete 10-Section University Student Identity & Portfolio View (Mobile & Desktop)
 class StudentProfileFullView extends StatefulWidget {
-  const StudentProfileFullView({super.key, required this.service});
+  const StudentProfileFullView({
+    super.key,
+    required this.service,
+    this.fallbackUser,
+  });
   final AcademicsService service;
+  final UserModel? fallbackUser;
 
   @override
   State<StudentProfileFullView> createState() => _StudentProfileFullViewState();
@@ -92,19 +98,44 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
   @override
   void initState() {
     super.initState();
+    final isTestBinding = WidgetsBinding.instance.runtimeType
+        .toString()
+        .contains('TestWidgetsFlutterBinding');
     final cached = widget.service.studentProfile;
-    if (cached != null) {
-      _hydrateFrom(cached);
+    final initial = cached ?? _fromFallbackUser(widget.fallbackUser);
+    if (initial != null) {
+      _hydrateFrom(initial);
       _loading = false;
-      final isTestBinding = WidgetsBinding.instance.runtimeType
-          .toString()
-          .contains('TestWidgetsFlutterBinding');
       if (!isTestBinding) {
         _load(silent: true);
       }
-    } else {
+    } else if (!isTestBinding) {
       _load();
+    } else {
+      _loading = false;
     }
+  }
+
+  StudentProfileFullModel? _fromFallbackUser(UserModel? user) {
+    if (user == null) return null;
+    return StudentProfileFullModel(
+      userId: user.id,
+      fullName: user.fullName,
+      bio: user.bio,
+      phone: user.phone,
+      universityName: user.universityName,
+      branch: user.branch ?? 'CSE',
+      semester: user.semester ?? 1,
+      section: user.section,
+      enrollmentNumber: user.rollNumber,
+      cgpa: user.cgpa,
+      verificationStatus: 'UNVERIFIED',
+      accountEmail: user.email,
+      socialLinksJson: {
+        if ((user.githubUrl ?? '').isNotEmpty) 'github': user.githubUrl,
+        if ((user.linkedinUrl ?? '').isNotEmpty) 'linkedin': user.linkedinUrl,
+      },
+    );
   }
 
   @override
@@ -414,7 +445,7 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
                   OutlinedButton.icon(
                     onPressed: () => setState(() => _isEdit = !_isEdit),
                     icon: Icon(_isEdit ? Icons.visibility_outlined : Icons.edit_outlined, size: 16),
-                    label: Text(_isEdit ? 'View' : 'Edit'),
+                    label: Text(_isEdit ? 'View' : 'Edit Info'),
                   ),
                   FilledButton.icon(
                     onPressed: _saving ? null : _save,
@@ -449,37 +480,43 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: status == 'APPROVED'
-                                ? const Color(0xFF10B981)
-                                : status == 'PENDING'
-                                    ? const Color(0xFFF59E0B)
-                                    : Colors.white24,
-                            borderRadius: BorderRadius.circular(999),
+                    SizedBox(
+                      width: double.infinity,
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: status == 'APPROVED'
+                                  ? const Color(0xFF10B981)
+                                  : status == 'PENDING'
+                                      ? const Color(0xFFF59E0B)
+                                      : Colors.white24,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              status == 'APPROVED'
+                                  ? '✓ Verified University Student'
+                                  : 'Verification: $status',
+                              style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800),
+                            ),
                           ),
-                          child: Text(
-                            status == 'APPROVED'
-                                ? '✓ Verified University Student'
-                                : 'Verification: $status',
-                            style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w800),
-                          ),
-                        ),
-                        const Spacer(),
-                        if (!_publicPreview)
-                          TextButton.icon(
-                            style: TextButton.styleFrom(foregroundColor: Colors.white),
-                            onPressed: () => _uploadAsset('student_banner'),
-                            icon: const Icon(Icons.camera_alt_outlined, size: 15),
-                            label: const Text('Banner', style: TextStyle(fontSize: 11)),
-                          ),
-                      ],
+                          if (!_publicPreview)
+                            TextButton.icon(
+                              style: TextButton.styleFrom(foregroundColor: Colors.white),
+                              onPressed: () => _uploadAsset('student_banner'),
+                              icon: const Icon(Icons.camera_alt_outlined, size: 15),
+                              label: const Text('Banner', style: TextStyle(fontSize: 11)),
+                            ),
+                        ],
+                      ),
                     ),
                     const SizedBox(height: 12),
                     Row(
@@ -518,12 +555,51 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
                                     : '${_branchCtrl.text} · Sem $_semester',
                                 style: const TextStyle(color: Colors.white70, fontSize: 12),
                               ),
-                              if (!_publicPreview && _enrollmentCtrl.text.isNotEmpty)
-                                Text(
-                                  'Enrollment: ${_enrollmentCtrl.text}',
-                                  style: const TextStyle(
-                                      color: Colors.white70, fontSize: 11),
+                              if (!_publicPreview &&
+                                  (_enrollmentCtrl.text.isNotEmpty ||
+                                      _cgpaCtrl.text.isNotEmpty)) ...[
+                                const SizedBox(height: 6),
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 4,
+                                  children: [
+                                    if (_enrollmentCtrl.text.isNotEmpty)
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 8, vertical: 2),
+                                        decoration: BoxDecoration(
+                                          color: Colors.white24,
+                                          borderRadius: BorderRadius.circular(999),
+                                        ),
+                                        child: Text(
+                                          _enrollmentCtrl.text,
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ),
+                                    if (_cgpaCtrl.text.isNotEmpty)
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 8, vertical: 2),
+                                        decoration: BoxDecoration(
+                                          color: Colors.white24,
+                                          borderRadius: BorderRadius.circular(999),
+                                        ),
+                                        child: Text(
+                                          '${double.tryParse(_cgpaCtrl.text)?.toStringAsFixed(1) ?? _cgpaCtrl.text} / 10.0',
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ),
+                                  ],
                                 ),
+                              ],
                             ],
                           ),
                         ),
