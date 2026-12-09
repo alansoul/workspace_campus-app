@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/utils/device_file_picker_helper.dart';
 import '../../../../core/utils/external_url_helper.dart';
@@ -15,10 +17,13 @@ class StudentProfileFullView extends StatefulWidget {
     required this.service,
     this.fallbackUser,
     this.onAvatarSynced,
+    this.customFilePicker,
   });
   final AcademicsService service;
   final UserModel? fallbackUser;
   final void Function(String? avatarUrl)? onAvatarSynced;
+  final Future<PickedDeviceFile?> Function(String kind, bool pdfOnly)?
+      customFilePicker;
 
   @override
   State<StudentProfileFullView> createState() => _StudentProfileFullViewState();
@@ -58,6 +63,22 @@ class _CampusAuthImage extends StatelessWidget {
       return fallback;
     }
 
+    final lower = clean.toLowerCase();
+    final isPublicDirectUrl =
+        (lower.startsWith('https://') || lower.startsWith('http://')) &&
+            !lower.contains('/api/chat/files/') &&
+            !lower.contains('/api/chat/proxy-file') &&
+            !lower.contains('/raw/upload/');
+    if (isPublicDirectUrl) {
+      return Image.network(
+        clean,
+        fit: BoxFit.cover,
+        width: double.infinity,
+        height: double.infinity,
+        errorBuilder: (_, _, _) => fallback,
+      );
+    }
+
     return FutureBuilder<String>(
       future: service.buildAuthorizedFileUrl(clean),
       builder: (context, snap) {
@@ -79,6 +100,7 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
   StudentProfileFullModel? _profile;
   bool _loading = true;
   bool _saving = false;
+  String? _uploadingKind;
   bool _submittingId = false;
   String? _lastSubmittedFeedback;
   bool _isEdit = false;
@@ -258,7 +280,9 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
     _showCgpa = p.showCgpa;
     _allowResumeDownload = p.allowResumeDownload;
     _allowPublicPreview = p.allowPublicPreview;
-    _avatarUrl = p.avatarUrl;
+    _avatarUrl = (p.avatarUrl?.trim().isNotEmpty == true)
+        ? p.avatarUrl
+        : widget.fallbackUser?.avatarUrl;
     _bannerUrl = p.coverBannerUrl;
     _idFrontUrl = p.idCardFrontUrl;
     _idBackUrl = p.idCardBackUrl;
@@ -299,56 +323,153 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
     }
   }
 
-  Future<void> _uploadAsset(String kind, {bool pdfOnly = false}) async {
-    final picked = await pickDeviceFile(
+  String _inferUploadMimeType(String fileName, {bool defaultImageJpeg = true}) {
+    final lower = fileName.toLowerCase();
+    if (lower.endsWith('.pdf')) return 'application/pdf';
+    if (lower.endsWith('.png')) return 'image/png';
+    if (lower.endsWith('.webp')) return 'image/webp';
+    if (lower.endsWith('.heic')) return 'image/heic';
+    if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+    return defaultImageJpeg ? 'image/jpeg' : 'image/png';
+  }
+
+  Future<PickedDeviceFile?> _pickAssetFile(String kind, bool pdfOnly) async {
+    if (widget.customFilePicker != null) {
+      return widget.customFilePicker!(kind, pdfOnly);
+    }
+
+    final preferGalleryImage =
+        !pdfOnly &&
+        (kind == 'student_avatar' ||
+            kind == 'student_banner' ||
+            kind == 'portfolio_screenshot');
+
+    if (preferGalleryImage) {
+      try {
+        final xfile = await ImagePicker().pickImage(
+          source: ImageSource.gallery,
+          maxWidth: kind == 'student_banner' ? 1600 : 800,
+          maxHeight: kind == 'student_banner' ? 900 : 800,
+          imageQuality: 85,
+        );
+        if (xfile != null) {
+          final bytes = await xfile.readAsBytes();
+          if (bytes.isNotEmpty) {
+            final resolvedName =
+                xfile.name.trim().isNotEmpty ? xfile.name.trim() : '$kind.jpg';
+            return PickedDeviceFile(
+              name: resolvedName,
+              bytes: bytes,
+              sizeBytes: bytes.lengthInBytes,
+            );
+          }
+        }
+        return null;
+      } on MissingPluginException {
+        // Fallback to native file dialog on headless/desktop targets without image_picker plugin
+      } on UnimplementedError {
+        // Fallback cleanly to pickDeviceFile
+      } catch (_) {
+        // Retry via native document picker if gallery picker rejects on a specific OEM Android build
+      }
+    }
+
+    return pickDeviceFile(
       dialogTitle: 'Select file',
       extensions:
           pdfOnly ? const ['pdf'] : const ['jpg', 'jpeg', 'png', 'webp', 'pdf'],
     );
-    if (picked == null) return;
-    if (picked.sizeBytes > 10 * 1024 * 1024) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('File exceeds 10MB limit.')),
-      );
-      return;
-    }
+  }
 
-    final isPdf = picked.name.toLowerCase().endsWith('.pdf');
-    final res = await widget.service.uploadUniversityAsset(
-      kind: kind,
-      fileName: picked.name,
-      mimeType: isPdf ? 'application/pdf' : 'image/png',
-      base64Data: base64Encode(picked.bytes),
-    );
-    if (!mounted) return;
-    if (res == null || res['fileUrl'] == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Failed to upload asset.')),
-      );
-      return;
-    }
-    final url = res['fileUrl'].toString();
-    setState(() {
-      if (kind == 'student_avatar') _avatarUrl = url;
-      if (kind == 'student_banner') _bannerUrl = url;
-      if (kind == 'student_id_front') _idFrontUrl = url;
-      if (kind == 'student_id_back') _idBackUrl = url;
-      if (kind == 'student_resume') {
-        _resumeUrl = url;
-        _resumeFileName = res['fileName']?.toString() ?? picked.name;
+  Future<void> _uploadAsset(String kind, {bool pdfOnly = false}) async {
+    if (_uploadingKind != null) return;
+    setState(() => _uploadingKind = kind);
+    try {
+      final picked = await _pickAssetFile(kind, pdfOnly);
+      if (picked == null) return;
+      if (picked.sizeBytes == 0) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Selected file is empty.')),
+        );
+        return;
       }
-    });
-    if (kind == 'student_avatar') {
-      await widget.service.updateMyStudentProfile({'avatarUrl': url});
-      widget.onAvatarSynced?.call(url);
-    } else if (kind == 'student_banner') {
-      await widget.service.updateMyStudentProfile({'coverBannerUrl': url});
+      if (picked.sizeBytes > 10 * 1024 * 1024) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('File exceeds 10MB limit.')),
+        );
+        return;
+      }
+
+      final mimeType = _inferUploadMimeType(
+        picked.name,
+        defaultImageJpeg: !pdfOnly,
+      );
+      final normalizedName = picked.name.contains('.')
+          ? picked.name
+          : '$kind.${mimeType == 'application/pdf' ? 'pdf' : 'jpg'}';
+
+      final res = await widget.service.uploadUniversityAsset(
+        kind: kind,
+        fileName: normalizedName,
+        mimeType: mimeType,
+        base64Data: base64Encode(picked.bytes),
+      );
+      if (!mounted) return;
+      if (res == null || res['fileUrl'] == null) {
+        final msg =
+            widget.service.lastUploadError ?? 'Failed to upload asset.';
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(msg)),
+        );
+        return;
+      }
+      final url = res['fileUrl'].toString();
+      setState(() {
+        if (kind == 'student_avatar') _avatarUrl = url;
+        if (kind == 'student_banner') _bannerUrl = url;
+        if (kind == 'student_id_front') _idFrontUrl = url;
+        if (kind == 'student_id_back') _idBackUrl = url;
+        if (kind == 'student_resume') {
+          _resumeUrl = url;
+          _resumeFileName = res['fileName']?.toString() ?? picked.name;
+        }
+      });
+
+      String? saveErr;
+      if (kind == 'student_avatar') {
+        saveErr = await widget.service.updateMyStudentProfile({'avatarUrl': url});
+        if (saveErr == null) {
+          widget.onAvatarSynced?.call(url);
+        }
+      } else if (kind == 'student_banner') {
+        saveErr =
+            await widget.service.updateMyStudentProfile({'coverBannerUrl': url});
+      }
+      if (!mounted) return;
+      if (saveErr != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(saveErr)),
+        );
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            kind == 'student_avatar'
+                ? 'Display picture updated.'
+                : kind == 'student_banner'
+                    ? 'Profile banner updated.'
+                    : 'Uploaded ${picked.name}',
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _uploadingKind = null);
+      }
     }
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Uploaded ${picked.name}')),
-    );
   }
 
   Future<void> _save() async {
@@ -620,18 +741,52 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
                                     foregroundColor: Colors.white,
                                     backgroundColor: Colors.black26,
                                   ),
-                                  onPressed: () => _uploadAsset('student_avatar'),
-                                  icon: const Icon(Icons.face_retouching_natural, size: 15),
-                                  label: const Text('Change DP', style: TextStyle(fontSize: 11)),
+                                  onPressed: _uploadingKind != null
+                                      ? null
+                                      : () => _uploadAsset('student_avatar'),
+                                  icon: _uploadingKind == 'student_avatar'
+                                      ? const SizedBox(
+                                          width: 13,
+                                          height: 13,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                            color: Colors.white,
+                                          ),
+                                        )
+                                      : const Icon(Icons.face_retouching_natural,
+                                          size: 15),
+                                  label: Text(
+                                    _uploadingKind == 'student_avatar'
+                                        ? 'Uploading...'
+                                        : 'Change DP',
+                                    style: const TextStyle(fontSize: 11),
+                                  ),
                                 ),
                                 TextButton.icon(
                                   style: TextButton.styleFrom(
                                     foregroundColor: Colors.white,
                                     backgroundColor: Colors.black26,
                                   ),
-                                  onPressed: () => _uploadAsset('student_banner'),
-                                  icon: const Icon(Icons.camera_alt_outlined, size: 15),
-                                  label: const Text('Banner', style: TextStyle(fontSize: 11)),
+                                  onPressed: _uploadingKind != null
+                                      ? null
+                                      : () => _uploadAsset('student_banner'),
+                                  icon: _uploadingKind == 'student_banner'
+                                      ? const SizedBox(
+                                          width: 13,
+                                          height: 13,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                            color: Colors.white,
+                                          ),
+                                        )
+                                      : const Icon(Icons.camera_alt_outlined,
+                                          size: 15),
+                                  label: Text(
+                                    _uploadingKind == 'student_banner'
+                                        ? 'Uploading...'
+                                        : 'Banner',
+                                    style: const TextStyle(fontSize: 11),
+                                  ),
                                 ),
                               ],
                             ),
@@ -642,7 +797,9 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
                     Row(
                       children: [
                         InkWell(
-                          onTap: _publicPreview ? null : () => _uploadAsset('student_avatar'),
+                          onTap: (_publicPreview || _uploadingKind != null)
+                              ? null
+                              : () => _uploadAsset('student_avatar'),
                           borderRadius: BorderRadius.circular(32),
                           child: Stack(
                             children: [

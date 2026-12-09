@@ -7,6 +7,9 @@
 
 | Status | File | What It Is For |
 | :--- | :--- | :--- |
+| `✏️ Edited` | [`lib/features/academics/data/services/academics_service.dart`](./lib/features/academics/data/services/academics_service.dart) | ✅ Service (AcademicsService) |
+| `✏️ Edited` | [`lib/features/academics/presentation/widgets/student_profile_full_view.dart`](./lib/features/academics/presentation/widgets/student_profile_full_view.dart) | 🎨 Complete 10-Section University Student Identity & Portfolio View (Mobile & Desktop) |
+| `✏️ Edited` | [`test/academics_parity_and_profile_test.dart`](./test/academics_parity_and_profile_test.dart) | 🧪 Tests |
 | `✏️ Edited` | [`lib/core/utils/external_url_helper.dart`](./lib/core/utils/external_url_helper.dart) | ✅ Dart module |
 | `✏️ Edited` | [`lib/core/constants/api_endpoints.dart`](./lib/core/constants/api_endpoints.dart) | ✅ Backend base URL & auth/university API routes |
 | `✏️ Edited` | [`lib/features/auth/data/auth_repository.dart`](./lib/features/auth/data/auth_repository.dart) | ✅ Connects Auth API endpoints to secure storage |
@@ -15,10 +18,7 @@
 | `✏️ Edited` | [`lib/features/settings/presentation/screens/mochi_settings_screen.dart`](./lib/features/settings/presentation/screens/mochi_settings_screen.dart) | 🎨 Screen UI (MochiSettingsScreen) |
 | `🆕 New` | [`lib/features/settings/presentation/widgets/account_linking_card.dart`](./lib/features/settings/presentation/widgets/account_linking_card.dart) | 🎨 UI widget (AccountLinkingCard) |
 | `✏️ Edited` | [`test/widget_test.dart`](./test/widget_test.dart) | 🧪 App boot & login screen smoke tests |
-| `✏️ Edited` | [`lib/features/academics/data/services/academics_service.dart`](./lib/features/academics/data/services/academics_service.dart) | ✅ Service (AcademicsService) |
 | `✏️ Edited` | [`lib/features/academics/presentation/screens/campus_academics_screen.dart`](./lib/features/academics/presentation/screens/campus_academics_screen.dart) | 🎨 Screen UI (CampusAcademicsScreen) |
-| `✏️ Edited` | [`lib/features/academics/presentation/widgets/academics_dialogs.dart`](./lib/features/academics/presentation/widgets/academics_dialogs.dart) | 🎨 UI widget |
-| `✏️ Edited` | [`lib/features/chat/data/services/chat_service.dart`](./lib/features/chat/data/services/chat_service.dart) | ✅ Service (ChatService) |
 
 ---
 
@@ -51,9 +51,9 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │       ├── device_location_helper_stub.dart       # ✅ Dart module (PlatformLocationResult)
 │   │       ├── device_location_helper.dart            # ✅ Dart module (DeviceLocationFix)
 │   │       ├── external_url_helper.dart               # ✅ Dart module [Edited]
-│   │       ├── file_download_helper_io.dart           # ✅ Dart module [New]
-│   │       ├── file_download_helper_stub.dart         # ✅ Dart module [New]
-│   │       └── file_download_helper.dart              # ✅ Dart module [New]
+│   │       ├── file_download_helper_io.dart           # ✅ Dart module
+│   │       ├── file_download_helper_stub.dart         # ✅ Dart module
+│   │       └── file_download_helper.dart              # ✅ Dart module
 │   ├── features/                                      # Feature modules (active code only; empty scaffolds summarized below)
 │   │   ├── academics/                                 # Feature module folder
 │   │   │   ├── data/                                  # Data layer
@@ -65,8 +65,8 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │       ├── screens/                           # 🎨 Screen UI pages
 │   │   │       │   └── campus_academics_screen.dart   # 🎨 Screen UI (CampusAcademicsScreen) [Edited]
 │   │   │       └── widgets/                           # 🎨 Reusable UI widgets
-│   │   │           ├── academic_calendar_and_exams_widgets.dart   # 🎨 UI widget (_AgendaEntry) [Edited]
-│   │   │           ├── academic_whatsapp_and_lostfound_widgets.dart   # 🎨 UI widget [Edited]
+│   │   │           ├── academic_calendar_and_exams_widgets.dart   # 🎨 UI widget (_AgendaEntry)
+│   │   │           ├── academic_whatsapp_and_lostfound_widgets.dart   # 🎨 UI widget
 │   │   │           ├── academics_dialogs.dart         # 🎨 UI widget [Edited]
 │   │   │           ├── academics_extended_views.dart  # 🎨 UI widget (_EmptyStateCard) [Edited]
 │   │   │           ├── academics_sidebar_sections.dart   # 🎨 Academic Hub Overview Bento — Clean summary + quick-launch tiles
@@ -120,7 +120,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │       ├── screens/                           # 🎨 Screen UI pages
 │   │   │       │   └── campus_chat_screen.dart        # 🎨 Screen UI (CampusChatScreen)
 │   │   │       └── widgets/                           # 🎨 Reusable UI widgets
-│   │   │           ├── adaptive_video_call_sheet.dart   # 🎨 UI widget [Edited]
+│   │   │           ├── adaptive_video_call_sheet.dart   # 🎨 UI widget
 │   │   │           ├── calls_and_status_widgets.dart  # 🎨 UI widget (FlutterCallsHistoryAndLinksSection)
 │   │   │           ├── campus_map_viewer_screen.dart  # 🎨 Screen UI (CampusMapViewerScreen)
 │   │   │           ├── commerce_event_widgets.dart    # 🎨 UI widget
@@ -193,7 +193,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   ├── academics_fixes_test.dart                      # 🧪 Tests [Edited]
 │   ├── academics_parity_and_profile_test.dart         # 🧪 Tests [Edited]
 │   ├── academics_screen_test.dart                     # 🧪 Tests
-│   ├── adaptive_video_call_test.dart                  # 🧪 Tests [New]
+│   ├── adaptive_video_call_test.dart                  # 🧪 Tests
 │   ├── admin_control_centre_test.dart                 # 🧪 Tests
 │   ├── atlas_copilot_test.dart                        # 🧪 Tests (_StudentTestAuthRepo)
 │   ├── auth_flow_test.dart                            # 🧪 Auth flow, OTP & onboarding widget tests
