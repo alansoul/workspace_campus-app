@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+import 'package:campus_mobile/core/utils/device_file_picker_helper.dart';
 import 'package:campus_mobile/features/academics/data/models/academics_models.dart';
 import 'package:campus_mobile/features/academics/data/services/academics_service.dart';
 import 'package:campus_mobile/features/academics/presentation/screens/campus_academics_screen.dart';
@@ -349,6 +351,140 @@ void main() {
       await tester.tap(find.text('Open Practical Dialog'));
       await tester.pumpAndSettle();
       expect(find.text('Submission Due Date'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'StudentProfileFullView Change DP and Banner buttons upload images with inferred mimeType and persist to backend',
+    (tester) async {
+      final uploadedRequests = <Map<String, dynamic>>[];
+      final patchedPayloads = <Map<String, dynamic>>[];
+      final dio = Dio();
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            if (options.path.contains('/university/student-profile/me') &&
+                options.method == 'GET') {
+              return handler.resolve(
+                Response(
+                  requestOptions: options,
+                  statusCode: 200,
+                  data: {
+                    'id': 'sp-1',
+                    'userId': 'u-1',
+                    'fullName': 'Alan Soul',
+                    'branch': 'CSE',
+                    'semester': 1,
+                    'enrollmentNumber': '21CSE1042',
+                    'completenessScore': 60,
+                  },
+                ),
+              );
+            }
+            if (options.path.contains('/university/assets/upload') &&
+                options.method == 'POST') {
+              final body = Map<String, dynamic>.from(options.data as Map);
+              uploadedRequests.add(body);
+              final kind = body['kind'];
+              return handler.resolve(
+                Response(
+                  requestOptions: options,
+                  statusCode: 201,
+                  data: {
+                    'fileUrl': kind == 'student_avatar'
+                        ? 'https://res.cloudinary.com/demo/image/upload/v1/northstar/profiles/avatars/dp.jpg'
+                        : 'https://res.cloudinary.com/demo/image/upload/v1/northstar/profiles/banners/banner.webp',
+                    'fileName': body['fileName'],
+                  },
+                ),
+              );
+            }
+            if (options.path.contains('/university/student-profile/me') &&
+                options.method == 'PATCH') {
+              final body = Map<String, dynamic>.from(options.data as Map);
+              patchedPayloads.add(body);
+              return handler.resolve(
+                Response(
+                  requestOptions: options,
+                  statusCode: 200,
+                  data: {
+                    'id': 'sp-1',
+                    'userId': 'u-1',
+                    'fullName': 'Alan Soul',
+                    'branch': 'CSE',
+                    'semester': 1,
+                    'avatarUrl': body['avatarUrl'],
+                    'coverBannerUrl': body['coverBannerUrl'],
+                    'completenessScore': 65,
+                  },
+                ),
+              );
+            }
+            return handler.next(options);
+          },
+        ),
+      );
+
+      final service = AcademicsService(dio: dio, autoInit: false);
+      service.studentProfile = _buildTestService().studentProfile;
+      String? syncedAvatarUrl;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: StudentProfileFullView(
+                service: service,
+                onAvatarSynced: (url) => syncedAvatarUrl = url,
+                customFilePicker: (kind, pdfOnly) async => PickedDeviceFile(
+                  name: kind == 'student_avatar' ? 'photo.jpg' : 'cover.webp',
+                  bytes: Uint8List.fromList([1, 2, 3, 4]),
+                  sizeBytes: 4,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      await tester.tap(find.text('Change DP'));
+      await tester.pumpAndSettle();
+
+      expect(uploadedRequests.length, 1);
+      expect(uploadedRequests.first['kind'], 'student_avatar');
+      expect(uploadedRequests.first['mimeType'], 'image/jpeg');
+      expect(
+        patchedPayloads.any(
+          (p) =>
+              p['avatarUrl'] ==
+              'https://res.cloudinary.com/demo/image/upload/v1/northstar/profiles/avatars/dp.jpg',
+        ),
+        isTrue,
+      );
+      expect(
+        syncedAvatarUrl,
+        'https://res.cloudinary.com/demo/image/upload/v1/northstar/profiles/avatars/dp.jpg',
+      );
+      expect(find.text('Display picture updated.'), findsOneWidget);
+      ScaffoldMessenger.of(tester.element(find.text('Banner'))).clearSnackBars();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Banner'));
+      await tester.pumpAndSettle();
+
+      expect(uploadedRequests.length, 2);
+      expect(uploadedRequests.last['kind'], 'student_banner');
+      expect(uploadedRequests.last['mimeType'], 'image/webp');
+      expect(
+        patchedPayloads.any(
+          (p) =>
+              p['coverBannerUrl'] ==
+              'https://res.cloudinary.com/demo/image/upload/v1/northstar/profiles/banners/banner.webp',
+        ),
+        isTrue,
+      );
+      expect(find.text('Profile banner updated.'), findsOneWidget);
     },
   );
 }

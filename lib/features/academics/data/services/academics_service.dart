@@ -14,6 +14,7 @@ final academicsServiceProvider = ChangeNotifierProvider<AcademicsService>((ref) 
 class AcademicsService extends ChangeNotifier {
   final Dio dio;
   bool _disposed = false;
+  String? lastUploadError;
 
   String selectedBranch = 'CSE';
   int selectedSemester = 1;
@@ -1133,9 +1134,11 @@ class AcademicsService extends ChangeNotifier {
     required String mimeType,
     required String base64Data,
   }) async {
+    lastUploadError = null;
     try {
       final res = await dio.post<dynamic>(
         ApiEndpoints.universityAssetsUpload,
+        options: Options(receiveTimeout: const Duration(seconds: 45)),
         data: {
           'kind': kind,
           'fileName': fileName,
@@ -1146,7 +1149,8 @@ class AcademicsService extends ChangeNotifier {
       return res.data is Map<String, dynamic>
           ? res.data as Map<String, dynamic>
           : null;
-    } catch (_) {
+    } catch (e) {
+      lastUploadError = _extractDioError(e, 'Failed to upload asset.');
       return null;
     }
   }
