@@ -32,6 +32,14 @@ class ApiEndpoints {
   static const String logout = '/auth/logout';
   static const String refresh = '/auth/refresh';
   static const String wsToken = '/auth/ws-token';
+  static const String campusLinkRequest = '/auth/campus/link/request';
+  static const String campusLinkVerify = '/auth/campus/link/verify';
+  static const String campusUnlink = '/auth/campus/unlink';
+  static const String linkedEmails = '/auth/linked-emails';
+  static const String linkedEmailsRequest = '/auth/linked-emails/request';
+  static const String linkedEmailsVerify = '/auth/linked-emails/verify';
+  static String removeLinkedEmail(String id) =>
+      '/auth/linked-emails/${Uri.encodeComponent(id)}';
 
   // University Organisation Onboarding
   static const String requestUniversityOtp = '/universities/request-otp';
