@@ -1127,6 +1127,7 @@ class AcademicsService extends ChangeNotifier {
     try {
       final res = await dio.post<dynamic>(
         ApiEndpoints.studentProfileVerificationSubmit,
+        options: Options(receiveTimeout: const Duration(seconds: 25)),
         data: {
           if (idCardFrontUrl != null) 'idCardFrontUrl': idCardFrontUrl,
           if (idCardBackUrl != null) 'idCardBackUrl': idCardBackUrl,
@@ -1135,15 +1136,21 @@ class AcademicsService extends ChangeNotifier {
         },
       );
       if (res.data is Map<String, dynamic>) {
-        await fetchMyStudentProfile();
+        studentProfile =
+            StudentProfileFullModel.fromJson(res.data as Map<String, dynamic>);
+        _safeNotify();
       }
+      await fetchMyStudentProfile();
       return null;
     } catch (e) {
       return _extractDioError(e, 'Verification submission failed.');
     }
   }
 
-  Future<String> buildAuthorizedFileUrl(String rawUrl) async {
+  Future<String> buildAuthorizedFileUrl(
+    String rawUrl, {
+    bool forceDownload = false,
+  }) async {
     var trimmed = rawUrl.trim();
     if (trimmed.isEmpty) return '';
     if (trimmed.startsWith('/api/')) {
@@ -1151,7 +1158,22 @@ class AcademicsService extends ChangeNotifier {
     } else if (trimmed.startsWith('/')) {
       trimmed = '${ApiEndpoints.baseUrl}$trimmed';
     }
+
+    final lower = trimmed.toLowerCase();
+    final isCloudinary = lower.contains('res.cloudinary.com/') || lower.contains('cloudinary.com/');
+    final isDriveOrCloud = lower.contains('drive.google.com') ||
+        lower.contains('docs.google.com') ||
+        lower.contains('storage.googleapis.com');
+    final isPdfOrRaw = lower.contains('.pdf') || lower.contains('/raw/upload/');
+
+    if ((isCloudinary && (isPdfOrRaw || forceDownload)) || (forceDownload && isDriveOrCloud)) {
+      final dlFlag = forceDownload ? '&download=1' : '';
+      trimmed =
+          '${ApiEndpoints.socketUrl}/api/chat/proxy-file?url=${Uri.encodeQueryComponent(trimmed)}$dlFlag';
+    }
+
     if (trimmed.contains('/api/chat/files/') ||
+        trimmed.contains('/api/chat/proxy-file') ||
         trimmed.contains('/api/universities/drive/files/') ||
         trimmed.contains('/api/university/drive/files/')) {
       try {

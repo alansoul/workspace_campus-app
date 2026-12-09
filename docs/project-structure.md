@@ -7,18 +7,18 @@
 
 | Status | File | What It Is For |
 | :--- | :--- | :--- |
+| `✏️ Edited` | [`lib/features/academics/data/models/academics_models.dart`](../lib/features/academics/data/models/academics_models.dart) | ✅ Model |
+| `✏️ Edited` | [`lib/features/academics/data/services/academics_service.dart`](../lib/features/academics/data/services/academics_service.dart) | ✅ Service (AcademicsService) |
+| `✏️ Edited` | [`lib/features/academics/presentation/widgets/academics_extended_views.dart`](../lib/features/academics/presentation/widgets/academics_extended_views.dart) | 🎨 UI widget (_EmptyStateCard) |
+| `✏️ Edited` | [`lib/features/academics/presentation/widgets/student_profile_full_view.dart`](../lib/features/academics/presentation/widgets/student_profile_full_view.dart) | 🎨 Complete 10-Section University Student Identity & Portfolio View (Mobile & Desktop) |
+| `✏️ Edited` | [`lib/features/admin/presentation/views/admin_console_view.dart`](../lib/features/admin/presentation/views/admin_console_view.dart) | 🎨 Widget (AdminConsoleView) |
+| `✏️ Edited` | [`lib/features/admin/presentation/views/admin_people_orgs_tab.dart`](../lib/features/admin/presentation/views/admin_people_orgs_tab.dart) | 🎨 Widget (AdminPeopleOrgsTab) |
+| `✏️ Edited` | [`lib/features/copilot/presentation/screens/atlas_copilot_screen.dart`](../lib/features/copilot/presentation/screens/atlas_copilot_screen.dart) | 🎨 Screen UI (AtlasSidebarSection) |
+| `✏️ Edited` | [`test/academics_fixes_test.dart`](../test/academics_fixes_test.dart) | 🧪 Tests |
 | `✏️ Edited` | [`lib/core/utils/external_url_helper.dart`](../lib/core/utils/external_url_helper.dart) | ✅ Dart module |
 | `🆕 New` | [`lib/core/utils/file_download_helper.dart`](../lib/core/utils/file_download_helper.dart) | ✅ Dart module |
 | `🆕 New` | [`lib/core/utils/file_download_helper_io.dart`](../lib/core/utils/file_download_helper_io.dart) | ✅ Dart module |
 | `🆕 New` | [`lib/core/utils/file_download_helper_stub.dart`](../lib/core/utils/file_download_helper_stub.dart) | ✅ Dart module |
-| `✏️ Edited` | [`lib/features/academics/data/models/academics_models.dart`](../lib/features/academics/data/models/academics_models.dart) | ✅ Model |
-| `✏️ Edited` | [`lib/features/academics/data/services/academics_service.dart`](../lib/features/academics/data/services/academics_service.dart) | ✅ Service (AcademicsService) |
-| `✏️ Edited` | [`lib/features/academics/presentation/screens/campus_academics_screen.dart`](../lib/features/academics/presentation/screens/campus_academics_screen.dart) | 🎨 Screen UI (CampusAcademicsScreen) |
-| `✏️ Edited` | [`lib/features/academics/presentation/widgets/academic_calendar_and_exams_widgets.dart`](../lib/features/academics/presentation/widgets/academic_calendar_and_exams_widgets.dart) | 🎨 UI widget (_AgendaEntry) |
-| `✏️ Edited` | [`lib/features/academics/presentation/widgets/academic_whatsapp_and_lostfound_widgets.dart`](../lib/features/academics/presentation/widgets/academic_whatsapp_and_lostfound_widgets.dart) | 🎨 UI widget |
-| `✏️ Edited` | [`lib/features/academics/presentation/widgets/academics_dialogs.dart`](../lib/features/academics/presentation/widgets/academics_dialogs.dart) | 🎨 UI widget |
-| `✏️ Edited` | [`lib/features/academics/presentation/widgets/academics_extended_views.dart`](../lib/features/academics/presentation/widgets/academics_extended_views.dart) | 🎨 UI widget (_EmptyStateCard) |
-| `✏️ Edited` | [`lib/features/academics/presentation/widgets/student_profile_full_view.dart`](../lib/features/academics/presentation/widgets/student_profile_full_view.dart) | 🎨 Complete 10-Section University Student Identity & Portfolio View (Mobile & Desktop) |
 
 ---
 
@@ -47,9 +47,9 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │       ├── device_file_picker_helper_io.dart      # ✅ Dart module [New]
 │   │       ├── device_file_picker_helper_stub.dart    # ✅ Dart module (PickedDeviceFile) [New]
 │   │       ├── device_file_picker_helper.dart         # ✅ Dart module [New]
-│   │       ├── device_location_helper_io.dart         # ✅ Dart module [New]
-│   │       ├── device_location_helper_stub.dart       # ✅ Dart module (PlatformLocationResult) [New]
-│   │       ├── device_location_helper.dart            # ✅ Dart module (DeviceLocationFix) [New]
+│   │       ├── device_location_helper_io.dart         # ✅ Dart module
+│   │       ├── device_location_helper_stub.dart       # ✅ Dart module (PlatformLocationResult)
+│   │       ├── device_location_helper.dart            # ✅ Dart module (DeviceLocationFix)
 │   │       ├── external_url_helper.dart               # ✅ Dart module [Edited]
 │   │       ├── file_download_helper_io.dart           # ✅ Dart module [New]
 │   │       ├── file_download_helper_stub.dart         # ✅ Dart module [New]
@@ -77,7 +77,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │   │       └── admin_service.dart             # ✅ Service (AdminUserRow) [Edited]
 │   │   │   └── presentation/                          # UI presentation layer
 │   │   │       └── views/                             # Feature module folder
-│   │   │           ├── admin_console_view.dart        # 🎨 Widget (AdminConsoleView)
+│   │   │           ├── admin_console_view.dart        # 🎨 Widget (AdminConsoleView) [Edited]
 │   │   │           ├── admin_finance_security_tab.dart   # 🎨 Widget (AdminFinanceSecurityTab)
 │   │   │           ├── admin_marketplace_work_tab.dart   # 🎨 Widget (AdminMarketplaceWorkTab)
 │   │   │           ├── admin_overview_health_tab.dart   # 🎨 Widget (AdminOverviewHealthTab)
@@ -188,7 +188,7 @@ campus_mobile/                                         # Flutter multi-platform 
 ├── test/                                              # 🧪 Automated tests (smoke, auth UI, security hardening)
 │   ├── core/                                          # Core security tests
 │   │   └── security_hardening_test.dart               # 🧪 Enforces HTTPS config, allowBackup=false & safe OAuth
-│   ├── academics_fixes_test.dart                      # 🧪 Tests [New]
+│   ├── academics_fixes_test.dart                      # 🧪 Tests [Edited]
 │   ├── academics_parity_and_profile_test.dart         # 🧪 Tests [Edited]
 │   ├── academics_screen_test.dart                     # 🧪 Tests
 │   ├── adaptive_video_call_test.dart                  # 🧪 Tests [New]
@@ -201,7 +201,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   ├── desktop_theme_test.dart                        # 🧪 Tests (_SignedInFakeAuthRepository)
 │   ├── freelance_full_profile_and_rtc_test.dart       # 🧪 Tests
 │   ├── freelance_screen_test.dart                     # 🧪 Tests
-│   ├── location_sharing_test.dart                     # 🧪 Tests [New]
+│   ├── location_sharing_test.dart                     # 🧪 Tests
 │   ├── mochi_settings_test.dart                       # 🧪 Tests
 │   ├── university_pastel_test.dart                    # 🧪 Tests (_StudentFakeAuthRepo) [Edited]
 │   └── widget_test.dart                               # 🧪 App boot & login screen smoke tests

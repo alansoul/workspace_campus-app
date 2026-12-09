@@ -80,6 +80,7 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
   bool _loading = true;
   bool _saving = false;
   bool _submittingId = false;
+  String? _lastSubmittedFeedback;
   bool _isEdit = false;
   bool _publicPreview = false;
   int _sectionIdx = 0;
@@ -420,29 +421,50 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
   Future<void> _submitIdVerification() async {
     if ((_idFrontUrl ?? '').isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Upload Front ID card first.')),
+        const SnackBar(
+          behavior: SnackBarBehavior.floating,
+          margin: EdgeInsets.fromLTRB(16, 0, 16, 92),
+          content: Text('Upload Front ID card first.'),
+        ),
       );
       return;
     }
     setState(() => _submittingId = true);
-    final err = await widget.service.submitStudentVerification(
-      idCardFrontUrl: _idFrontUrl,
-      idCardBackUrl: _idBackUrl,
-      enrollmentNumber: _enrollmentCtrl.text.trim(),
-      fullName: _fullNameCtrl.text.trim(),
-    );
-    if (!mounted) return;
-    if (widget.service.studentProfile != null) {
-      _hydrateFrom(widget.service.studentProfile!);
-      widget.onAvatarSynced?.call(widget.service.studentProfile!.avatarUrl);
-    } else {
-      widget.onAvatarSynced?.call(_avatarUrl);
+    String? err;
+    try {
+      err = await widget.service.submitStudentVerification(
+        idCardFrontUrl: _idFrontUrl,
+        idCardBackUrl: _idBackUrl,
+        enrollmentNumber: _enrollmentCtrl.text.trim(),
+        fullName: _fullNameCtrl.text.trim(),
+      );
+    } catch (e) {
+      err = e.toString();
+    } finally {
+      if (mounted) {
+        if (widget.service.studentProfile != null) {
+          _hydrateFrom(widget.service.studentProfile!);
+          widget.onAvatarSynced?.call(widget.service.studentProfile!.avatarUrl);
+        } else {
+          widget.onAvatarSynced?.call(_avatarUrl);
+        }
+        setState(() {
+          _submittingId = false;
+          if (err == null) {
+            _lastSubmittedFeedback =
+                'Submitted cleanly! Waiting for Campus Admin approval in Admin Shield → People & Orgs → ID Verify (or Web /admin).';
+          }
+        });
+      }
     }
-    setState(() => _submittingId = false);
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
+        behavior: SnackBarBehavior.floating,
+        margin: const EdgeInsets.fromLTRB(16, 0, 16, 92),
+        backgroundColor: err == null ? const Color(0xFF047857) : null,
         content: Text(err ??
-            'ID card submitted for OCR extraction & campus admin review.'),
+            'ID card submitted ✓ Queued for Campus Admin review.'),
       ),
     );
   }
@@ -1029,13 +1051,41 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
             const SizedBox(height: 12),
             FilledButton.icon(
               onPressed: _submittingId ? null : _submitIdVerification,
-              icon: const Icon(Icons.verified_user_rounded, size: 17),
+              icon: _submittingId
+                  ? const SizedBox(
+                      width: 15,
+                      height: 15,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.verified_user_rounded, size: 17),
               label: Text(
                 _submittingId
                     ? 'Running OCR & Submitting...'
                     : 'Submit ID for Admin Approval',
               ),
             ),
+            if (_lastSubmittedFeedback != null) ...[
+              const SizedBox(height: 10),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(11),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF10B981).withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: const Color(0xFF10B981).withValues(alpha: 0.4),
+                  ),
+                ),
+                child: Text(
+                  _lastSubmittedFeedback!,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: textMain,
+                  ),
+                ),
+              ),
+            ],
           ],
         );
 

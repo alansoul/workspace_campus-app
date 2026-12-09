@@ -512,6 +512,7 @@ class DriveNoteModel {
   final String fileUrl;
   final int downloads;
   final String authorName;
+  final String category;
 
   const DriveNoteModel({
     required this.id,
@@ -522,6 +523,7 @@ class DriveNoteModel {
     required this.fileUrl,
     this.downloads = 0,
     this.authorName = 'Faculty / Peer',
+    this.category = 'Notes',
   });
 
   DriveNoteModel copyWith({int? downloads}) => DriveNoteModel(
@@ -533,6 +535,7 @@ class DriveNoteModel {
         fileUrl: fileUrl,
         downloads: downloads ?? this.downloads,
         authorName: authorName,
+        category: category,
       );
 
   factory DriveNoteModel.fromJson(Map<String, dynamic> json) {
@@ -540,15 +543,33 @@ class DriveNoteModel {
     final authorName = author is Map<String, dynamic>
         ? (author['fullName'] as String?) ?? 'Faculty / Peer'
         : 'Faculty / Peer';
+    final rawTitle = (json['title'] as String?) ?? 'Study Note';
+    final explicitCat = (json['category'] as String?)?.trim() ?? '';
+    String resolvedCat = explicitCat;
+    if (resolvedCat.isEmpty) {
+      final lower = rawTitle.toLowerCase();
+      if (lower.contains('pyq') || lower.contains('question') || lower.contains('exam')) {
+        resolvedCat = 'Question Papers';
+      } else if (lower.contains('lab') || lower.contains('practical')) {
+        resolvedCat = 'Practicals';
+      } else if (lower.contains('assign') || lower.contains('sheet')) {
+        resolvedCat = 'Assignments';
+      } else if (lower.contains('lec') || lower.contains('slide') || lower.contains('ppt')) {
+        resolvedCat = 'Lectures';
+      } else {
+        resolvedCat = 'Notes';
+      }
+    }
     return DriveNoteModel(
       id: (json['id'] as String?) ?? '',
-      title: (json['title'] as String?) ?? 'Study Note',
+      title: rawTitle,
       subject: (json['subject'] as String?) ?? 'General',
       semester: (json['semester'] as num?)?.toInt() ?? 1,
       branch: (json['branch'] as String?) ?? 'CSE',
       fileUrl: (json['fileUrl'] as String?) ?? '',
       downloads: (json['downloads'] as num?)?.toInt() ?? 0,
       authorName: authorName,
+      category: resolvedCat,
     );
   }
 }

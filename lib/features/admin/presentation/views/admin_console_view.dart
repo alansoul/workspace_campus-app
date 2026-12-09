@@ -46,11 +46,32 @@ class _AdminConsoleViewState extends ConsumerState<AdminConsoleView> {
 
   void _notify(String msg) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        margin: const EdgeInsets.fromLTRB(16, 0, 16, 92),
+        content: Text(msg),
+      ),
+    );
+  }
+
+  int _peopleInitialSubTab = 0;
+
+  void _openIdVerificationsQueue() {
+    setState(() {
+      _peopleInitialSubTab = 3;
+      _section = 4;
+    });
+    ref.read(adminServiceProvider).fetchControlUsers();
   }
 
   void _selectSection(int idx) {
-    setState(() => _section = idx);
+    setState(() {
+      if (idx == 4 && _section != 4) {
+        _peopleInitialSubTab = 0;
+      }
+      _section = idx;
+    });
     final admin = ref.read(adminServiceProvider);
     switch (idx) {
       case 3:
@@ -364,6 +385,11 @@ class _AdminConsoleViewState extends ConsumerState<AdminConsoleView> {
                     background: AdminUiTokens.limeAccent,
                     foreground: AdminUiTokens.inkPrimary,
                   ),
+                  FilledButton.tonalIcon(
+                    onPressed: _openIdVerificationsQueue,
+                    icon: const Icon(Icons.verified_user_outlined, size: 16),
+                    label: const Text('ID Verify Queue'),
+                  ),
                   OutlinedButton.icon(
                     onPressed: () => _refreshAll(admin, academics),
                     icon: const Icon(Icons.refresh_rounded, size: 16),
@@ -437,6 +463,7 @@ class _AdminConsoleViewState extends ConsumerState<AdminConsoleView> {
           admin: admin,
           actorRole: _actorRole,
           onNotify: _notify,
+          initialSubTab: _peopleInitialSubTab,
         );
       case 5:
         return AdminMarketplaceWorkTab(

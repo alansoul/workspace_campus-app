@@ -248,10 +248,10 @@ const List<_CopilotModelOption> _kModelOptions = [
     badge: 'Vision + PDF',
   ),
   _CopilotModelOption(
-    id: 'gemini-2.5-pro',
-    label: 'Gemini 2.5 Pro',
+    id: 'gemini-3.8-flash',
+    label: 'Gemini 3.8 Flash',
     provider: 'gemini',
-    badge: 'Deep Reasoning',
+    badge: 'Live Search',
   ),
   _CopilotModelOption(
     id: 'gemini-2.5-flash-lite',
@@ -917,7 +917,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
 
     final academics = ref.read(academicsServiceProvider);
     final cfg = ref.read(mochiConfigProvider);
-    final promptAct = _triggerPromptMatchedAct(text);
+    _triggerPromptMatchedAct(text);
     final nowStr =
         '${DateTime.now().hour.toString().padLeft(2, '0')}:${DateTime.now().minute.toString().padLeft(2, '0')}';
 
@@ -951,24 +951,43 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
             .map((m) => {'role': m.isUser ? 'user' : 'assistant', 'content': m.text})
             .toList();
 
-        final res = await dio.post<dynamic>(
-          ApiEndpoints.copilotChat,
-          data: {
-            'message': text,
-            'history': historyPayload,
-            'options': {
-              'citations': _includeCitations,
-              'writingStyle': _writingStyle,
-              'model': _selectedModelId,
-              'provider': _selectedProvider,
-              if (_userApiKey.isNotEmpty) 'userApiKey': _userApiKey,
-              'persona': cfg.persona,
-              if (attachedCtx.isNotEmpty) 'attachedContext': attachedCtx,
-              if (sentAttachments.isNotEmpty)
-                'attachments': sentAttachments.map((a) => a.toApiJson()).toList(),
-            },
+        final requestBody = {
+          'message': text,
+          'history': historyPayload,
+          'options': {
+            'citations': _includeCitations,
+            'writingStyle': _writingStyle,
+            'model': _selectedModelId,
+            'provider': _selectedProvider,
+            if (_userApiKey.isNotEmpty) 'userApiKey': _userApiKey,
+            'persona': cfg.persona,
+            if (attachedCtx.isNotEmpty) 'attachedContext': attachedCtx,
+            if (sentAttachments.isNotEmpty)
+              'attachments': sentAttachments.map((a) => a.toApiJson()).toList(),
           },
-        );
+        };
+
+        Response<dynamic> res;
+        try {
+          res = await dio.post<dynamic>(
+            ApiEndpoints.copilotChat,
+            data: requestBody,
+          );
+        } on DioException catch (firstErr) {
+          final status = firstErr.response?.statusCode ?? 0;
+          final isTransient = status == 502 ||
+              status == 503 ||
+              status == 504 ||
+              firstErr.type == DioExceptionType.connectionTimeout ||
+              firstErr.type == DioExceptionType.receiveTimeout;
+          if (!isTransient) rethrow;
+          await Future<void>.delayed(const Duration(milliseconds: 1400));
+          res = await dio.post<dynamic>(
+            ApiEndpoints.copilotChat,
+            data: requestBody,
+          );
+        }
+
         final data = res.data;
         if (data is Map<String, dynamic>) {
           replyText = (data['content'] ?? data['reply'] ?? data['answer'] ?? '').toString();
@@ -982,23 +1001,29 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
           modelUsed = data['activeModel']?.toString();
         }
       } on DioException catch (e) {
-        if (e.response?.statusCode == 404) {
-          final fallback = await dio.post<dynamic>(
-            ApiEndpoints.aiChat,
-            data: {
-              'model': _selectedModelId == 'auto' ? 'gemini-2.5-flash' : _selectedModelId,
-              'thinkingLevel': 'medium',
-              if (attachedCtx.isNotEmpty) 'pageContext': attachedCtx,
-              'messages': _messages
-                  .take(10)
-                  .map((m) => {'role': m.isUser ? 'user' : 'assistant', 'content': m.text})
-                  .toList(),
-            },
-          );
-          final data = fallback.data;
-          if (data is Map<String, dynamic>) {
-            replyText = (data['reply'] ?? data['content'] ?? '').toString();
+        final code = e.response?.statusCode ?? 0;
+        if (code == 404 || code == 502 || code == 503) {
+          try {
+            final fallback = await dio.post<dynamic>(
+              ApiEndpoints.aiChat,
+              data: {
+                'model': _selectedModelId == 'auto' ? 'gemini-2.5-flash' : _selectedModelId,
+                'thinkingLevel': 'medium',
+                if (attachedCtx.isNotEmpty) 'pageContext': attachedCtx,
+                'messages': _messages
+                    .take(10)
+                    .map((m) => {'role': m.isUser ? 'user' : 'assistant', 'content': m.text})
+                    .toList(),
+              },
+            );
+            final data = fallback.data;
+            if (data is Map<String, dynamic>) {
+              replyText = (data['reply'] ?? data['content'] ?? '').toString();
+            }
+          } catch (_) {
+            if (code == 404) rethrow;
           }
+          if (replyText.trim().isEmpty) rethrow;
         } else {
           rethrow;
         }
@@ -1029,14 +1054,47 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
       });
     } catch (err) {
       if (!mounted) return;
+      final isDateQuery = RegExp(
+        r"\b(today'?s date|current date|what date|what day|today is|time now)\b",
+        caseSensitive: false,
+      ).hasMatch(text);
+      String friendlyReply;
+      if (isDateQuery) {
+        final localNow = DateTime.now();
+        const weekdays = [
+          'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'
+        ];
+        const months = [
+          'January', 'February', 'March', 'April', 'May', 'June',
+          'July', 'August', 'September', 'October', 'November', 'December'
+        ];
+        final wd = weekdays[localNow.weekday - 1];
+        final mo = months[localNow.month - 1];
+        friendlyReply =
+            "Today's date is **$wd, $mo ${localNow.day}, ${localNow.year}** (device clock). *(Render backend was waking up from cold sleep — tap send again if you need live server sync.)*";
+      } else {
+        var shortReason = 'Temporary server wake-up or timeout';
+        if (err is DioException) {
+          final code = err.response?.statusCode;
+          if (code != null) {
+            shortReason = 'Server returned HTTP $code (likely cold-booting on Render)';
+          } else if (err.type == DioExceptionType.connectionTimeout ||
+              err.type == DioExceptionType.receiveTimeout) {
+            shortReason = 'Connection timed out while backend was waking up';
+          } else if (err.message != null && err.message!.trim().isNotEmpty) {
+            shortReason = err.message!.split('\n').first.trim();
+          }
+        }
+        friendlyReply =
+            'Atlas AI is temporarily unreachable ($shortReason). Please retry in a few seconds.';
+      }
       setState(() {
-        _mood = MochiMood.alert;
+        _mood = isDateQuery ? MochiMood.happy : MochiMood.alert;
         _messages.add(
           _CopilotMsg(
             id: 'e-${DateTime.now().millisecondsSinceEpoch}',
             isUser: false,
-            text:
-                'Could not reach Atlas AI backend (${promptAct.icon} $err). Verify your session or API connection and try again.',
+            text: friendlyReply,
             timestamp: 'Now',
           ),
         );
