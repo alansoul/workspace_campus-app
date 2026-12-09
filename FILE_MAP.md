@@ -7,6 +7,7 @@
 
 | Status | File | What It Is For |
 | :--- | :--- | :--- |
+| `✏️ Edited` | [`lib/core/utils/external_url_helper.dart`](./lib/core/utils/external_url_helper.dart) | ✅ Dart module |
 | `✏️ Edited` | [`lib/core/constants/api_endpoints.dart`](./lib/core/constants/api_endpoints.dart) | ✅ Backend base URL & auth/university API routes |
 | `✏️ Edited` | [`lib/features/auth/data/auth_repository.dart`](./lib/features/auth/data/auth_repository.dart) | ✅ Connects Auth API endpoints to secure storage |
 | `✏️ Edited` | [`lib/features/auth/data/services/auth_api_service.dart`](./lib/features/auth/data/services/auth_api_service.dart) | ✅ Login, register, OTP, password reset & domain check calls |
@@ -18,7 +19,6 @@
 | `✏️ Edited` | [`lib/features/academics/presentation/screens/campus_academics_screen.dart`](./lib/features/academics/presentation/screens/campus_academics_screen.dart) | 🎨 Screen UI (CampusAcademicsScreen) |
 | `✏️ Edited` | [`lib/features/academics/presentation/widgets/academics_dialogs.dart`](./lib/features/academics/presentation/widgets/academics_dialogs.dart) | 🎨 UI widget |
 | `✏️ Edited` | [`lib/features/chat/data/services/chat_service.dart`](./lib/features/chat/data/services/chat_service.dart) | ✅ Service (ChatService) |
-| `✏️ Edited` | [`lib/features/academics/data/models/academics_models.dart`](./lib/features/academics/data/models/academics_models.dart) | ✅ Model |
 
 ---
 
@@ -69,7 +69,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │           ├── academic_whatsapp_and_lostfound_widgets.dart   # 🎨 UI widget [Edited]
 │   │   │           ├── academics_dialogs.dart         # 🎨 UI widget [Edited]
 │   │   │           ├── academics_extended_views.dart  # 🎨 UI widget (_EmptyStateCard) [Edited]
-│   │   │           ├── academics_sidebar_sections.dart   # 🎨 Academic Hub Overview Bento — Clean summary + quick-launch tiles [Edited]
+│   │   │           ├── academics_sidebar_sections.dart   # 🎨 Academic Hub Overview Bento — Clean summary + quick-launch tiles
 │   │   │           └── student_profile_full_view.dart   # 🎨 Complete 10-Section University Student Identity & Portfolio View (Mobile & Desktop) [Edited]
 │   │   ├── admin/                                     # Feature module folder
 │   │   │   ├── data/                                  # Data layer

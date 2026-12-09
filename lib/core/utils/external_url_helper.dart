@@ -1,7 +1,10 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../constants/api_endpoints.dart';
+import '../storage/secure_storage_service.dart';
 import 'file_download_helper.dart';
 
 const _placeholderFragments = [
@@ -45,10 +48,38 @@ Future<bool> openExternalUrlSafely(
     return false;
   }
 
-  final normalized =
-      (trimmed.startsWith('http://') || trimmed.startsWith('https://'))
-      ? trimmed
-      : 'https://$trimmed';
+  var normalized = trimmed.startsWith('/api/')
+      ? '${ApiEndpoints.socketUrl}$trimmed'
+      : trimmed.startsWith('/')
+          ? '${ApiEndpoints.baseUrl}$trimmed'
+          : (trimmed.startsWith('http://') || trimmed.startsWith('https://'))
+              ? trimmed
+              : 'https://$trimmed';
+
+  final lower = normalized.toLowerCase();
+  if ((lower.contains('res.cloudinary.com/') || lower.contains('cloudinary.com/')) &&
+      (lower.contains('.pdf') || lower.contains('/raw/upload/'))) {
+    normalized =
+        '${ApiEndpoints.socketUrl}/api/chat/proxy-file?url=${Uri.encodeQueryComponent(normalized)}';
+  }
+
+  if ((normalized.contains('/api/chat/files/') ||
+          normalized.contains('/api/chat/proxy-file')) &&
+      !normalized.contains('token=')) {
+    try {
+      final token = await SecureStorageService(
+        const FlutterSecureStorage(
+          aOptions: AndroidOptions(encryptedSharedPreferences: true),
+          iOptions: IOSOptions(accessibility: KeychainAccessibility.first_unlock),
+        ),
+      ).getAccessToken();
+      if (token != null && token.trim().isNotEmpty) {
+        final sep = normalized.contains('?') ? '&' : '?';
+        normalized = '$normalized${sep}token=${Uri.encodeQueryComponent(token.trim())}';
+      }
+    } catch (_) {}
+  }
+
   final uri = Uri.tryParse(normalized);
   if (uri == null ||
       (uri.scheme != 'http' && uri.scheme != 'https') ||
@@ -121,7 +152,10 @@ Future<bool> downloadCampusFileSafely(
     // Fall back to direct ?download=1 browser download below
   }
 
-  final downloadUrl = trimmed.contains('/api/chat/files/')
+  final isProxyOrFile =
+      trimmed.contains('/api/chat/files/') ||
+      trimmed.contains('/api/chat/proxy-file');
+  final downloadUrl = isProxyOrFile
       ? (trimmed.contains('?') ? '$trimmed&download=1' : '$trimmed?download=1')
       : trimmed;
   if (!context.mounted) return false;
