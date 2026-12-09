@@ -7,18 +7,18 @@
 
 | Status | File | What It Is For |
 | :--- | :--- | :--- |
+| `✏️ Edited` | [`lib/core/constants/api_endpoints.dart`](../lib/core/constants/api_endpoints.dart) | ✅ Backend base URL & auth/university API routes |
+| `✏️ Edited` | [`lib/features/auth/data/auth_repository.dart`](../lib/features/auth/data/auth_repository.dart) | ✅ Connects Auth API endpoints to secure storage |
+| `✏️ Edited` | [`lib/features/auth/data/services/auth_api_service.dart`](../lib/features/auth/data/services/auth_api_service.dart) | ✅ Login, register, OTP, password reset & domain check calls |
+| `✏️ Edited` | [`lib/features/auth/presentation/controllers/auth_controller.dart`](../lib/features/auth/presentation/controllers/auth_controller.dart) | ✅ Multi-step AuthController & AuthFlowController |
+| `✏️ Edited` | [`lib/features/settings/presentation/screens/mochi_settings_screen.dart`](../lib/features/settings/presentation/screens/mochi_settings_screen.dart) | 🎨 Screen UI (MochiSettingsScreen) |
+| `🆕 New` | [`lib/features/settings/presentation/widgets/account_linking_card.dart`](../lib/features/settings/presentation/widgets/account_linking_card.dart) | 🎨 UI widget (AccountLinkingCard) |
+| `✏️ Edited` | [`test/widget_test.dart`](../test/widget_test.dart) | 🧪 App boot & login screen smoke tests |
 | `✏️ Edited` | [`lib/features/academics/data/services/academics_service.dart`](../lib/features/academics/data/services/academics_service.dart) | ✅ Service (AcademicsService) |
 | `✏️ Edited` | [`lib/features/academics/presentation/screens/campus_academics_screen.dart`](../lib/features/academics/presentation/screens/campus_academics_screen.dart) | 🎨 Screen UI (CampusAcademicsScreen) |
 | `✏️ Edited` | [`lib/features/academics/presentation/widgets/academics_dialogs.dart`](../lib/features/academics/presentation/widgets/academics_dialogs.dart) | 🎨 UI widget |
 | `✏️ Edited` | [`lib/features/chat/data/services/chat_service.dart`](../lib/features/chat/data/services/chat_service.dart) | ✅ Service (ChatService) |
 | `✏️ Edited` | [`lib/features/academics/data/models/academics_models.dart`](../lib/features/academics/data/models/academics_models.dart) | ✅ Model |
-| `✏️ Edited` | [`lib/features/academics/presentation/widgets/academics_extended_views.dart`](../lib/features/academics/presentation/widgets/academics_extended_views.dart) | 🎨 UI widget (_EmptyStateCard) |
-| `✏️ Edited` | [`lib/features/academics/presentation/widgets/student_profile_full_view.dart`](../lib/features/academics/presentation/widgets/student_profile_full_view.dart) | 🎨 Complete 10-Section University Student Identity & Portfolio View (Mobile & Desktop) |
-| `✏️ Edited` | [`lib/features/admin/presentation/views/admin_console_view.dart`](../lib/features/admin/presentation/views/admin_console_view.dart) | 🎨 Widget (AdminConsoleView) |
-| `✏️ Edited` | [`lib/features/admin/presentation/views/admin_people_orgs_tab.dart`](../lib/features/admin/presentation/views/admin_people_orgs_tab.dart) | 🎨 Widget (AdminPeopleOrgsTab) |
-| `✏️ Edited` | [`lib/features/copilot/presentation/screens/atlas_copilot_screen.dart`](../lib/features/copilot/presentation/screens/atlas_copilot_screen.dart) | 🎨 Screen UI (AtlasSidebarSection) |
-| `✏️ Edited` | [`test/academics_fixes_test.dart`](../test/academics_fixes_test.dart) | 🧪 Tests |
-| `✏️ Edited` | [`lib/core/utils/external_url_helper.dart`](../lib/core/utils/external_url_helper.dart) | ✅ Dart module |
 
 ---
 
@@ -74,7 +74,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   ├── admin/                                     # Feature module folder
 │   │   │   ├── data/                                  # Data layer
 │   │   │   │   └── services/                          # API & platform services
-│   │   │   │       └── admin_service.dart             # ✅ Service (AdminUserRow) [Edited]
+│   │   │   │       └── admin_service.dart             # ✅ Service (AdminUserRow)
 │   │   │   └── presentation/                          # UI presentation layer
 │   │   │       └── views/                             # Feature module folder
 │   │   │           ├── admin_console_view.dart        # 🎨 Widget (AdminConsoleView) [Edited]
@@ -89,14 +89,14 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │   │   │   ├── auth_models.dart               # ✅ Domain resolution, OTP & onboarding payloads
 │   │   │   │   │   └── user_model.dart                # ✅ Campus UserModel (role, university, profile)
 │   │   │   │   ├── services/                          # REST auth service & platform-safe Google OAuth
-│   │   │   │   │   ├── auth_api_service.dart          # ✅ Login, register, OTP, password reset & domain check calls
+│   │   │   │   │   ├── auth_api_service.dart          # ✅ Login, register, OTP, password reset & domain check calls [Edited]
 │   │   │   │   │   ├── google_oauth_service_io.dart   # ✅ Android deep-link & Windows loopback Google OAuth
 │   │   │   │   │   ├── google_oauth_service_stub.dart   # ✅ Flutter Web redirect Google OAuth
 │   │   │   │   │   └── google_oauth_service.dart      # ✅ Cross-platform Google OAuth entry export
-│   │   │   │   └── auth_repository.dart               # ✅ Connects Auth API endpoints to secure storage
+│   │   │   │   └── auth_repository.dart               # ✅ Connects Auth API endpoints to secure storage [Edited]
 │   │   │   └── presentation/                          # Auth controllers, screen & UI widgets
 │   │   │       ├── controllers/                       # Riverpod auth state management
-│   │   │       │   └── auth_controller.dart           # ✅ Multi-step AuthController & AuthFlowController
+│   │   │       │   └── auth_controller.dart           # ✅ Multi-step AuthController & AuthFlowController [Edited]
 │   │   │       ├── screens/                           # Auth screens
 │   │   │       │   └── login_screen.dart              # 🎨 Main Auth card, OTP/Reset views & Desktop split showcase
 │   │   │       └── widgets/                           # Auth UI components
@@ -172,8 +172,10 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │           └── workflow_v2_panels.dart        # 🎨 Unified Upwork × Fiverr Mobile V2 Panel:
 │   │   └── settings/                                  # Feature module folder
 │   │       └── presentation/                          # UI presentation layer
-│   │           └── screens/                           # 🎨 Screen UI pages
-│   │               └── mochi_settings_screen.dart     # 🎨 Screen UI (MochiSettingsScreen)
+│   │           ├── screens/                           # 🎨 Screen UI pages
+│   │           │   └── mochi_settings_screen.dart     # 🎨 Screen UI (MochiSettingsScreen) [Edited]
+│   │           └── widgets/                           # 🎨 Reusable UI widgets
+│   │               └── account_linking_card.dart      # 🎨 UI widget (AccountLinkingCard) [New]
 │   ├── shared/                                        # Shared UI components used across screens
 │   │   └── widgets/                                   # Reusable UI widgets
 │   │       ├── interactive_spline_chart.dart          # 🎨 GPU-accelerated 60/120fps Interactive Smooth Bezier Area + Pillar Bar Chart.
@@ -203,8 +205,8 @@ campus_mobile/                                         # Flutter multi-platform 
 │   ├── freelance_screen_test.dart                     # 🧪 Tests
 │   ├── location_sharing_test.dart                     # 🧪 Tests
 │   ├── mochi_settings_test.dart                       # 🧪 Tests
-│   ├── university_pastel_test.dart                    # 🧪 Tests (_StudentFakeAuthRepo) [Edited]
-│   └── widget_test.dart                               # 🧪 App boot & login screen smoke tests
+│   ├── university_pastel_test.dart                    # 🧪 Tests (_StudentFakeAuthRepo)
+│   └── widget_test.dart                               # 🧪 App boot & login screen smoke tests [Edited]
 ├── docs/                                              # 📘 Guides & this auto-filtered structure map
 │   ├── adr/                                           # Feature module folder
 │   │   └── README.md                                  # 📘 Doc: Architecture Decision Records (`campus_mobile`)
@@ -235,7 +237,7 @@ campus_mobile/                                         # Flutter multi-platform 
 ```
 
 > **⬜ Empty scaffold folders (auto-expand as soon as you add a `.dart` file inside):**  
-> `app, core/config, core/platform, core/realtime, core/responsive, features/academics/data/repositories, features/academics/presentation/controllers, features/admin/data/models, features/admin/data/repositories, features/admin/presentation/controllers, features/admin/presentation/screens, features/admin/presentation/widgets, features/chat/data/repositories, features/chat/presentation/controllers, features/copilot/data/repositories, features/copilot/data/services, features/copilot/presentation/controllers, features/dashboard/data, features/dashboard/presentation/controllers, features/freelance/data/repositories, features/freelance/presentation/controllers, features/settings/data, features/settings/presentation/controllers, features/settings/presentation/widgets`
+> `app, core/config, core/platform, core/realtime, core/responsive, features/academics/data/repositories, features/academics/presentation/controllers, features/admin/data/models, features/admin/data/repositories, features/admin/presentation/controllers, features/admin/presentation/screens, features/admin/presentation/widgets, features/chat/data/repositories, features/chat/presentation/controllers, features/copilot/data/repositories, features/copilot/data/services, features/copilot/presentation/controllers, features/dashboard/data, features/dashboard/presentation/controllers, features/freelance/data/repositories, features/freelance/presentation/controllers, features/settings/data, features/settings/presentation/controllers`
 
 ---
 

@@ -92,6 +92,24 @@ class AuthController extends StateNotifier<AsyncValue<UserModel?>> {
     }
   }
 
+  Future<UserModel> verifyLinkCampus({
+    required String institutionalEmail,
+    required String otp,
+  }) async {
+    final user = await _repo.verifyLinkCampus(
+      institutionalEmail: institutionalEmail,
+      otp: otp,
+    );
+    state = AsyncValue.data(user);
+    return user;
+  }
+
+  Future<UserModel> unlinkCampus() async {
+    final user = await _repo.unlinkCampus();
+    state = AsyncValue.data(user);
+    return user;
+  }
+
   Future<void> login(String email, String password) async {
     final user = await _repo.login(email: email, password: password);
     state = AsyncValue.data(user);

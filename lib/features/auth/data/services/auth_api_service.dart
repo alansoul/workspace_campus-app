@@ -189,6 +189,70 @@ class AuthApiService {
     await _dio.post<void>(ApiEndpoints.logout);
   }
 
+  Future<Map<String, dynamic>> requestLinkCampus(
+    String institutionalEmail,
+  ) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      ApiEndpoints.campusLinkRequest,
+      data: {'institutionalEmail': institutionalEmail.trim().toLowerCase()},
+    );
+    return response.data ?? <String, dynamic>{};
+  }
+
+  Future<Map<String, dynamic>> verifyLinkCampus({
+    required String institutionalEmail,
+    required String otp,
+  }) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      ApiEndpoints.campusLinkVerify,
+      data: {
+        'institutionalEmail': institutionalEmail.trim().toLowerCase(),
+        'otp': otp.trim(),
+      },
+    );
+    return response.data ?? <String, dynamic>{};
+  }
+
+  Future<Map<String, dynamic>> unlinkCampus() async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      ApiEndpoints.campusUnlink,
+    );
+    return response.data ?? <String, dynamic>{};
+  }
+
+  Future<Map<String, dynamic>> listLinkedEmails() async {
+    final response = await _dio.get<Map<String, dynamic>>(
+      ApiEndpoints.linkedEmails,
+    );
+    return response.data ?? <String, dynamic>{};
+  }
+
+  Future<Map<String, dynamic>> requestAddLinkedEmail(String email) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      ApiEndpoints.linkedEmailsRequest,
+      data: {'email': email.trim().toLowerCase()},
+    );
+    return response.data ?? <String, dynamic>{};
+  }
+
+  Future<Map<String, dynamic>> verifyAddLinkedEmail({
+    required String email,
+    required String otp,
+  }) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      ApiEndpoints.linkedEmailsVerify,
+      data: {'email': email.trim().toLowerCase(), 'otp': otp.trim()},
+    );
+    return response.data ?? <String, dynamic>{};
+  }
+
+  Future<Map<String, dynamic>> removeLinkedEmail(String emailId) async {
+    final response = await _dio.delete<Map<String, dynamic>>(
+      ApiEndpoints.removeLinkedEmail(emailId),
+    );
+    return response.data ?? <String, dynamic>{};
+  }
+
   /// Extracts readable error text from NestJS JSON responses or Dio failures.
   static String extractErrorMessage(
     Object error, {

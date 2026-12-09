@@ -210,6 +210,22 @@ class AuthRepository {
     return null;
   }
 
+  Future<UserModel> verifyLinkCampus({
+    required String institutionalEmail,
+    required String otp,
+  }) async {
+    final data = await _api.verifyLinkCampus(
+      institutionalEmail: institutionalEmail,
+      otp: otp,
+    );
+    return _persistSessionFromPayload(data);
+  }
+
+  Future<UserModel> unlinkCampus() async {
+    final data = await _api.unlinkCampus();
+    return _persistSessionFromPayload(data);
+  }
+
   Future<void> logout() async {
     try {
       await _api.logout();

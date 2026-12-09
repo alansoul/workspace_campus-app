@@ -5,6 +5,7 @@ import 'package:campus_mobile/core/theme/app_theme.dart';
 import 'package:campus_mobile/shared/widgets/obsidian_moon_toggle.dart';
 import '../../../copilot/data/models/mochi_settings.dart';
 import '../../../copilot/presentation/widgets/mochi_avatar_widget.dart';
+import '../widgets/account_linking_card.dart';
 
 class MochiSettingsScreen extends ConsumerWidget {
   const MochiSettingsScreen({super.key});
@@ -163,6 +164,8 @@ class MochiSettingsScreen extends ConsumerWidget {
           ),
 
           const SizedBox(height: 16),
+
+          const AccountLinkingCard(),
 
           // Theme & Obsidian Chrome Toggle Studio
           Card(

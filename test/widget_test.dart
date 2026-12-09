@@ -24,6 +24,16 @@ class FakeAuthRepository implements AuthRepository {
   void cancelGoogleSignIn() {}
 
   @override
+  Future<UserModel> verifyLinkCampus({
+    required String institutionalEmail,
+    required String otp,
+  }) =>
+      throw UnimplementedError();
+
+  @override
+  Future<UserModel> unlinkCampus() => throw UnimplementedError();
+
+  @override
   Future<void> logout() async {}
 
   @override
