@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,6 +7,7 @@ import '../../../../core/utils/external_url_helper.dart';
 import '../../../../shared/widgets/interactive_spline_chart.dart';
 import '../../../../shared/widgets/pastel_bento_widgets.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
+import '../../../chat/data/services/chat_service.dart';
 import '../../data/models/academics_models.dart';
 import '../../data/services/academics_service.dart';
 import '../widgets/academic_whatsapp_and_lostfound_widgets.dart';
@@ -28,17 +30,50 @@ class CampusAcademicsScreen extends ConsumerStatefulWidget {
       _CampusAcademicsScreenState();
 }
 
-class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
-  static const _branches = ['CSE', 'ECE', 'DSAI', 'MECH'];
+class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen>
+    with WidgetsBindingObserver {
+  static const _branches = ['CSE', 'ECE', 'AIML', 'DSAI', 'MECH'];
   static const _batches = ['All', 'Batch A', 'Batch B', 'Lab B1', 'Lab B2'];
 
   late int _activeTab;
   int? _selectedDayIndex;
+  StreamSubscription<Map<String, dynamic>>? _timetableSub;
 
   @override
   void initState() {
     super.initState();
     _activeTab = widget.initialTab;
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _timetableSub =
+          ref.read(chatServiceProvider).timetableUpdatedStream.listen((event) {
+        if (!mounted) return;
+        final svc = ref.read(academicsServiceProvider);
+        final evtBranch = event['branch']?.toString().trim().toUpperCase();
+        final evtSem = (event['semester'] as num?)?.toInt();
+        if (evtBranch == null ||
+            evtBranch.isEmpty ||
+            (evtBranch == svc.selectedBranch.toUpperCase() &&
+                (evtSem == null || evtSem == svc.selectedSemester))) {
+          svc.fetchAll();
+        }
+      });
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      ref.read(academicsServiceProvider).fetchAll();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _timetableSub?.cancel();
+    super.dispose();
   }
 
   void _openQuickCreateMenu(AcademicsService service) {
@@ -444,7 +479,9 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
                 Expanded(
                   child: DropdownButtonFormField<String>(
                     isExpanded: true,
-                    initialValue: service.selectedBranch,
+                    initialValue: _branches.contains(service.selectedBranch)
+                        ? service.selectedBranch
+                        : 'CSE',
                     items: _branches
                         .map((b) => DropdownMenuItem(
                               value: b,
@@ -738,10 +775,26 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen> {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  FilledButton.tonalIcon(
-                    onPressed: () => showAddTimetableSlotDialog(context, service),
-                    icon: const Icon(Icons.add_rounded, size: 16),
-                    label: const Text('Add Slot', style: TextStyle(fontSize: 12)),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      if ((user?.role ?? '').toUpperCase() == 'ADMIN')
+                        OutlinedButton.icon(
+                          onPressed: () =>
+                              showUploadTimetablePdfDialog(context, service),
+                          icon: const Icon(Icons.upload_file_rounded, size: 15),
+                          label: const Text('PDF Sync',
+                              style: TextStyle(fontSize: 12)),
+                        ),
+                      FilledButton.tonalIcon(
+                        onPressed: () =>
+                            showAddTimetableSlotDialog(context, service),
+                        icon: const Icon(Icons.add_rounded, size: 16),
+                        label: const Text('Add Slot',
+                            style: TextStyle(fontSize: 12)),
+                      ),
+                    ],
                   ),
                 ],
               ),

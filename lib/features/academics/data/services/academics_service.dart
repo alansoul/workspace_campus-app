@@ -901,6 +901,69 @@ class AcademicsService extends ChangeNotifier {
     }
   }
 
+  /// Extracts a timetable PDF/PNG via Gemini AI Vision OCR and persists both
+  /// the weekly Timetable and SubjectCatalog in PostgreSQL so Web, Mobile, and Desktop sync together.
+  Future<String?> importAndDeployTimetableDocument({
+    required String fileBase64,
+    required String mimeType,
+    required String branch,
+    required int semester,
+    String batch = 'All',
+  }) async {
+    try {
+      final parseRes = await dio.post<dynamic>(
+        '${ApiEndpoints.timetable}/parse-document',
+        options: Options(receiveTimeout: const Duration(seconds: 35)),
+        data: {
+          'fileBase64': fileBase64,
+          'mimeType': mimeType,
+          'branch': branch,
+          'semester': semester,
+          'batch': batch,
+        },
+      );
+      final raw = parseRes.data;
+      if (raw is! Map<String, dynamic> || raw['success'] != true) {
+        final serverErr = raw is Map<String, dynamic>
+            ? (raw['error'] ?? raw['message'])?.toString()
+            : null;
+        return serverErr?.isNotEmpty == true
+            ? serverErr
+            : 'Could not extract timetable structure from this file.';
+      }
+      final payload =
+          raw['data'] is Map<String, dynamic> ? raw['data'] as Map<String, dynamic> : raw;
+      final schedule = payload['timetable'];
+      if (schedule is! List || schedule.isEmpty) {
+        return 'No schedule periods were found in the uploaded document.';
+      }
+      final subjects = payload['subjects'] is List ? payload['subjects'] as List : const [];
+      final resolvedRoom = payload['roomNo']?.toString() ?? roomNo;
+      final resolvedDate = payload['effectiveDate']?.toString() ?? '';
+
+      await dio.post<dynamic>(
+        ApiEndpoints.timetable,
+        data: {
+          'branch': branch,
+          'semester': semester,
+          if (batch != 'All') 'batch': batch,
+          'schedule': schedule,
+          if (subjects.isNotEmpty) 'subjects': subjects,
+          if (resolvedRoom.isNotEmpty) 'roomNo': resolvedRoom,
+          if (resolvedDate.isNotEmpty) 'effectiveDate': resolvedDate,
+        },
+      );
+
+      selectedBranch = branch;
+      selectedSemester = semester;
+      selectedBatch = batch;
+      await fetchAll();
+      return null;
+    } catch (e) {
+      return _extractDioError(e, 'Failed to parse or deploy timetable PDF.');
+    }
+  }
+
   // --- GOOGLE GMAIL & DRIVE OAUTH (INSTITUTIONAL DOMAIN LOCKED) ---
   Future<String?> getGmailConnectUrl({String returnTo = 'mobile'}) async {
     try {

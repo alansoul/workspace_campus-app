@@ -1159,3 +1159,138 @@ Future<void> showCreateFacultyDialog(
   hoursCtrl.dispose();
   emailCtrl.dispose();
 }
+
+Future<void> showUploadTimetablePdfDialog(
+  BuildContext context,
+  AcademicsService service,
+) async {
+  String branch = ['CSE', 'ECE', 'AIML', 'DSAI', 'MECH']
+          .contains(service.selectedBranch.toUpperCase())
+      ? service.selectedBranch.toUpperCase()
+      : 'CSE';
+  int semester = service.selectedSemester;
+  String batch = service.selectedBatch;
+  String? pickedName;
+  String? pickedDataUrl;
+  String pickedMime = 'application/pdf';
+
+  String inferBranch(String name, String fallback) {
+    final up = name.toUpperCase();
+    if (up.contains('AIML') || up.contains('AI-ML')) return 'AIML';
+    if (up.contains('DSAI')) return 'DSAI';
+    if (up.contains('ECE')) return 'ECE';
+    if (up.contains('MECH')) return 'MECH';
+    if (up.contains('CSE')) return 'CSE';
+    return fallback;
+  }
+
+  await _showFormDialog(
+    context: context,
+    title: 'Deploy Timetable (PDF / OCR)',
+    submitLabel: 'Extract & Sync to DB',
+    bodyBuilder: (ctx, setDialogState) => Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DropdownButtonFormField<String>(
+          initialValue: branch,
+          decoration: const InputDecoration(labelText: 'Target Branch'),
+          items: const ['CSE', 'ECE', 'AIML', 'DSAI', 'MECH']
+              .map((b) => DropdownMenuItem(value: b, child: Text(b)))
+              .toList(),
+          onChanged: (v) {
+            if (v != null) setDialogState(() => branch = v);
+          },
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: DropdownButtonFormField<int>(
+                initialValue: semester,
+                decoration: const InputDecoration(labelText: 'Semester'),
+                items: List.generate(8, (i) => i + 1)
+                    .map((s) => DropdownMenuItem(value: s, child: Text('Sem $s')))
+                    .toList(),
+                onChanged: (v) {
+                  if (v != null) setDialogState(() => semester = v);
+                },
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: DropdownButtonFormField<String>(
+                initialValue: ['All', 'Batch A', 'Batch B', 'Lab B1', 'Lab B2'].contains(batch)
+                    ? batch
+                    : 'All',
+                decoration: const InputDecoration(labelText: 'Batch'),
+                items: const ['All', 'Batch A', 'Batch B', 'Lab B1', 'Lab B2']
+                    .map((b) => DropdownMenuItem(value: b, child: Text(b)))
+                    .toList(),
+                onChanged: (v) {
+                  if (v != null) setDialogState(() => batch = v);
+                },
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          onPressed: () async {
+            final picked = await pickDeviceFile(
+              dialogTitle: 'Select Timetable PDF or Image',
+              extensions: const ['pdf', 'png', 'jpg', 'jpeg'],
+            );
+            if (picked == null) return;
+            if (picked.sizeBytes > 9 * 1024 * 1024) {
+              if (ctx.mounted) {
+                ScaffoldMessenger.of(ctx).showSnackBar(
+                  const SnackBar(
+                    content: Text('File too large (max 9 MB). Please choose a smaller PDF or image.'),
+                  ),
+                );
+              }
+              return;
+            }
+            final lower = picked.name.toLowerCase();
+            final resolvedMime = lower.endsWith('.png')
+                ? 'image/png'
+                : (lower.endsWith('.jpg') || lower.endsWith('.jpeg'))
+                    ? 'image/jpeg'
+                    : 'application/pdf';
+            final dataUrl =
+                'data:$resolvedMime;base64,${base64Encode(picked.bytes)}';
+            setDialogState(() {
+              pickedName = picked.name;
+              pickedDataUrl = dataUrl;
+              pickedMime = resolvedMime;
+              branch = inferBranch(picked.name, branch);
+            });
+          },
+          icon: const Icon(Icons.upload_file_rounded, size: 18),
+          label: Text(
+            pickedName != null ? 'Selected: $pickedName ✓' : 'Pick Timetable PDF / Image *',
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        const SizedBox(height: 8),
+        const Text(
+          'Gemini Vision extracts classes, faculty & credits and syncs Web, Mobile & Desktop automatically.',
+          style: TextStyle(fontSize: 11.5),
+        ),
+      ],
+    ),
+    onSubmit: () async {
+      if (pickedDataUrl == null || pickedDataUrl!.isEmpty) {
+        return 'Select a timetable PDF or image first.';
+      }
+      return service.importAndDeployTimetableDocument(
+        fileBase64: pickedDataUrl!,
+        mimeType: pickedMime,
+        branch: branch,
+        semester: semester,
+        batch: batch,
+      );
+    },
+  );
+}
