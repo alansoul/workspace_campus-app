@@ -32,6 +32,9 @@ class ChatService extends ChangeNotifier {
   Timer? _draftTimer;
   final Map<String, Timer> _typingExpiryTimers = {};
   final Set<String> _markedReadIds = {};
+  final _timetableUpdatedCtrl = StreamController<Map<String, dynamic>>.broadcast();
+  Stream<Map<String, dynamic>> get timetableUpdatedStream =>
+      _timetableUpdatedCtrl.stream;
   static final Random _secureRandom = Random.secure();
 
   List<ChatChannelModel> channels = const [];
@@ -752,6 +755,15 @@ class ChatService extends ChangeNotifier {
         );
       }).toList();
       _safeNotify();
+    });
+
+    socket.on('timetable:updated', (data) {
+      if (_disposed) return;
+      if (data is Map<String, dynamic>) {
+        _timetableUpdatedCtrl.add(Map<String, dynamic>.from(data));
+      } else {
+        _timetableUpdatedCtrl.add(const <String, dynamic>{});
+      }
     });
   }
 
@@ -3714,6 +3726,7 @@ class ChatService extends ChangeNotifier {
       timer.cancel();
     }
     _typingExpiryTimers.clear();
+    _timetableUpdatedCtrl.close();
     _socket?.dispose();
     _socket = null;
     super.dispose();

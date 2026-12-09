@@ -7,8 +7,11 @@
 
 | Status | File | What It Is For |
 | :--- | :--- | :--- |
-| `✏️ Edited` | [`lib/features/academics/data/models/academics_models.dart`](../lib/features/academics/data/models/academics_models.dart) | ✅ Model |
 | `✏️ Edited` | [`lib/features/academics/data/services/academics_service.dart`](../lib/features/academics/data/services/academics_service.dart) | ✅ Service (AcademicsService) |
+| `✏️ Edited` | [`lib/features/academics/presentation/screens/campus_academics_screen.dart`](../lib/features/academics/presentation/screens/campus_academics_screen.dart) | 🎨 Screen UI (CampusAcademicsScreen) |
+| `✏️ Edited` | [`lib/features/academics/presentation/widgets/academics_dialogs.dart`](../lib/features/academics/presentation/widgets/academics_dialogs.dart) | 🎨 UI widget |
+| `✏️ Edited` | [`lib/features/chat/data/services/chat_service.dart`](../lib/features/chat/data/services/chat_service.dart) | ✅ Service (ChatService) |
+| `✏️ Edited` | [`lib/features/academics/data/models/academics_models.dart`](../lib/features/academics/data/models/academics_models.dart) | ✅ Model |
 | `✏️ Edited` | [`lib/features/academics/presentation/widgets/academics_extended_views.dart`](../lib/features/academics/presentation/widgets/academics_extended_views.dart) | 🎨 UI widget (_EmptyStateCard) |
 | `✏️ Edited` | [`lib/features/academics/presentation/widgets/student_profile_full_view.dart`](../lib/features/academics/presentation/widgets/student_profile_full_view.dart) | 🎨 Complete 10-Section University Student Identity & Portfolio View (Mobile & Desktop) |
 | `✏️ Edited` | [`lib/features/admin/presentation/views/admin_console_view.dart`](../lib/features/admin/presentation/views/admin_console_view.dart) | 🎨 Widget (AdminConsoleView) |
@@ -16,9 +19,6 @@
 | `✏️ Edited` | [`lib/features/copilot/presentation/screens/atlas_copilot_screen.dart`](../lib/features/copilot/presentation/screens/atlas_copilot_screen.dart) | 🎨 Screen UI (AtlasSidebarSection) |
 | `✏️ Edited` | [`test/academics_fixes_test.dart`](../test/academics_fixes_test.dart) | 🧪 Tests |
 | `✏️ Edited` | [`lib/core/utils/external_url_helper.dart`](../lib/core/utils/external_url_helper.dart) | ✅ Dart module |
-| `🆕 New` | [`lib/core/utils/file_download_helper.dart`](../lib/core/utils/file_download_helper.dart) | ✅ Dart module |
-| `🆕 New` | [`lib/core/utils/file_download_helper_io.dart`](../lib/core/utils/file_download_helper_io.dart) | ✅ Dart module |
-| `🆕 New` | [`lib/core/utils/file_download_helper_stub.dart`](../lib/core/utils/file_download_helper_stub.dart) | ✅ Dart module |
 
 ---
 
@@ -44,9 +44,9 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   ├── theme/                                     # Feature module folder
 │   │   │   └── app_theme.dart                         # ✅ Dart module (ObsidianToggleAccent)
 │   │   └── utils/                                     # Feature module folder
-│   │       ├── device_file_picker_helper_io.dart      # ✅ Dart module [New]
-│   │       ├── device_file_picker_helper_stub.dart    # ✅ Dart module (PickedDeviceFile) [New]
-│   │       ├── device_file_picker_helper.dart         # ✅ Dart module [New]
+│   │       ├── device_file_picker_helper_io.dart      # ✅ Dart module
+│   │       ├── device_file_picker_helper_stub.dart    # ✅ Dart module (PickedDeviceFile)
+│   │       ├── device_file_picker_helper.dart         # ✅ Dart module
 │   │       ├── device_location_helper_io.dart         # ✅ Dart module
 │   │       ├── device_location_helper_stub.dart       # ✅ Dart module (PlatformLocationResult)
 │   │       ├── device_location_helper.dart            # ✅ Dart module (DeviceLocationFix)
@@ -112,21 +112,21 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   ├── chat/                                      # Feature module folder
 │   │   │   ├── data/                                  # Data layer
 │   │   │   │   ├── models/                            # Data models
-│   │   │   │   │   └── chat_models.dart               # ✅ Model (ChatSenderModel) [Edited]
+│   │   │   │   │   └── chat_models.dart               # ✅ Model (ChatSenderModel)
 │   │   │   │   └── services/                          # API & platform services
 │   │   │   │       ├── chat_service.dart              # ✅ Service (ChatService) [Edited]
 │   │   │   │       └── rtc_provider_adapter.dart      # ✅ Dart module (RtcProviderKind)
 │   │   │   └── presentation/                          # UI presentation layer
 │   │   │       ├── screens/                           # 🎨 Screen UI pages
-│   │   │       │   └── campus_chat_screen.dart        # 🎨 Screen UI (CampusChatScreen) [Edited]
+│   │   │       │   └── campus_chat_screen.dart        # 🎨 Screen UI (CampusChatScreen)
 │   │   │       └── widgets/                           # 🎨 Reusable UI widgets
 │   │   │           ├── adaptive_video_call_sheet.dart   # 🎨 UI widget [Edited]
-│   │   │           ├── calls_and_status_widgets.dart  # 🎨 UI widget (FlutterCallsHistoryAndLinksSection) [Edited]
-│   │   │           ├── campus_map_viewer_screen.dart  # 🎨 Screen UI (CampusMapViewerScreen) [New]
+│   │   │           ├── calls_and_status_widgets.dart  # 🎨 UI widget (FlutterCallsHistoryAndLinksSection)
+│   │   │           ├── campus_map_viewer_screen.dart  # 🎨 Screen UI (CampusMapViewerScreen)
 │   │   │           ├── commerce_event_widgets.dart    # 🎨 UI widget
-│   │   │           ├── northstar_circle_panels.dart   # 🎨 UI widget [Edited]
-│   │   │           ├── northstar_communities_workbench.dart   # 🎨 UI widget [Edited]
-│   │   │           ├── rich_media_sheets.dart         # 🎨 UI widget [Edited]
+│   │   │           ├── northstar_circle_panels.dart   # 🎨 UI widget
+│   │   │           ├── northstar_communities_workbench.dart   # 🎨 UI widget
+│   │   │           ├── rich_media_sheets.dart         # 🎨 UI widget
 │   │   │           ├── voice_note_widgets.dart        # 🎨 UI widget (FlutterVoiceRecorderBar)
 │   │   │           └── whatsapp_emoji_picker.dart     # 🎨 UI widget (_EmojiItem)
 │   │   ├── copilot/                                   # Feature module folder
@@ -195,7 +195,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   ├── admin_control_centre_test.dart                 # 🧪 Tests
 │   ├── atlas_copilot_test.dart                        # 🧪 Tests (_StudentTestAuthRepo)
 │   ├── auth_flow_test.dart                            # 🧪 Auth flow, OTP & onboarding widget tests
-│   ├── chat_parity_test.dart                          # 🧪 Tests (_TestAuthRepository) [New]
+│   ├── chat_parity_test.dart                          # 🧪 Tests (_TestAuthRepository)
 │   ├── chat_screen_test.dart                          # 🧪 Tests (_StubAuthRepository)
 │   ├── desktop_performance_test.dart                  # 🧪 Tests (_SignedInDesktopUserRepo)
 │   ├── desktop_theme_test.dart                        # 🧪 Tests (_SignedInFakeAuthRepository)
@@ -228,7 +228,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   ├── security.yml                                   # ⚙️ Secret scan & client security hardening checks
 │   ├── stale.yml                                      # ⚙️ Closes stale issues/PRs
 │   └── sync-docs.yml                                  # ⚙️ Auto-updates this doc on PRs if files change
-├── android/app/src/main/AndroidManifest.xml           # 📱 Android permissions, deep links & app name [Edited]
+├── android/app/src/main/AndroidManifest.xml           # 📱 Android permissions, deep links & app name
 ├── android/app/src/main/res/xml/network_security_config.xml   # 🔒 Forces HTTPS (loopback allowed for OAuth)
 ├── windows/runner/resources/app_icon.ico              # 🖼️ Windows desktop app & taskbar icon
 └── web/manifest.json                                  # 🌐 Flutter Web / PWA app icon & name config
