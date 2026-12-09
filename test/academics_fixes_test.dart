@@ -1,4 +1,7 @@
+import 'package:campus_mobile/core/constants/api_endpoints.dart';
 import 'package:campus_mobile/features/academics/data/models/academics_models.dart';
+import 'package:campus_mobile/features/academics/data/services/academics_service.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -64,5 +67,19 @@ void main() {
     expect(todayModel.isToday, isTrue);
     expect(todayModel.slots.length, 1);
     expect(staleDayModel.isToday, isFalse);
+  });
+
+  test('buildAuthorizedFileUrl routes Cloudinary raw PDFs through backend proxy-file endpoint', () async {
+    final service = AcademicsService(dio: Dio(), autoInit: false);
+    const rawPdfUrl =
+        'https://res.cloudinary.com/ddsqb8zgq/raw/upload/v1796772924/northstar/chat/pdf/sample.pdf';
+
+    final authorizedView = await service.buildAuthorizedFileUrl(rawPdfUrl);
+    final authorizedDownload =
+        await service.buildAuthorizedFileUrl(rawPdfUrl, forceDownload: true);
+
+    expect(authorizedView, startsWith('${ApiEndpoints.socketUrl}/api/chat/proxy-file?'));
+    expect(authorizedView, contains(Uri.encodeQueryComponent(rawPdfUrl)));
+    expect(authorizedDownload, contains('download=1'));
   });
 }

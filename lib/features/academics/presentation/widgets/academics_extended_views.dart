@@ -568,6 +568,46 @@ class NotesAndForumSection extends StatefulWidget {
 
 class _NotesAndForumSectionState extends State<NotesAndForumSection> {
   int _subTab = 0; // 0: Notes & PYQs, 1: Forum Q&A
+  String _selectedCategory = 'All';
+  String _searchQuery = '';
+
+  static const _categories = <String>[
+    'All',
+    'Lectures',
+    'Notes',
+    'Assignments',
+    'Practicals',
+    'Question Papers',
+  ];
+
+  String _cleanText(String raw) {
+    return raw
+        .replaceAll(RegExp(r'&#(?:8199|65279|847|8203|8204|8205|160);?'), ' ')
+        .replaceAll('&nbsp;', ' ')
+        .replaceAll('&amp;', '&')
+        .replaceAll('&quot;', '"')
+        .replaceAll('&#39;', "'")
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+  }
+
+  String _fileTypeLabel(String title, String url) {
+    final probe = '$title $url'.toLowerCase();
+    if (probe.contains('.ppt')) return 'PPT';
+    if (probe.contains('.doc') || probe.contains('.txt')) return 'DOC';
+    if (RegExp(r'\.(png|jpg|jpeg|webp|gif)\b').hasMatch(probe)) return 'IMG';
+    return 'PDF';
+  }
+
+  String _safeSaveFileName(String title, String url) {
+    final cleaned = _cleanText(title).replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+    final lower = '$title $url'.toLowerCase();
+    for (final ext in ['.pdf', '.pptx', '.ppt', '.docx', '.doc', '.png', '.jpg', '.jpeg', '.txt']) {
+      if (cleaned.toLowerCase().endsWith(ext)) return cleaned;
+      if (lower.contains(ext)) return '$cleaned$ext';
+    }
+    return '$cleaned.pdf';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -575,6 +615,17 @@ class _NotesAndForumSectionState extends State<NotesAndForumSection> {
     final border = AppColors.cardBorder(context);
     final textMain = AppColors.textMain(context);
     final textMuted = AppColors.textMuted(context);
+    final qLower = _searchQuery.trim().toLowerCase();
+
+    final filteredNotes = widget.service.notes.where((n) {
+      final matchesCat = _selectedCategory == 'All' ||
+          n.category.toLowerCase() == _selectedCategory.toLowerCase();
+      final matchesQuery = qLower.isEmpty ||
+          n.title.toLowerCase().contains(qLower) ||
+          n.subject.toLowerCase().contains(qLower) ||
+          n.authorName.toLowerCase().contains(qLower);
+      return matchesCat && matchesQuery;
+    }).toList();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -606,83 +657,160 @@ class _NotesAndForumSectionState extends State<NotesAndForumSection> {
         ),
         const SizedBox(height: 12),
         if (_subTab == 0) ...[
-          if (widget.service.notes.isEmpty)
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: _categories
+                  .map(
+                    (cat) => Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: ChoiceChip(
+                        label: Text(cat, style: const TextStyle(fontSize: 11.5)),
+                        selected: _selectedCategory == cat,
+                        onSelected: (_) => setState(() => _selectedCategory = cat),
+                      ),
+                    ),
+                  )
+                  .toList(),
+            ),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            onChanged: (v) => setState(() => _searchQuery = v),
+            decoration: InputDecoration(
+              hintText: 'Search lecture notes, subject, author...',
+              prefixIcon: const Icon(Icons.search_rounded, size: 18),
+              isDense: true,
+              contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide(color: border),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          if (filteredNotes.isEmpty)
             _EmptyStateCard(
               icon: Icons.folder_copy_outlined,
-              message: 'No notes uploaded yet.',
+              message: widget.service.notes.isEmpty
+                  ? 'No notes uploaded yet.'
+                  : 'No materials match this filter.',
               actionLabel: 'Share Note Link',
               onAction: () => showCreateNoteDialog(context, widget.service),
             )
           else
-            ...widget.service.notes.map((n) => Container(
-                  margin: const EdgeInsets.only(bottom: 10),
-                  padding: const EdgeInsets.all(15),
-                  decoration: BoxDecoration(
-                    color: AppColors.pastelSky(context),
-                    borderRadius: BorderRadius.circular(22),
-                    border: Border.all(color: border),
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(
-                            alpha: AppColors.isDark(context) ? 0.14 : 0.78,
+            ...filteredNotes.map((n) {
+              final badge = _fileTypeLabel(n.title, n.fileUrl);
+              return Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: AppColors.pastelSky(context),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: border),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          width: 40,
+                          height: 40,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(
+                              alpha: AppColors.isDark(context) ? 0.14 : 0.85,
+                            ),
+                            borderRadius: BorderRadius.circular(12),
                           ),
-                          borderRadius: BorderRadius.circular(14),
+                          child: Text(
+                            badge,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w900,
+                              color: textMain,
+                            ),
+                          ),
                         ),
-                        child: Icon(
-                          Icons.description_outlined,
-                          size: 20,
-                          color: textMain,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              n.title,
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w800,
-                                color: textMain,
+                        const SizedBox(width: 11),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                _cleanText(n.title),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w800,
+                                  color: textMain,
+                                  height: 1.25,
+                                ),
                               ),
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              '${n.subject} · Sem ${n.semester} ${n.branch} · ${n.downloads} downloads',
-                              style:
-                                  TextStyle(fontSize: 11.5, color: textMuted),
-                            ),
-                            Text(
-                              'Shared by ${n.authorName}',
-                              style:
-                                  TextStyle(fontSize: 11, color: textMuted),
-                            ),
-                          ],
+                              const SizedBox(height: 4),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 4,
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 7, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white.withValues(
+                                        alpha: AppColors.isDark(context)
+                                            ? 0.14
+                                            : 0.72,
+                                      ),
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Text(
+                                      _cleanText(n.subject),
+                                      style: TextStyle(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: textMain,
+                                      ),
+                                    ),
+                                  ),
+                                  Text(
+                                    'Sem ${n.semester} ${n.branch} · ${n.downloads} downloads',
+                                    style: TextStyle(
+                                        fontSize: 11.5, color: textMuted),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                'Shared by ${_cleanText(n.authorName)} · ${n.category}',
+                                style:
+                                    TextStyle(fontSize: 11, color: textMuted),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          FilledButton.tonalIcon(
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton.tonalIcon(
                             onPressed: () async {
                               await widget.service.recordNoteDownload(n.id);
                               final authorized = await widget.service
                                   .buildAuthorizedFileUrl(n.fileUrl);
                               if (context.mounted) {
                                 await openExternalUrlSafely(context, authorized,
-                                    label: n.title);
+                                    label: _cleanText(n.title));
                               }
                             },
-                            icon: const Icon(Icons.open_in_new_rounded, size: 14),
-                            label: const Text('Open', style: TextStyle(fontSize: 11.5)),
+                            icon: const Icon(Icons.open_in_new_rounded, size: 15),
+                            label: const Text('Open',
+                                style: TextStyle(fontSize: 12)),
                             style: FilledButton.styleFrom(
                               visualDensity: VisualDensity.compact,
                               shape: RoundedRectangleBorder(
@@ -690,25 +818,28 @@ class _NotesAndForumSectionState extends State<NotesAndForumSection> {
                               ),
                             ),
                           ),
-                          const SizedBox(height: 4),
-                          OutlinedButton.icon(
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton.icon(
                             onPressed: () async {
                               await widget.service.recordNoteDownload(n.id);
                               final authorized = await widget.service
-                                  .buildAuthorizedFileUrl(n.fileUrl);
+                                  .buildAuthorizedFileUrl(n.fileUrl,
+                                      forceDownload: true);
                               if (context.mounted) {
                                 await downloadCampusFileSafely(
                                   context,
                                   widget.service.dio,
                                   authorized,
-                                  fileName: n.title.endsWith('.pdf')
-                                      ? n.title
-                                      : '${n.title}.pdf',
+                                  fileName:
+                                      _safeSaveFileName(n.title, n.fileUrl),
                                 );
                               }
                             },
-                            icon: const Icon(Icons.download_rounded, size: 14),
-                            label: const Text('Save', style: TextStyle(fontSize: 11.5)),
+                            icon: const Icon(Icons.download_rounded, size: 15),
+                            label: const Text('Save',
+                                style: TextStyle(fontSize: 12)),
                             style: OutlinedButton.styleFrom(
                               visualDensity: VisualDensity.compact,
                               shape: RoundedRectangleBorder(
@@ -716,11 +847,13 @@ class _NotesAndForumSectionState extends State<NotesAndForumSection> {
                               ),
                             ),
                           ),
-                        ],
-                      ),
-                    ],
-                  ),
-                )),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              );
+            }),
         ] else ...[
           if (widget.service.questions.isEmpty)
             _EmptyStateCard(

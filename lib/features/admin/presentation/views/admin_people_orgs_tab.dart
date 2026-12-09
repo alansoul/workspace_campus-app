@@ -12,24 +12,47 @@ class AdminPeopleOrgsTab extends StatefulWidget {
     required this.admin,
     required this.actorRole,
     required this.onNotify,
+    this.initialSubTab = 0,
   });
 
   final AdminService admin;
   final String actorRole;
   final ValueChanged<String> onNotify;
+  final int initialSubTab;
 
   @override
   State<AdminPeopleOrgsTab> createState() => _AdminPeopleOrgsTabState();
 }
 
 class _AdminPeopleOrgsTabState extends State<AdminPeopleOrgsTab> {
-  int _subTab = 0; // 0: Users, 1: Agencies, 2: Universities, 3: ID Verify
+  late int _subTab = widget.initialSubTab; // 0: Users, 1: Agencies, 2: Universities, 3: ID Verify
   final _searchCtrl = TextEditingController();
   String _statusFilter = 'ALL';
   String _segmentFilter = 'ALL';
   List<Map<String, dynamic>> _verifications = [];
   String _verificationStatusFilter = 'PENDING';
   bool _loadingVerifications = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_subTab == 3) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _reloadVerifications();
+      });
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant AdminPeopleOrgsTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialSubTab != oldWidget.initialSubTab) {
+      setState(() => _subTab = widget.initialSubTab);
+      if (widget.initialSubTab == 3) {
+        _reloadVerifications();
+      }
+    }
+  }
 
   Future<void> _reloadVerifications() async {
     setState(() => _loadingVerifications = true);
