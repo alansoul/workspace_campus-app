@@ -7,7 +7,7 @@ on:
       api_url:
         description: 'Backend API URL (--dart-define=API_URL)'
         required: false
-        default: 'https://workspace-campus-api.onrender.com/api'
+        default: 'https://workspace-campus-api-s0d3.onrender.com/api'
         type: string
   # Also auto-builds when you push a version tag like v1.0.0
   push:
@@ -98,14 +98,14 @@ jobs:
         run: |
           flutter build apk --release \
             --obfuscate --split-debug-info=build/app/outputs/symbols \
-            --dart-define=API_URL=${{ inputs.api_url || 'https://workspace-campus-api.onrender.com/api' }} \
+            --dart-define=API_URL=${{ inputs.api_url || 'https://workspace-campus-api-s0d3.onrender.com/api' }} \
             --dart-define=SENTRY_DSN=${{ secrets.SENTRY_DSN }}
 
       - name: 📦 Build Signed & Obfuscated Play App Bundle (.aab)
         run: |
           flutter build appbundle --release \
             --obfuscate --split-debug-info=build/app/outputs/symbols \
-            --dart-define=API_URL=${{ inputs.api_url || 'https://workspace-campus-api.onrender.com/api' }} \
+            --dart-define=API_URL=${{ inputs.api_url || 'https://workspace-campus-api-s0d3.onrender.com/api' }} \
             --dart-define=SENTRY_DSN=${{ secrets.SENTRY_DSN }}
 
       - name: 🧹 Clean Up Keystore Files
@@ -155,7 +155,7 @@ jobs:
         run: |
           flutter build windows --release `
             --obfuscate --split-debug-info=build/windows/symbols `
-            --dart-define=API_URL=${{ inputs.api_url || 'https://workspace-campus-api.onrender.com/api' }} `
+            --dart-define=API_URL=${{ inputs.api_url || 'https://workspace-campus-api-s0d3.onrender.com/api' }} `
             --dart-define=SENTRY_DSN=${{ secrets.SENTRY_DSN }}
 
       - name: 🗜️ Zip Windows Release Folder (keeps .exe + required .dll files together)

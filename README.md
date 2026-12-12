@@ -59,7 +59,7 @@ flowchart TB
 ### Prerequisites
 - Flutter SDK `^3.13.7` (with Dart SDK)
 - Visual Studio C++ workload (Windows Desktop builds) or Android SDK/Emulator
-- Optional: local `campus-api` running on port `4000` (otherwise defaults to `https://workspace-campus-api.onrender.com/api`)
+- Optional: local `campus-api` running on port `4000` (otherwise defaults to `https://workspace-campus-api-s0d3.onrender.com/api`)
 
 ### Run Locally
 

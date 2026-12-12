@@ -7,18 +7,18 @@
 
 | Status | File | What It Is For |
 | :--- | :--- | :--- |
+| `✏️ Edited` | [`.github/workflows/build-flutter.yml`](./.github/workflows/build-flutter.yml) | ⚙️ Cloud build Android .apk & Windows .exe |
+| `✏️ Edited` | [`.github/workflows/release.yml`](./.github/workflows/release.yml) | ⚙️ GitHub Release binaries on tags |
+| `✏️ Edited` | [`README.md`](./README.md) | Architecture diagram & setup guide |
+| `✏️ Edited` | [`docs/dev/local-setup.md`](./docs/dev/local-setup.md) | 📘 Doc: Local Setup Guide (`campus_mobile`) |
+| `✏️ Edited` | [`lib/core/constants/api_endpoints.dart`](./lib/core/constants/api_endpoints.dart) | ✅ Backend base URL & auth/university API routes |
 | `✏️ Edited` | [`lib/features/academics/data/services/academics_service.dart`](./lib/features/academics/data/services/academics_service.dart) | ✅ Service (AcademicsService) |
 | `✏️ Edited` | [`lib/features/academics/presentation/widgets/student_profile_full_view.dart`](./lib/features/academics/presentation/widgets/student_profile_full_view.dart) | 🎨 Complete 10-Section University Student Identity & Portfolio View (Mobile & Desktop) |
 | `✏️ Edited` | [`test/academics_parity_and_profile_test.dart`](./test/academics_parity_and_profile_test.dart) | 🧪 Tests |
 | `✏️ Edited` | [`lib/core/utils/external_url_helper.dart`](./lib/core/utils/external_url_helper.dart) | ✅ Dart module |
-| `✏️ Edited` | [`lib/core/constants/api_endpoints.dart`](./lib/core/constants/api_endpoints.dart) | ✅ Backend base URL & auth/university API routes |
 | `✏️ Edited` | [`lib/features/auth/data/auth_repository.dart`](./lib/features/auth/data/auth_repository.dart) | ✅ Connects Auth API endpoints to secure storage |
 | `✏️ Edited` | [`lib/features/auth/data/services/auth_api_service.dart`](./lib/features/auth/data/services/auth_api_service.dart) | ✅ Login, register, OTP, password reset & domain check calls |
 | `✏️ Edited` | [`lib/features/auth/presentation/controllers/auth_controller.dart`](./lib/features/auth/presentation/controllers/auth_controller.dart) | ✅ Multi-step AuthController & AuthFlowController |
-| `✏️ Edited` | [`lib/features/settings/presentation/screens/mochi_settings_screen.dart`](./lib/features/settings/presentation/screens/mochi_settings_screen.dart) | 🎨 Screen UI (MochiSettingsScreen) |
-| `🆕 New` | [`lib/features/settings/presentation/widgets/account_linking_card.dart`](./lib/features/settings/presentation/widgets/account_linking_card.dart) | 🎨 UI widget (AccountLinkingCard) |
-| `✏️ Edited` | [`test/widget_test.dart`](./test/widget_test.dart) | 🧪 App boot & login screen smoke tests |
-| `✏️ Edited` | [`lib/features/academics/presentation/screens/campus_academics_screen.dart`](./lib/features/academics/presentation/screens/campus_academics_screen.dart) | 🎨 Screen UI (CampusAcademicsScreen) |
 
 ---
 
@@ -28,7 +28,7 @@
 campus_mobile/                                         # Flutter multi-platform app (Android APK, Windows EXE, Web)
 ├── pubspec.yaml                                       # Dependencies, SDK version & bundled asset paths
 ├── analysis_options.yaml                              # Dart static analyzer & lint rules
-├── README.md                                          # Architecture diagram & setup guide
+├── README.md                                          # Architecture diagram & setup guide [Edited]
 ├── lib/                                               # Your main Dart & Flutter app code
 │   ├── core/                                          # Shared app-wide foundations
 │   │   ├── constants/                                 # API URLs & global UI color palette
@@ -58,7 +58,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   ├── academics/                                 # Feature module folder
 │   │   │   ├── data/                                  # Data layer
 │   │   │   │   ├── models/                            # Data models
-│   │   │   │   │   └── academics_models.dart          # ✅ Model [Edited]
+│   │   │   │   │   └── academics_models.dart          # ✅ Model
 │   │   │   │   └── services/                          # API & platform services
 │   │   │   │       └── academics_service.dart         # ✅ Service (AcademicsService) [Edited]
 │   │   │   └── presentation/                          # UI presentation layer
@@ -68,7 +68,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │           ├── academic_calendar_and_exams_widgets.dart   # 🎨 UI widget (_AgendaEntry)
 │   │   │           ├── academic_whatsapp_and_lostfound_widgets.dart   # 🎨 UI widget
 │   │   │           ├── academics_dialogs.dart         # 🎨 UI widget [Edited]
-│   │   │           ├── academics_extended_views.dart  # 🎨 UI widget (_EmptyStateCard) [Edited]
+│   │   │           ├── academics_extended_views.dart  # 🎨 UI widget (_EmptyStateCard)
 │   │   │           ├── academics_sidebar_sections.dart   # 🎨 Academic Hub Overview Bento — Clean summary + quick-launch tiles
 │   │   │           └── student_profile_full_view.dart   # 🎨 Complete 10-Section University Student Identity & Portfolio View (Mobile & Desktop) [Edited]
 │   │   ├── admin/                                     # Feature module folder
@@ -77,11 +77,11 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │   │       └── admin_service.dart             # ✅ Service (AdminUserRow)
 │   │   │   └── presentation/                          # UI presentation layer
 │   │   │       └── views/                             # Feature module folder
-│   │   │           ├── admin_console_view.dart        # 🎨 Widget (AdminConsoleView) [Edited]
+│   │   │           ├── admin_console_view.dart        # 🎨 Widget (AdminConsoleView)
 │   │   │           ├── admin_finance_security_tab.dart   # 🎨 Widget (AdminFinanceSecurityTab)
 │   │   │           ├── admin_marketplace_work_tab.dart   # 🎨 Widget (AdminMarketplaceWorkTab)
 │   │   │           ├── admin_overview_health_tab.dart   # 🎨 Widget (AdminOverviewHealthTab)
-│   │   │           ├── admin_people_orgs_tab.dart     # 🎨 Widget (AdminPeopleOrgsTab) [Edited]
+│   │   │           ├── admin_people_orgs_tab.dart     # 🎨 Widget (AdminPeopleOrgsTab)
 │   │   │           └── admin_ui_kit.dart              # 🎨 Widget (AdminUiTokens)
 │   │   ├── auth/                                      # ✅ Login, Register, OTP, Password Reset, Google OAuth & Org Onboarding
 │   │   │   ├── data/                                  # Auth API calls, models & token repository
@@ -136,7 +136,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │   │       └── mochi_settings.dart            # ✅ Dart module (MochiMood)
 │   │   │   └── presentation/                          # UI presentation layer
 │   │   │       ├── screens/                           # 🎨 Screen UI pages
-│   │   │       │   ├── atlas_copilot_screen.dart      # 🎨 Screen UI (AtlasSidebarSection) [Edited]
+│   │   │       │   ├── atlas_copilot_screen.dart      # 🎨 Screen UI (AtlasSidebarSection)
 │   │   │       │   └── mochi_copilot_sheet.dart       # 🎨 Screen UI (MochiCopilotSheet)
 │   │   │       └── widgets/                           # 🎨 Reusable UI widgets
 │   │   │           ├── atlas_avatar_widget.dart       # 🎨 UI widget (_EmojiParticle)
@@ -190,7 +190,7 @@ campus_mobile/                                         # Flutter multi-platform 
 ├── test/                                              # 🧪 Automated tests (smoke, auth UI, security hardening)
 │   ├── core/                                          # Core security tests
 │   │   └── security_hardening_test.dart               # 🧪 Enforces HTTPS config, allowBackup=false & safe OAuth
-│   ├── academics_fixes_test.dart                      # 🧪 Tests [Edited]
+│   ├── academics_fixes_test.dart                      # 🧪 Tests
 │   ├── academics_parity_and_profile_test.dart         # 🧪 Tests [Edited]
 │   ├── academics_screen_test.dart                     # 🧪 Tests
 │   ├── adaptive_video_call_test.dart                  # 🧪 Tests
@@ -214,7 +214,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   ├── atlas-copilot-pipeline.md                  # 📘 Doc: Atlas AI Copilot — System Design & Multimodal Pipeline
 │   │   └── mobile-desktop-architecture.md             # 📘 Doc: Mobile & Desktop Architecture (`campus_mobile`)
 │   ├── dev/                                           # Developer guides
-│   │   ├── local-setup.md                             # 📘 Doc: Local Setup Guide (`campus_mobile`)
+│   │   ├── local-setup.md                             # 📘 Doc: Local Setup Guide (`campus_mobile`) [Edited]
 │   │   └── testing-guide.md                           # 📘 Testing & APK/EXE cloud build guide
 │   └── diagrams/                                      # Feature module folder
 │       ├── ai-copilot-flow.mmd                        # Project file
@@ -223,10 +223,10 @@ campus_mobile/                                         # Flutter multi-platform 
 │   ├── install_hooks.mjs                              # ⚙️ Installs pre-commit / post-checkout / post-merge git hooks
 │   └── update_project_structure.mjs                   # ⚙️ Auto-updates & watches this filtered project map
 ├── .github/workflows/                                 # ⚙️ Cloud CI, security & APK/EXE build pipelines
-│   ├── build-flutter.yml                              # ⚙️ Cloud build Android .apk & Windows .exe
+│   ├── build-flutter.yml                              # ⚙️ Cloud build Android .apk & Windows .exe [Edited]
 │   ├── ci.yml                                         # ⚙️ PR validation (analyze, test, web build)
 │   ├── label-pr.yml                                   # ⚙️ Auto-labels PRs
-│   ├── release.yml                                    # ⚙️ GitHub Release binaries on tags
+│   ├── release.yml                                    # ⚙️ GitHub Release binaries on tags [Edited]
 │   ├── security.yml                                   # ⚙️ Secret scan & client security hardening checks
 │   ├── stale.yml                                      # ⚙️ Closes stale issues/PRs
 │   └── sync-docs.yml                                  # ⚙️ Auto-updates this doc on PRs if files change

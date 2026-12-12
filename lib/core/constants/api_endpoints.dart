@@ -3,7 +3,7 @@ class ApiEndpoints {
 
   static const String baseUrl = String.fromEnvironment(
     'API_URL',
-    defaultValue: 'https://workspace-campus-api.onrender.com/api',
+    defaultValue: 'https://workspace-campus-api-s0d3.onrender.com/api',
   );
   static String get socketUrl => baseUrl.replaceFirst(RegExp(r'/api/?$'), '');
 

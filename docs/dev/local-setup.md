@@ -14,7 +14,7 @@ Configure and run **Northstar Campus** locally on Windows Desktop, Android Emula
 
 ## 2. Backend Endpoint Configuration (`--dart-define`)
 
-`ApiEndpoints.baseUrl` ([lib/core/constants/api_endpoints.dart](../../lib/core/constants/api_endpoints.dart)) defaults to the hosted production API (`https://workspace-campus-api.onrender.com/api`).
+`ApiEndpoints.baseUrl` ([lib/core/constants/api_endpoints.dart](../../lib/core/constants/api_endpoints.dart)) defaults to the hosted production API (`https://workspace-campus-api-s0d3.onrender.com/api`).
 
 Override `API_URL` at runtime to target a local `campus-api` server on port `4000`:
 
