@@ -7,6 +7,7 @@
 
 | Status | File | What It Is For |
 | :--- | :--- | :--- |
+| `✏️ Edited` | [`test/core/security_hardening_test.dart`](../test/core/security_hardening_test.dart) | 🧪 Enforces HTTPS config, allowBackup=false & safe OAuth |
 | `✏️ Edited` | [`.github/workflows/build-flutter.yml`](../.github/workflows/build-flutter.yml) | ⚙️ Cloud build Android .apk & Windows .exe |
 | `✏️ Edited` | [`.github/workflows/release.yml`](../.github/workflows/release.yml) | ⚙️ GitHub Release binaries on tags |
 | `✏️ Edited` | [`README.md`](../README.md) | Architecture diagram & setup guide |
@@ -18,7 +19,6 @@
 | `✏️ Edited` | [`lib/core/utils/external_url_helper.dart`](../lib/core/utils/external_url_helper.dart) | ✅ Dart module |
 | `✏️ Edited` | [`lib/features/auth/data/auth_repository.dart`](../lib/features/auth/data/auth_repository.dart) | ✅ Connects Auth API endpoints to secure storage |
 | `✏️ Edited` | [`lib/features/auth/data/services/auth_api_service.dart`](../lib/features/auth/data/services/auth_api_service.dart) | ✅ Login, register, OTP, password reset & domain check calls |
-| `✏️ Edited` | [`lib/features/auth/presentation/controllers/auth_controller.dart`](../lib/features/auth/presentation/controllers/auth_controller.dart) | ✅ Multi-step AuthController & AuthFlowController |
 
 ---
 
@@ -63,11 +63,11 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │   │       └── academics_service.dart         # ✅ Service (AcademicsService) [Edited]
 │   │   │   └── presentation/                          # UI presentation layer
 │   │   │       ├── screens/                           # 🎨 Screen UI pages
-│   │   │       │   └── campus_academics_screen.dart   # 🎨 Screen UI (CampusAcademicsScreen) [Edited]
+│   │   │       │   └── campus_academics_screen.dart   # 🎨 Screen UI (CampusAcademicsScreen)
 │   │   │       └── widgets/                           # 🎨 Reusable UI widgets
 │   │   │           ├── academic_calendar_and_exams_widgets.dart   # 🎨 UI widget (_AgendaEntry)
 │   │   │           ├── academic_whatsapp_and_lostfound_widgets.dart   # 🎨 UI widget
-│   │   │           ├── academics_dialogs.dart         # 🎨 UI widget [Edited]
+│   │   │           ├── academics_dialogs.dart         # 🎨 UI widget
 │   │   │           ├── academics_extended_views.dart  # 🎨 UI widget (_EmptyStateCard)
 │   │   │           ├── academics_sidebar_sections.dart   # 🎨 Academic Hub Overview Bento — Clean summary + quick-launch tiles
 │   │   │           └── student_profile_full_view.dart   # 🎨 Complete 10-Section University Student Identity & Portfolio View (Mobile & Desktop) [Edited]
@@ -114,7 +114,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │   │   ├── models/                            # Data models
 │   │   │   │   │   └── chat_models.dart               # ✅ Model (ChatSenderModel)
 │   │   │   │   └── services/                          # API & platform services
-│   │   │   │       ├── chat_service.dart              # ✅ Service (ChatService) [Edited]
+│   │   │   │       ├── chat_service.dart              # ✅ Service (ChatService)
 │   │   │   │       └── rtc_provider_adapter.dart      # ✅ Dart module (RtcProviderKind)
 │   │   │   └── presentation/                          # UI presentation layer
 │   │   │       ├── screens/                           # 🎨 Screen UI pages
@@ -189,7 +189,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   └── northstar-mark.svg                             # 🖼️ Transparent floating Northstar mark SVG
 ├── test/                                              # 🧪 Automated tests (smoke, auth UI, security hardening)
 │   ├── core/                                          # Core security tests
-│   │   └── security_hardening_test.dart               # 🧪 Enforces HTTPS config, allowBackup=false & safe OAuth
+│   │   └── security_hardening_test.dart               # 🧪 Enforces HTTPS config, allowBackup=false & safe OAuth [Edited]
 │   ├── academics_fixes_test.dart                      # 🧪 Tests
 │   ├── academics_parity_and_profile_test.dart         # 🧪 Tests [Edited]
 │   ├── academics_screen_test.dart                     # 🧪 Tests

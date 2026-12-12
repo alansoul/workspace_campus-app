@@ -11,7 +11,7 @@ void main() {
 
     test('rejects insecure remote cleartext HTTP while allowing loopback dev', () {
       expect(
-        ApiEndpoints.isSecureEndpoint('http://workspace-campus-api.onrender.com/api'),
+        ApiEndpoints.isSecureEndpoint('http://workspace-campus-api-s0d3.onrender.com/api'),
         isFalse,
       );
       expect(ApiEndpoints.isSecureEndpoint('http://127.0.0.1:4000/api'), isTrue);
