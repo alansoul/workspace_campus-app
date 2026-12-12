@@ -7,6 +7,8 @@
 
 | Status | File | What It Is For |
 | :--- | :--- | :--- |
+| `✏️ Edited` | [`.github/actions/setup-flutter/action.yml`](../.github/actions/setup-flutter/action.yml) | ⚙️ Workflow: Setup Flutter Workspace |
+| `✏️ Edited` | [`campus_mobile_clean_export.txt`](../campus_mobile_clean_export.txt) | Project file |
 | `✏️ Edited` | [`test/core/security_hardening_test.dart`](../test/core/security_hardening_test.dart) | 🧪 Enforces HTTPS config, allowBackup=false & safe OAuth |
 | `✏️ Edited` | [`.github/workflows/build-flutter.yml`](../.github/workflows/build-flutter.yml) | ⚙️ Cloud build Android .apk & Windows .exe |
 | `✏️ Edited` | [`.github/workflows/release.yml`](../.github/workflows/release.yml) | ⚙️ GitHub Release binaries on tags |
@@ -16,9 +18,6 @@
 | `✏️ Edited` | [`lib/features/academics/data/services/academics_service.dart`](../lib/features/academics/data/services/academics_service.dart) | ✅ Service (AcademicsService) |
 | `✏️ Edited` | [`lib/features/academics/presentation/widgets/student_profile_full_view.dart`](../lib/features/academics/presentation/widgets/student_profile_full_view.dart) | 🎨 Complete 10-Section University Student Identity & Portfolio View (Mobile & Desktop) |
 | `✏️ Edited` | [`test/academics_parity_and_profile_test.dart`](../test/academics_parity_and_profile_test.dart) | 🧪 Tests |
-| `✏️ Edited` | [`lib/core/utils/external_url_helper.dart`](../lib/core/utils/external_url_helper.dart) | ✅ Dart module |
-| `✏️ Edited` | [`lib/features/auth/data/auth_repository.dart`](../lib/features/auth/data/auth_repository.dart) | ✅ Connects Auth API endpoints to secure storage |
-| `✏️ Edited` | [`lib/features/auth/data/services/auth_api_service.dart`](../lib/features/auth/data/services/auth_api_service.dart) | ✅ Login, register, OTP, password reset & domain check calls |
 
 ---
 
@@ -50,7 +49,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │       ├── device_location_helper_io.dart         # ✅ Dart module
 │   │       ├── device_location_helper_stub.dart       # ✅ Dart module (PlatformLocationResult)
 │   │       ├── device_location_helper.dart            # ✅ Dart module (DeviceLocationFix)
-│   │       ├── external_url_helper.dart               # ✅ Dart module [Edited]
+│   │       ├── external_url_helper.dart               # ✅ Dart module
 │   │       ├── file_download_helper_io.dart           # ✅ Dart module
 │   │       ├── file_download_helper_stub.dart         # ✅ Dart module
 │   │       └── file_download_helper.dart              # ✅ Dart module
@@ -89,14 +88,14 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │   │   │   ├── auth_models.dart               # ✅ Domain resolution, OTP & onboarding payloads
 │   │   │   │   │   └── user_model.dart                # ✅ Campus UserModel (role, university, profile)
 │   │   │   │   ├── services/                          # REST auth service & platform-safe Google OAuth
-│   │   │   │   │   ├── auth_api_service.dart          # ✅ Login, register, OTP, password reset & domain check calls [Edited]
+│   │   │   │   │   ├── auth_api_service.dart          # ✅ Login, register, OTP, password reset & domain check calls
 │   │   │   │   │   ├── google_oauth_service_io.dart   # ✅ Android deep-link & Windows loopback Google OAuth
 │   │   │   │   │   ├── google_oauth_service_stub.dart   # ✅ Flutter Web redirect Google OAuth
 │   │   │   │   │   └── google_oauth_service.dart      # ✅ Cross-platform Google OAuth entry export
-│   │   │   │   └── auth_repository.dart               # ✅ Connects Auth API endpoints to secure storage [Edited]
+│   │   │   │   └── auth_repository.dart               # ✅ Connects Auth API endpoints to secure storage
 │   │   │   └── presentation/                          # Auth controllers, screen & UI widgets
 │   │   │       ├── controllers/                       # Riverpod auth state management
-│   │   │       │   └── auth_controller.dart           # ✅ Multi-step AuthController & AuthFlowController [Edited]
+│   │   │       │   └── auth_controller.dart           # ✅ Multi-step AuthController & AuthFlowController
 │   │   │       ├── screens/                           # Auth screens
 │   │   │       │   └── login_screen.dart              # 🎨 Main Auth card, OTP/Reset views & Desktop split showcase
 │   │   │       └── widgets/                           # Auth UI components
@@ -173,9 +172,9 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   └── settings/                                  # Feature module folder
 │   │       └── presentation/                          # UI presentation layer
 │   │           ├── screens/                           # 🎨 Screen UI pages
-│   │           │   └── mochi_settings_screen.dart     # 🎨 Screen UI (MochiSettingsScreen) [Edited]
+│   │           │   └── mochi_settings_screen.dart     # 🎨 Screen UI (MochiSettingsScreen)
 │   │           └── widgets/                           # 🎨 Reusable UI widgets
-│   │               └── account_linking_card.dart      # 🎨 UI widget (AccountLinkingCard) [New]
+│   │               └── account_linking_card.dart      # 🎨 UI widget (AccountLinkingCard)
 │   ├── shared/                                        # Shared UI components used across screens
 │   │   └── widgets/                                   # Reusable UI widgets
 │   │       ├── interactive_spline_chart.dart          # 🎨 GPU-accelerated 60/120fps Interactive Smooth Bezier Area + Pillar Bar Chart.
@@ -206,7 +205,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   ├── location_sharing_test.dart                     # 🧪 Tests
 │   ├── mochi_settings_test.dart                       # 🧪 Tests
 │   ├── university_pastel_test.dart                    # 🧪 Tests (_StudentFakeAuthRepo)
-│   └── widget_test.dart                               # 🧪 App boot & login screen smoke tests [Edited]
+│   └── widget_test.dart                               # 🧪 App boot & login screen smoke tests
 ├── docs/                                              # 📘 Guides & this auto-filtered structure map
 │   ├── adr/                                           # Feature module folder
 │   │   └── README.md                                  # 📘 Doc: Architecture Decision Records (`campus_mobile`)
