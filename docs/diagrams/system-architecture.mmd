@@ -1,0 +1,94 @@
+flowchart TB
+  subgraph Clients["Cross-Platform Clients"]
+    direction LR
+    Web["campus-web (Next.js 16)\nEdge Proxy + 9 Feature Capsules + Mochi 3D"]
+    Android["campus_mobile (Android .apk)\nPastel Bento + MethodChannels + Deep Links"]
+    Desktop["campus_mobile (Windows .exe)\nDesktop Bento >=900px + Loopback OAuth"]
+  end
+
+  subgraph Transport["Edge & Realtime Transport"]
+    NextProxy["Web Proxy & Rewrite\nsrc/proxy.ts + /api/* -> Render"]
+    RestAPI["HTTPS REST (/api/*)\nHelmet + CORS + ValidationPipe"]
+    WS["Socket.IO ChatGateway\nPresence, DMs, Typing, Calls, Timetable Sync"]
+    LiveKitSFU["LiveKit Cloud SFU\nWebRTC Audio, Video & Multi-ScreenShare"]
+  end
+
+  subgraph Backend["campus-api (NestJS 12 + UserAwareThrottlerGuard 1200 req/min)"]
+    Boot["AppModule + HealthController\n/api/health + /api/metrics + RequestLogger"]
+    IAM["IamModule (/api/auth, /api/iam)\nOTP PoW/Turnstile, Argon2id, Sessions, Google OAuth"]
+    Uni["UniversityModule (/api/university, /api/admin)\nAcademics, OCR, Gmail & Drive Sync, 10-Section Profile"]
+    Chat["ChatModule (/api/chat)\nChannels, DMs, 100MB Uploads, File Proxy"]
+    Circle["CircleModule (/api/circle)\nCommunities, Roles, Polls, UPI Cards, Calls, Status"]
+    Freelance["FreelanceModule (/api/freelance, /api/organizations)\nJobs, Services, Custom Offers, Contracts, Consultations"]
+    Finance["FinanceModule (/api/finance, /api/admin/marketplace)\nEscrow, Razorpay/Cashfree, Double-Entry Ledger, GST"]
+    AdminMod["AdminModule (/api/admin/control, /api/support)\nRBAC Governance, KYC, System Health, Tickets"]
+    AI["AiModule (/api/ai)\nDrawer Chat, BYO Key Tester, Time Grounding"]
+    Copilot["CopilotModule (/api/copilot)\n20/day Quota, DB Grounding, Multimodal Inference"]
+    MCP["McpModule (/api/mcp)\nGitHub PAT & OAuth, Gmail & Circle Tool Calls"]
+  end
+
+  subgraph SharedInfra["Shared Data, Cache, Storage & External Cloud"]
+    direction LR
+    PG[("Neon PostgreSQL (Prisma 6)\niam, university, freelance, finance, chat")]
+    Redis[("CacheService & OtpService\nL1 LRU + TCP Redis / Upstash REST")]
+    Mongo[("MongoService (Circuit Breaker)\nchat_read_state & chat_messages_search")]
+    Storage[("CloudStorageService\nR2 / S3 -> Cloudinary -> StoredChatFile")]
+    GCP["Google Cloud & Workspace\nOAuth2, Gmail v1, Drive v3, Gemini, Tenor v2"]
+    LLMs["Multi-Provider AI\nHugging Face, Groq, OpenAI, Local Ollama"]
+    Payments["Payment Gateways\nRazorpay Route & Cashfree Easy Split"]
+    MailTurnstile["Infra & Security\nBrevo/Resend/Gmail SMTP, Turnstile, Sentry"]
+  end
+
+  Web --> NextProxy --> RestAPI
+  Android --> RestAPI
+  Desktop --> RestAPI
+  Web <--> WS
+  Android <--> WS
+  Desktop <--> WS
+  Web <--> LiveKitSFU
+  Android <--> LiveKitSFU
+  Desktop <--> LiveKitSFU
+
+  RestAPI --> Boot
+  Boot --> IAM
+  Boot --> Uni
+  Boot --> Chat
+  Boot --> Circle
+  Boot --> Freelance
+  Boot --> Finance
+  Boot --> AdminMod
+  Boot --> AI
+  Boot --> Copilot
+  Boot --> MCP
+  WS <--> Chat
+  WS <--> Circle
+
+  IAM --> PG
+  Uni --> PG
+  Chat --> PG
+  Circle --> PG
+  Freelance --> PG
+  Finance --> PG
+  AdminMod --> PG
+  Copilot --> PG
+
+  IAM --> Redis
+  Chat --> Redis
+  Circle --> Redis
+  Chat --> Mongo
+  Chat --> Storage
+  Uni --> Storage
+  Freelance --> Storage
+  Circle --> LiveKitSFU
+  Chat --> LiveKitSFU
+
+  IAM --> GCP
+  Uni --> GCP
+  AI --> GCP
+  Copilot --> GCP
+  Circle --> GCP
+  AI --> LLMs
+  Copilot --> LLMs
+  Freelance --> LLMs
+  Finance --> Payments
+  IAM --> MailTurnstile

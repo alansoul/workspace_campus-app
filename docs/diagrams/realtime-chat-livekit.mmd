@@ -1,0 +1,38 @@
+flowchart TB
+  subgraph Clients["Chat & Circle Clients"]
+    WebChat["campus-web (/chat)\nCircleAppShell, CommunityWorkbench, CallContext\nMochi 3D & VoiceNoteStudio"]
+    MobChat["campus_mobile (CampusChatScreen)\nNorthstarCommunitiesWorkbench, AdaptiveCallOverlay\nRecord + AudioPlayers Voice Notes"]
+  end
+
+  subgraph RealtimeLayer["Socket.IO ChatGateway (chat.gateway.ts)"]
+    WSAuth["Auth via handshake.auth.token, Bearer,\nCookies, or GET /api/auth/ws-token"]
+    Events["Events: user:register, joinChannel, joinThread,\nnewMessage, message_edited/deleted,\ncircle:presence/typing/reaction/pin/poll/read/payment/event:updated,\ncall:offer, call:incoming, call:ended, circle:call:transferred"]
+  end
+
+  subgraph BackendStores["ChatModule + CircleModule + Hybrid Persistence"]
+    PGChat[("Neon Postgres (chat schema)\nCommunity, Role, ChannelRoleOverride, Thread,\nForumPost, ChatPoll, ChatPaymentRequest, StatusUpdate")]
+    MongoRead[("MongoDB (Fallback to PG)\nchat_read_state & chat_messages_search ($text)")]
+    RedisCache[("CacheService (L1 + Redis/Upstash)\nHot Channel & Presence Lookups")]
+    Tenor["Google Tenor v2 -> Giphy Fallback\nCustom Stickers"]
+  end
+
+  subgraph RtcPlane["LiveKit WebRTC SFU & Multi-Call Engine"]
+    CallAPI["POST /api/circle/calls/start\nGET /api/circle/calls/:id/token (fallback /chat/livekit/token)"]
+    Profiles["Adaptive Video Profiles\nAuto -> High HD (1080p) -> Balanced (720p)\n-> Low Bandwidth (216p) -> Audio Only"]
+    MultiCall["Multi-Call Hold & Cross-Device Transfer\nPOST /api/circle/calls/:id/transfer\nScreenShare Spotlight + Filmstrip + 1-on-1 PiP"]
+    P2PFallback["useWebRTCCall (Legacy Web P2P)\nGoogle STUN + OpenRelay TURN"]
+  end
+
+  WebChat <--> WSAuth
+  MobChat <--> WSAuth
+  WSAuth --> Events
+  Events --> PGChat
+  Events --> MongoRead
+  Events --> RedisCache
+  WebChat --> Tenor
+  MobChat --> Tenor
+
+  WebChat --> CallAPI
+  MobChat --> CallAPI
+  CallAPI --> Profiles --> MultiCall
+  WebChat -.-> P2PFallback

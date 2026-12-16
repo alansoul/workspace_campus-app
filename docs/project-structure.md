@@ -7,17 +7,18 @@
 
 | Status | File | What It Is For |
 | :--- | :--- | :--- |
-| `✏️ Edited` | [`.github/actions/setup-flutter/action.yml`](../.github/actions/setup-flutter/action.yml) | ⚙️ Workflow: Setup Flutter Workspace |
 | `✏️ Edited` | [`campus_mobile_clean_export.txt`](../campus_mobile_clean_export.txt) | Project file |
-| `✏️ Edited` | [`test/core/security_hardening_test.dart`](../test/core/security_hardening_test.dart) | 🧪 Enforces HTTPS config, allowBackup=false & safe OAuth |
-| `✏️ Edited` | [`.github/workflows/build-flutter.yml`](../.github/workflows/build-flutter.yml) | ⚙️ Cloud build Android .apk & Windows .exe |
-| `✏️ Edited` | [`.github/workflows/release.yml`](../.github/workflows/release.yml) | ⚙️ GitHub Release binaries on tags |
-| `✏️ Edited` | [`README.md`](../README.md) | Architecture diagram & setup guide |
-| `✏️ Edited` | [`docs/dev/local-setup.md`](../docs/dev/local-setup.md) | 📘 Doc: Local Setup Guide (`campus_mobile`) |
-| `✏️ Edited` | [`lib/core/constants/api_endpoints.dart`](../lib/core/constants/api_endpoints.dart) | ✅ Backend base URL & auth/university API routes |
-| `✏️ Edited` | [`lib/features/academics/data/services/academics_service.dart`](../lib/features/academics/data/services/academics_service.dart) | ✅ Service (AcademicsService) |
-| `✏️ Edited` | [`lib/features/academics/presentation/widgets/student_profile_full_view.dart`](../lib/features/academics/presentation/widgets/student_profile_full_view.dart) | 🎨 Complete 10-Section University Student Identity & Portfolio View (Mobile & Desktop) |
-| `✏️ Edited` | [`test/academics_parity_and_profile_test.dart`](../test/academics_parity_and_profile_test.dart) | 🧪 Tests |
+| `🆕 New` | [`docs/architecture/auth-and-google-cloud.md`](../docs/architecture/auth-and-google-cloud.md) | 📘 Doc: Authentication & Google Cloud Integration Architecture |
+| `✏️ Edited` | [`docs/architecture/mobile-desktop-architecture.md`](../docs/architecture/mobile-desktop-architecture.md) | 📘 Doc: Mobile & Desktop Architecture (`campus_mobile`) |
+| `🆕 New` | [`docs/diagrams/academics-sync-pipeline.mmd`](../docs/diagrams/academics-sync-pipeline.mmd) | Project file |
+| `✏️ Edited` | [`docs/diagrams/ai-copilot-flow.mmd`](../docs/diagrams/ai-copilot-flow.mmd) | Project file |
+| `🆕 New` | [`docs/diagrams/auth-architecture.mmd`](../docs/diagrams/auth-architecture.mmd) | Project file |
+| `🆕 New` | [`docs/diagrams/auth-sequence.mmd`](../docs/diagrams/auth-sequence.mmd) | Project file |
+| `🆕 New` | [`docs/diagrams/campus-api-modules.mmd`](../docs/diagrams/campus-api-modules.mmd) | Project file |
+| `✏️ Edited` | [`docs/diagrams/campus-mobile-architecture.mmd`](../docs/diagrams/campus-mobile-architecture.mmd) | Project file |
+| `🆕 New` | [`docs/diagrams/campus-web-capsules.mmd`](../docs/diagrams/campus-web-capsules.mmd) | Project file |
+| `🆕 New` | [`docs/diagrams/database-erd.mmd`](../docs/diagrams/database-erd.mmd) | Project file |
+| `🆕 New` | [`docs/diagrams/deployment-and-ci.mmd`](../docs/diagrams/deployment-and-ci.mmd) | Project file |
 
 ---
 
@@ -59,7 +60,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │   │   ├── models/                            # Data models
 │   │   │   │   │   └── academics_models.dart          # ✅ Model
 │   │   │   │   └── services/                          # API & platform services
-│   │   │   │       └── academics_service.dart         # ✅ Service (AcademicsService) [Edited]
+│   │   │   │       └── academics_service.dart         # ✅ Service (AcademicsService)
 │   │   │   └── presentation/                          # UI presentation layer
 │   │   │       ├── screens/                           # 🎨 Screen UI pages
 │   │   │       │   └── campus_academics_screen.dart   # 🎨 Screen UI (CampusAcademicsScreen)
@@ -69,7 +70,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   │           ├── academics_dialogs.dart         # 🎨 UI widget
 │   │   │           ├── academics_extended_views.dart  # 🎨 UI widget (_EmptyStateCard)
 │   │   │           ├── academics_sidebar_sections.dart   # 🎨 Academic Hub Overview Bento — Clean summary + quick-launch tiles
-│   │   │           └── student_profile_full_view.dart   # 🎨 Complete 10-Section University Student Identity & Portfolio View (Mobile & Desktop) [Edited]
+│   │   │           └── student_profile_full_view.dart   # 🎨 Complete 10-Section University Student Identity & Portfolio View (Mobile & Desktop)
 │   │   ├── admin/                                     # Feature module folder
 │   │   │   ├── data/                                  # Data layer
 │   │   │   │   └── services/                          # API & platform services
@@ -190,7 +191,7 @@ campus_mobile/                                         # Flutter multi-platform 
 │   ├── core/                                          # Core security tests
 │   │   └── security_hardening_test.dart               # 🧪 Enforces HTTPS config, allowBackup=false & safe OAuth [Edited]
 │   ├── academics_fixes_test.dart                      # 🧪 Tests
-│   ├── academics_parity_and_profile_test.dart         # 🧪 Tests [Edited]
+│   ├── academics_parity_and_profile_test.dart         # 🧪 Tests
 │   ├── academics_screen_test.dart                     # 🧪 Tests
 │   ├── adaptive_video_call_test.dart                  # 🧪 Tests
 │   ├── admin_control_centre_test.dart                 # 🧪 Tests
@@ -211,13 +212,29 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   └── README.md                                  # 📘 Doc: Architecture Decision Records (`campus_mobile`)
 │   ├── architecture/                                  # Feature module folder
 │   │   ├── atlas-copilot-pipeline.md                  # 📘 Doc: Atlas AI Copilot — System Design & Multimodal Pipeline
-│   │   └── mobile-desktop-architecture.md             # 📘 Doc: Mobile & Desktop Architecture (`campus_mobile`)
+│   │   ├── auth-and-google-cloud.md                   # 📘 Doc: Authentication & Google Cloud Integration Architecture [New]
+│   │   └── mobile-desktop-architecture.md             # 📘 Doc: Mobile & Desktop Architecture (`campus_mobile`) [Edited]
 │   ├── dev/                                           # Developer guides
 │   │   ├── local-setup.md                             # 📘 Doc: Local Setup Guide (`campus_mobile`) [Edited]
 │   │   └── testing-guide.md                           # 📘 Testing & APK/EXE cloud build guide
 │   └── diagrams/                                      # Feature module folder
-│       ├── ai-copilot-flow.mmd                        # Project file
-│       └── campus-mobile-architecture.mmd             # Project file
+│       ├── academics-sync-pipeline.mmd                # Project file [New]
+│       ├── ai-copilot-flow.mmd                        # Project file [Edited]
+│       ├── auth-architecture.mmd                      # Project file [New]
+│       ├── auth-sequence.mmd                          # Project file [New]
+│       ├── campus-api-modules.mmd                     # Project file [New]
+│       ├── campus-mobile-architecture.mmd             # Project file [Edited]
+│       ├── campus-web-capsules.mmd                    # Project file [New]
+│       ├── database-erd.mmd                           # Project file [New]
+│       ├── deployment-and-ci.mmd                      # Project file [New]
+│       ├── finance-ledger-and-payouts.mmd             # Project file [New]
+│       ├── freelance-escrow-flow.mmd                  # Project file [New]
+│       ├── google-cloud-integrations.mmd              # Project file [New]
+│       ├── northstar-workflow-architecture.mmd        # Project file [New]
+│       ├── polyrepo-topology.mmd                      # Project file [New]
+│       ├── realtime-chat-livekit.mmd                  # Project file [New]
+│       ├── storage-and-caching-pipeline.mmd           # Project file [New]
+│       └── system-architecture.mmd                    # Project file [New]
 ├── scripts/                                           # ⚙️ Automation scripts
 │   ├── install_hooks.mjs                              # ⚙️ Installs pre-commit / post-checkout / post-merge git hooks
 │   └── update_project_structure.mjs                   # ⚙️ Auto-updates & watches this filtered project map
