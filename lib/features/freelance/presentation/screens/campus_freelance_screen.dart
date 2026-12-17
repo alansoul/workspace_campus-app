@@ -51,8 +51,11 @@ class CampusFreelanceScreen extends ConsumerStatefulWidget {
 /// flows, responsive layouts, and silent background data refreshes.
 class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
     with WidgetsBindingObserver {
-  /// Periodic timer that silently syncs gigs, contracts, and wallet data.
+  /// Periodic timer that silently syncs gigs, contracts, and wallet data while app is in foreground.
   Timer? _autoRefreshTimer;
+
+  /// Tracks whether the Flutter app is currently in the foreground so background polling pauses.
+  bool _isForeground = true;
 
   /// Selected sub-tab inside the Wallet/Finance view:
   /// `0` = Earnings & 10% Split, `1` = Transactions & GST, `2` = Payouts & Withdraw.
@@ -91,8 +94,8 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
     // Avoid starting an indefinite periodic timer during widget tests, which
     // would fail Flutter's "timers still pending" teardown assertion.
     if (!_isTestBinding()) {
-      _autoRefreshTimer = Timer.periodic(const Duration(seconds: 15), (_) {
-        if (!mounted) return;
+      _autoRefreshTimer = Timer.periodic(const Duration(seconds: 60), (_) {
+        if (!mounted || !_isForeground) return;
         ref.read(freelanceServiceProvider).refreshSilently();
       });
     }
@@ -101,6 +104,7 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
   /// Refreshes freelance workspace state when the app returns to foreground.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    _isForeground = state == AppLifecycleState.resumed;
     if (state == AppLifecycleState.resumed && !_isTestBinding() && mounted) {
       ref.read(freelanceServiceProvider).refreshSilently();
     }

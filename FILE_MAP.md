@@ -8,17 +8,17 @@
 | Status | File | What It Is For |
 | :--- | :--- | :--- |
 | `✏️ Edited` | [`campus_mobile_clean_export.txt`](./campus_mobile_clean_export.txt) | Project file |
+| `✏️ Edited` | [`lib/core/network/auth_interceptor.dart`](./lib/core/network/auth_interceptor.dart) | ✅ Auto Bearer token attach, cookies & 401 refresh |
+| `✏️ Edited` | [`lib/features/freelance/presentation/screens/campus_freelance_screen.dart`](./lib/features/freelance/presentation/screens/campus_freelance_screen.dart) | 🎨 Top-level Northstar freelance workspace screen supporting Freelancer, |
 | `✏️ Edited` | [`lib/core/constants/api_endpoints.dart`](./lib/core/constants/api_endpoints.dart) | ✅ Backend base URL & auth/university API routes |
 | `✏️ Edited` | [`lib/core/constants/app_colors.dart`](./lib/core/constants/app_colors.dart) | 🎨 Global UI colors (primary, aurora pastels, text, borders) |
 | `✏️ Edited` | [`lib/core/network/api_client.dart`](./lib/core/network/api_client.dart) | ✅ Configured Dio client provider |
-| `✏️ Edited` | [`lib/core/network/auth_interceptor.dart`](./lib/core/network/auth_interceptor.dart) | ✅ Auto Bearer token attach, cookies & 401 refresh |
 | `✏️ Edited` | [`lib/core/services/activity_tracker.dart`](./lib/core/services/activity_tracker.dart) | ✅ Immutable record of a user-submitted question and its inferred category. |
 | `✏️ Edited` | [`lib/core/storage/secure_storage_service.dart`](./lib/core/storage/secure_storage_service.dart) | ✅ Secure JWT token persistence (Keystore / Credential Vault) |
 | `✏️ Edited` | [`lib/core/theme/app_theme.dart`](./lib/core/theme/app_theme.dart) | ✅ Selectable accent glow presets used by the dark obsidian toggle and UI accents. |
 | `✏️ Edited` | [`lib/core/utils/device_file_picker_helper.dart`](./lib/core/utils/device_file_picker_helper.dart) | ✅ Prompts the user to select a single file from the device and returns its |
 | `✏️ Edited` | [`lib/core/utils/device_file_picker_helper_io.dart`](./lib/core/utils/device_file_picker_helper_io.dart) | ✅ Platform channel handled by native Android code for document/file selection. |
 | `✏️ Edited` | [`lib/core/utils/device_file_picker_helper_stub.dart`](./lib/core/utils/device_file_picker_helper_stub.dart) | ✅ In-memory representation of a file selected from the user's device. |
-| `✏️ Edited` | [`lib/core/utils/device_location_helper.dart`](./lib/core/utils/device_location_helper.dart) | ✅ Resolved geographic coordinate fix along with source and optional place labels. |
 
 ---
 

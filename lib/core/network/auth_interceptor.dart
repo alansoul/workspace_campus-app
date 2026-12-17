@@ -26,11 +26,12 @@ class AuthInterceptor extends QueuedInterceptor {
   AuthInterceptor(this._storage, this._dio) {
     // Dedicated bare Dio instance without AuthInterceptor so token refresh
     // NEVER deadlocks QueuedInterceptor or recurses into infinite 401 loops.
+    // Use a 60s timeout so Render cold starts or slow cellular networks don't trigger early logouts.
     _refreshDio = Dio(
       BaseOptions(
         baseUrl: _dio.options.baseUrl,
-        connectTimeout: const Duration(seconds: 25),
-        receiveTimeout: const Duration(seconds: 25),
+        connectTimeout: const Duration(seconds: 60),
+        receiveTimeout: const Duration(seconds: 60),
         contentType: 'application/json',
         responseType: ResponseType.json,
       ),
