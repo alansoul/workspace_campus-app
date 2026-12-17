@@ -8,17 +8,17 @@
 | Status | File | What It Is For |
 | :--- | :--- | :--- |
 | `✏️ Edited` | [`campus_mobile_clean_export.txt`](./campus_mobile_clean_export.txt) | Project file |
-| `🆕 New` | [`docs/architecture/auth-and-google-cloud.md`](./docs/architecture/auth-and-google-cloud.md) | 📘 Doc: Authentication & Google Cloud Integration Architecture |
+| `🆕 New` | [`docs/COMPLETE_FILE_GUIDE.md`](./docs/COMPLETE_FILE_GUIDE.md) | 📘 Doc: Northstar Campus — Complete File-by-File Codebase Guide |
+| `✏️ Edited` | [`docs/architecture/auth-and-google-cloud.md`](./docs/architecture/auth-and-google-cloud.md) | 📘 Doc: Authentication & Google Cloud Integration Architecture |
+| `✏️ Edited` | [`docs/diagrams/auth-architecture.mmd`](./docs/diagrams/auth-architecture.mmd) | Project file |
 | `✏️ Edited` | [`docs/architecture/mobile-desktop-architecture.md`](./docs/architecture/mobile-desktop-architecture.md) | 📘 Doc: Mobile & Desktop Architecture (`campus_mobile`) |
 | `🆕 New` | [`docs/diagrams/academics-sync-pipeline.mmd`](./docs/diagrams/academics-sync-pipeline.mmd) | Project file |
 | `✏️ Edited` | [`docs/diagrams/ai-copilot-flow.mmd`](./docs/diagrams/ai-copilot-flow.mmd) | Project file |
-| `🆕 New` | [`docs/diagrams/auth-architecture.mmd`](./docs/diagrams/auth-architecture.mmd) | Project file |
 | `🆕 New` | [`docs/diagrams/auth-sequence.mmd`](./docs/diagrams/auth-sequence.mmd) | Project file |
 | `🆕 New` | [`docs/diagrams/campus-api-modules.mmd`](./docs/diagrams/campus-api-modules.mmd) | Project file |
 | `✏️ Edited` | [`docs/diagrams/campus-mobile-architecture.mmd`](./docs/diagrams/campus-mobile-architecture.mmd) | Project file |
 | `🆕 New` | [`docs/diagrams/campus-web-capsules.mmd`](./docs/diagrams/campus-web-capsules.mmd) | Project file |
 | `🆕 New` | [`docs/diagrams/database-erd.mmd`](./docs/diagrams/database-erd.mmd) | Project file |
-| `🆕 New` | [`docs/diagrams/deployment-and-ci.mmd`](./docs/diagrams/deployment-and-ci.mmd) | Project file |
 
 ---
 
@@ -28,11 +28,11 @@
 campus_mobile/                                         # Flutter multi-platform app (Android APK, Windows EXE, Web)
 ├── pubspec.yaml                                       # Dependencies, SDK version & bundled asset paths
 ├── analysis_options.yaml                              # Dart static analyzer & lint rules
-├── README.md                                          # Architecture diagram & setup guide [Edited]
+├── README.md                                          # Architecture diagram & setup guide
 ├── lib/                                               # Your main Dart & Flutter app code
 │   ├── core/                                          # Shared app-wide foundations
 │   │   ├── constants/                                 # API URLs & global UI color palette
-│   │   │   ├── api_endpoints.dart                     # ✅ Backend base URL & auth/university API routes [Edited]
+│   │   │   ├── api_endpoints.dart                     # ✅ Backend base URL & auth/university API routes
 │   │   │   └── app_colors.dart                        # 🎨 Global UI colors (primary, aurora pastels, text, borders)
 │   │   ├── network/                                   # HTTP client & auth token interceptor
 │   │   │   ├── api_client.dart                        # ✅ Configured Dio client provider
@@ -212,37 +212,38 @@ campus_mobile/                                         # Flutter multi-platform 
 │   │   └── README.md                                  # 📘 Doc: Architecture Decision Records (`campus_mobile`)
 │   ├── architecture/                                  # Feature module folder
 │   │   ├── atlas-copilot-pipeline.md                  # 📘 Doc: Atlas AI Copilot — System Design & Multimodal Pipeline
-│   │   ├── auth-and-google-cloud.md                   # 📘 Doc: Authentication & Google Cloud Integration Architecture [New]
+│   │   ├── auth-and-google-cloud.md                   # 📘 Doc: Authentication & Google Cloud Integration Architecture [Edited]
 │   │   └── mobile-desktop-architecture.md             # 📘 Doc: Mobile & Desktop Architecture (`campus_mobile`) [Edited]
 │   ├── dev/                                           # Developer guides
-│   │   ├── local-setup.md                             # 📘 Doc: Local Setup Guide (`campus_mobile`) [Edited]
+│   │   ├── local-setup.md                             # 📘 Doc: Local Setup Guide (`campus_mobile`)
 │   │   └── testing-guide.md                           # 📘 Testing & APK/EXE cloud build guide
-│   └── diagrams/                                      # Feature module folder
-│       ├── academics-sync-pipeline.mmd                # Project file [New]
-│       ├── ai-copilot-flow.mmd                        # Project file [Edited]
-│       ├── auth-architecture.mmd                      # Project file [New]
-│       ├── auth-sequence.mmd                          # Project file [New]
-│       ├── campus-api-modules.mmd                     # Project file [New]
-│       ├── campus-mobile-architecture.mmd             # Project file [Edited]
-│       ├── campus-web-capsules.mmd                    # Project file [New]
-│       ├── database-erd.mmd                           # Project file [New]
-│       ├── deployment-and-ci.mmd                      # Project file [New]
-│       ├── finance-ledger-and-payouts.mmd             # Project file [New]
-│       ├── freelance-escrow-flow.mmd                  # Project file [New]
-│       ├── google-cloud-integrations.mmd              # Project file [New]
-│       ├── northstar-workflow-architecture.mmd        # Project file [New]
-│       ├── polyrepo-topology.mmd                      # Project file [New]
-│       ├── realtime-chat-livekit.mmd                  # Project file [New]
-│       ├── storage-and-caching-pipeline.mmd           # Project file [New]
-│       └── system-architecture.mmd                    # Project file [New]
+│   ├── diagrams/                                      # Feature module folder
+│   │   ├── academics-sync-pipeline.mmd                # Project file [New]
+│   │   ├── ai-copilot-flow.mmd                        # Project file [Edited]
+│   │   ├── auth-architecture.mmd                      # Project file [Edited]
+│   │   ├── auth-sequence.mmd                          # Project file [New]
+│   │   ├── campus-api-modules.mmd                     # Project file [New]
+│   │   ├── campus-mobile-architecture.mmd             # Project file [Edited]
+│   │   ├── campus-web-capsules.mmd                    # Project file [New]
+│   │   ├── database-erd.mmd                           # Project file [New]
+│   │   ├── deployment-and-ci.mmd                      # Project file [New]
+│   │   ├── finance-ledger-and-payouts.mmd             # Project file [New]
+│   │   ├── freelance-escrow-flow.mmd                  # Project file [New]
+│   │   ├── google-cloud-integrations.mmd              # Project file [New]
+│   │   ├── northstar-workflow-architecture.mmd        # Project file [New]
+│   │   ├── polyrepo-topology.mmd                      # Project file [New]
+│   │   ├── realtime-chat-livekit.mmd                  # Project file [New]
+│   │   ├── storage-and-caching-pipeline.mmd           # Project file [New]
+│   │   └── system-architecture.mmd                    # Project file [New]
+│   └── COMPLETE_FILE_GUIDE.md                         # 📘 Doc: Northstar Campus — Complete File-by-File Codebase Guide [New]
 ├── scripts/                                           # ⚙️ Automation scripts
 │   ├── install_hooks.mjs                              # ⚙️ Installs pre-commit / post-checkout / post-merge git hooks
 │   └── update_project_structure.mjs                   # ⚙️ Auto-updates & watches this filtered project map
 ├── .github/workflows/                                 # ⚙️ Cloud CI, security & APK/EXE build pipelines
-│   ├── build-flutter.yml                              # ⚙️ Cloud build Android .apk & Windows .exe [Edited]
+│   ├── build-flutter.yml                              # ⚙️ Cloud build Android .apk & Windows .exe
 │   ├── ci.yml                                         # ⚙️ PR validation (analyze, test, web build)
 │   ├── label-pr.yml                                   # ⚙️ Auto-labels PRs
-│   ├── release.yml                                    # ⚙️ GitHub Release binaries on tags [Edited]
+│   ├── release.yml                                    # ⚙️ GitHub Release binaries on tags
 │   ├── security.yml                                   # ⚙️ Secret scan & client security hardening checks
 │   ├── stale.yml                                      # ⚙️ Closes stale issues/PRs
 │   └── sync-docs.yml                                  # ⚙️ Auto-updates this doc on PRs if files change
