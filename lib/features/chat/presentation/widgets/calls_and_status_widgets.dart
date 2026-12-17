@@ -1,3 +1,11 @@
+// ============================================================================
+// calls_and_status_widgets.dart
+// Purpose: Reusable UI sections for shareable call links, call history,
+//          user display picture (DP) management, and 24-hour status stories.
+// Role in app: Consumes `ChatService` endpoints and models from `chat_models.dart`
+//              plus `CircleAvatarWidget` to power the Calls & Status tabs.
+// ============================================================================
+
 import 'dart:async';
 import 'dart:convert';
 
@@ -9,32 +17,47 @@ import '../../data/models/chat_models.dart';
 import '../../data/services/chat_service.dart';
 import 'commerce_event_widgets.dart';
 
+/// Displays shareable/scheduled call links and a filterable call history list.
 class FlutterCallsHistoryAndLinksSection extends StatefulWidget {
+  /// Chat service used to load, create, and revoke call links and fetch call logs.
   final ChatService chat;
 
+  /// Creates a `FlutterCallsHistoryAndLinksSection` backed by `chat`.
   const FlutterCallsHistoryAndLinksSection({super.key, required this.chat});
 
+  /// Creates the mutable state holding call history filter and fetched lists.
   @override
   State<FlutterCallsHistoryAndLinksSection> createState() =>
       _FlutterCallsHistoryAndLinksSectionState();
 }
 
+/// State managing call link actions and filterable call history loading.
 class _FlutterCallsHistoryAndLinksSectionState
     extends State<FlutterCallsHistoryAndLinksSection> {
+  /// Active call log filter (`'all'`, `'missed'`, `'incoming'`, or `'outgoing'`).
   String _filter = 'all';
+
+  /// Whether call history and links are currently being fetched.
   bool _loading = false;
+
+  /// Call history records returned for the current `_filter`.
   List<CallHistoryItemModel> _history = const [];
+
+  /// Active shareable/scheduled call links created by the user.
   List<CallLinkModel> _links = const [];
 
+  /// Loads initial call links and call history when the section mounts.
   @override
   void initState() {
     super.initState();
     unawaited(_load());
   }
 
+  /// Fetches filtered call history and active call links in parallel.
   Future<void> _load() async {
     if (!mounted) return;
     setState(() => _loading = true);
+    // Run both API requests concurrently so the section refreshes in a single pass.
     final results = await Future.wait([
       widget.chat.listCallHistory(filter: _filter),
       widget.chat.listCallLinks(),
@@ -47,6 +70,7 @@ class _FlutterCallsHistoryAndLinksSectionState
     });
   }
 
+  /// Opens a modal dialog to create a new shareable audio or video call link.
   Future<void> _openCreateCallLinkDialog() async {
     final titleCtrl = TextEditingController();
     bool isVideo = true;
@@ -55,6 +79,7 @@ class _FlutterCallsHistoryAndLinksSectionState
     await showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
+        // Use StatefulBuilder so toggling video or saving disables controls inside the dialog.
         builder: (ctx, setDialogState) => AlertDialog(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
           title: const Text(
@@ -89,6 +114,7 @@ class _FlutterCallsHistoryAndLinksSectionState
               onPressed: saving
                   ? null
                   : () async {
+                      // Require a non-empty title before submitting to the backend.
                       if (titleCtrl.text.trim().isEmpty) return;
                       setDialogState(() => saving = true);
                       final created = await widget.chat.createCallLink(
@@ -110,6 +136,7 @@ class _FlutterCallsHistoryAndLinksSectionState
     titleCtrl.dispose();
   }
 
+  /// Formats a call duration in seconds (`sec`) as `M:SS`, returning `'0:00'` if non-positive.
   String _fmtDuration(int sec) {
     if (sec <= 0) return '0:00';
     final m = sec ~/ 60;
@@ -117,12 +144,14 @@ class _FlutterCallsHistoryAndLinksSectionState
     return '$m:${s.toString().padLeft(2, '0')}';
   }
 
+  /// Builds the call links header/list and filterable call history section.
   @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SizedBox(height: 14),
+        // Section header: title + "Create Link" button.
         Row(
           children: [
             const Expanded(
@@ -138,6 +167,7 @@ class _FlutterCallsHistoryAndLinksSectionState
             ),
           ],
         ),
+        // Render active shareable call links with copy-code and revoke actions.
         if (_links.isNotEmpty) ...[
           const SizedBox(height: 8),
           ..._links.map(
@@ -193,6 +223,7 @@ class _FlutterCallsHistoryAndLinksSectionState
             ),
           ),
         ],
+        // Call History header and filter chip strip.
         const SizedBox(height: 14),
         const Text(
           'Call History',
@@ -220,6 +251,7 @@ class _FlutterCallsHistoryAndLinksSectionState
           }).toList(),
         ),
         const SizedBox(height: 8),
+        // Render loading indicator, empty-state message, or chronological call log cards.
         if (_loading)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 12),
@@ -277,18 +309,25 @@ class _FlutterCallsHistoryAndLinksSectionState
   }
 }
 
+/// Profile card allowing the user to preview, upload, or clear their chat Display Picture (DP).
 class FlutterAvatarDpCard extends StatefulWidget {
+  /// Chat service managing Circle profile updates and attachment uploads.
   final ChatService chat;
 
+  /// Creates a `FlutterAvatarDpCard` bound to `chat`.
   const FlutterAvatarDpCard({super.key, required this.chat});
 
+  /// Creates the mutable state tracking avatar upload progress.
   @override
   State<FlutterAvatarDpCard> createState() => _FlutterAvatarDpCardState();
 }
 
+/// State handling image picking, inline/multipart DP upload, and loading UI.
 class _FlutterAvatarDpCardState extends State<FlutterAvatarDpCard> {
+  /// Whether an avatar image upload/profile update is currently in progress.
   bool _uploading = false;
 
+  /// Picks a resized gallery image and saves it either as a compact data URI or uploaded file URL.
   Future<void> _pickAndUploadDp() async {
     final picked = await ImagePicker().pickImage(
       source: ImageSource.gallery,
@@ -301,6 +340,7 @@ class _FlutterAvatarDpCardState extends State<FlutterAvatarDpCard> {
     try {
       final bytes = await picked.readAsBytes();
       final base64Uri = 'data:image/jpeg;base64,${base64Encode(bytes)}';
+      // Store compact avatars directly as a data URI; upload larger files via attachment endpoint.
       if (base64Uri.length <= 135000) {
         await widget.chat.updateCircleProfile(avatarUrl: base64Uri);
       } else {
@@ -318,6 +358,7 @@ class _FlutterAvatarDpCardState extends State<FlutterAvatarDpCard> {
     }
   }
 
+  /// Builds the Display Picture card with avatar preview, upload trigger, and optional remove action.
   @override
   Widget build(BuildContext context) {
     final me = widget.chat.circleMe;
@@ -384,25 +425,36 @@ class _FlutterAvatarDpCardState extends State<FlutterAvatarDpCard> {
   }
 }
 
+/// Displays the user's 24-hour status stories, peer updates, creation/edit dialogs, and story viewer.
 class FlutterStatusUpdatesSection extends StatefulWidget {
+  /// Chat service used to fetch, publish, edit, view, and delete 24h status updates.
   final ChatService chat;
+
+  /// Optional preloaded status feed used to avoid a redundant initial network request.
   final CircleStatusFeedModel? initialFeed;
 
+  /// Creates a `FlutterStatusUpdatesSection` bound to `chat`.
   const FlutterStatusUpdatesSection({
     super.key,
     required this.chat,
     this.initialFeed,
   });
 
+  /// Creates the mutable state holding the status feed and loading flag.
   @override
   State<FlutterStatusUpdatesSection> createState() =>
       _FlutterStatusUpdatesSectionState();
 }
 
+/// State managing status feed loading, story dialogs, and viewer navigation.
 class _FlutterStatusUpdatesSectionState extends State<FlutterStatusUpdatesSection> {
+  /// Current status feed split into `myStatuses`, `recent`, and `viewed` groups.
   CircleStatusFeedModel _feed = const CircleStatusFeedModel();
+
+  /// Whether the status feed is currently refreshing from the server.
   bool _loading = false;
 
+  /// Hydrates `_feed` from `widget.initialFeed` when provided, or fetches from the server.
   @override
   void initState() {
     super.initState();
@@ -413,6 +465,7 @@ class _FlutterStatusUpdatesSectionState extends State<FlutterStatusUpdatesSectio
     }
   }
 
+  /// Fetches the latest 24-hour status feed from `widget.chat`.
   Future<void> _load() async {
     if (!mounted) return;
     setState(() => _loading = true);
@@ -424,6 +477,7 @@ class _FlutterStatusUpdatesSectionState extends State<FlutterStatusUpdatesSectio
     });
   }
 
+  /// Opens a modal dialog to publish a text or photo 24-hour status with background color and privacy.
   Future<void> _openCreateStatusDialog() async {
     final textCtrl = TextEditingController();
     String bgColor = '#008069';
@@ -489,6 +543,7 @@ class _FlutterStatusUpdatesSectionState extends State<FlutterStatusUpdatesSectio
               onPressed: posting ? null : () => Navigator.of(ctx).pop(),
               child: const Text('Cancel'),
             ),
+            // Photo upload flow: pick gallery image, upload bytes, and attach optional caption.
             OutlinedButton.icon(
               icon: const Icon(Icons.photo_library_outlined, size: 16),
               label: const Text('Photo'),
@@ -522,6 +577,7 @@ class _FlutterStatusUpdatesSectionState extends State<FlutterStatusUpdatesSectio
                       unawaited(_load());
                     },
             ),
+            // Text-only status publish flow: requires non-empty text content.
             FilledButton(
               onPressed: posting
                   ? null
@@ -546,6 +602,7 @@ class _FlutterStatusUpdatesSectionState extends State<FlutterStatusUpdatesSectio
     textCtrl.dispose();
   }
 
+  /// Opens a modal dialog to edit the text, background color, or privacy of an existing status `item`.
   Future<void> _openEditStatusDialog(CircleStatusItemModel item) async {
     final textCtrl = TextEditingController(text: item.textContent ?? '');
     String bgColor = item.bgColor.isNotEmpty ? item.bgColor : '#008069';
@@ -591,6 +648,7 @@ class _FlutterStatusUpdatesSectionState extends State<FlutterStatusUpdatesSectio
                   }).toList(),
                 ),
                 const SizedBox(height: 10),
+                // Clamp initial privacy value to supported options so dropdown assertion cannot fail.
                 DropdownButtonFormField<String>(
                   initialValue: const ['EVERYONE', 'CONTACTS', 'ONLY_ME'].contains(privacy)
                       ? privacy
@@ -639,6 +697,9 @@ class _FlutterStatusUpdatesSectionState extends State<FlutterStatusUpdatesSectio
     textCtrl.dispose();
   }
 
+  /// Opens a full-card story viewer dialog for `items` starting at `initialIndex`.
+  ///
+  /// Marks non-owner statuses as viewed (`isMine == false`) and lets owners edit or delete items.
   void _openStoryViewer(
     String title,
     List<CircleStatusItemModel> items, {
@@ -647,6 +708,7 @@ class _FlutterStatusUpdatesSectionState extends State<FlutterStatusUpdatesSectio
   }) {
     if (items.isEmpty) return;
     int idx = initialIndex.clamp(0, items.length - 1);
+    // Record view count immediately when viewing another user's status story.
     if (!isMine) {
       unawaited(widget.chat.markStatusViewed(items[idx].id).then((_) => _load()));
     }
@@ -657,6 +719,7 @@ class _FlutterStatusUpdatesSectionState extends State<FlutterStatusUpdatesSectio
           final current = items[idx];
           final mediaResolved = widget.chat.resolveMediaUrlWithToken(current.mediaUrl);
           return AlertDialog(
+            // Parse hex background color with a safe emerald fallback if malformed.
             backgroundColor: Color(
               int.tryParse('FF${current.bgColor.replaceFirst('#', '')}', radix: 16) ??
                   0xFF008069,
@@ -666,6 +729,7 @@ class _FlutterStatusUpdatesSectionState extends State<FlutterStatusUpdatesSectio
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
+                // Story progress segments when the user/author has multiple active updates.
                 if (items.length > 1) ...[
                   Row(
                     children: [
@@ -707,6 +771,7 @@ class _FlutterStatusUpdatesSectionState extends State<FlutterStatusUpdatesSectio
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  // Render authenticated image attachment with a broken-image icon fallback.
                   if (mediaResolved != null &&
                       mediaResolved.isNotEmpty &&
                       current.mediaType == 'IMAGE') ...[
@@ -754,6 +819,7 @@ class _FlutterStatusUpdatesSectionState extends State<FlutterStatusUpdatesSectio
               ),
             ),
             actions: [
+              // Step backward/forward across multiple stories in the current group.
               if (idx > 0)
                 TextButton(
                   onPressed: () => setViewerState(() => idx -= 1),
@@ -771,6 +837,7 @@ class _FlutterStatusUpdatesSectionState extends State<FlutterStatusUpdatesSectio
                   },
                   child: const Text('Next', style: TextStyle(color: Colors.white)),
                 ),
+              // Owner-only edit and delete actions.
               if (isMine) ...[
                 TextButton(
                   onPressed: () {
@@ -799,6 +866,7 @@ class _FlutterStatusUpdatesSectionState extends State<FlutterStatusUpdatesSectio
     );
   }
 
+  /// Builds the 24h Status Updates card showing personal statuses and peer updates.
   @override
   Widget build(BuildContext context) {
     return Padding(
@@ -815,6 +883,7 @@ class _FlutterStatusUpdatesSectionState extends State<FlutterStatusUpdatesSectio
           child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Header row with section title and "Add Status" trigger.
           Row(
             children: [
               const Expanded(
@@ -834,6 +903,7 @@ class _FlutterStatusUpdatesSectionState extends State<FlutterStatusUpdatesSectio
           if (_loading)
             const Center(child: CircularProgressIndicator(strokeWidth: 2))
           else ...[
+            // Summary row for the user's own active statuses (or prompt to create one).
             ListTile(
               contentPadding: EdgeInsets.zero,
               dense: true,
@@ -852,6 +922,7 @@ class _FlutterStatusUpdatesSectionState extends State<FlutterStatusUpdatesSectio
                   ? () => _openStoryViewer('My Status', _feed.myStatuses, isMine: true)
                   : _openCreateStatusDialog,
             ),
+            // List each of the user's active status items with view count, edit, and delete controls.
             if (_feed.myStatuses.isNotEmpty) ...[
               const SizedBox(height: 6),
               ..._feed.myStatuses.asMap().entries.map((entry) {
@@ -923,6 +994,7 @@ class _FlutterStatusUpdatesSectionState extends State<FlutterStatusUpdatesSectio
                 );
               }),
             ],
+            // Unviewed peer status groups, tappable to launch the story viewer.
             if (_feed.recent.isNotEmpty) ...[
               const Divider(),
               Text(
@@ -943,6 +1015,7 @@ class _FlutterStatusUpdatesSectionState extends State<FlutterStatusUpdatesSectio
                 ),
               ),
             ],
+            // Summary divider showing count of peer status groups already viewed.
             if (_feed.viewed.isNotEmpty) ...[
               const Divider(),
               Text(

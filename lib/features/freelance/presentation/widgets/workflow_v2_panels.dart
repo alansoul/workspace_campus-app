@@ -1,3 +1,14 @@
+// ============================================================================
+// workflow_v2_panels.dart
+// Purpose: Unified Freelance V2 workflow panel covering 3-tier Fiverr-style
+//          services, escrow-backed service orders, custom offers, portfolio &
+//          reputation levels, and AI-assisted copy/proposal drafting.
+// Role in app: Embedded inside the Freelance marketplace feature; uses
+//              Riverpod (`apiClientProvider`, `authControllerProvider`) to talk
+//              to `/freelance/*` and `/finance/*` endpoints and adapts its
+//              sub-tab bar between narrow mobile screens and wider viewports.
+// ============================================================================
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -13,20 +24,28 @@ import 'northstar_modal_sheet.dart';
 /// Explore Services (3-tier packages + instant order), Service Orders,
 /// Portfolio & Reputation Levels, Paid Consultations, Gateway Status & Workflow AI.
 class NorthstarWorkflowV2Panel extends ConsumerStatefulWidget {
+  /// Creates the Freelance V2 panel, optionally opening at `initialSubTab`.
   const NorthstarWorkflowV2Panel({super.key, this.initialSubTab = 0});
 
+  /// Zero-based sub-tab index shown when the panel first mounts or updates:
+  /// `0` Services, `1` Orders, `2` Custom Offers, `3` Portfolio, `4` AI Copilot.
   final int initialSubTab;
 
+  /// Creates the mutable state managing marketplace data and sub-tab views.
   @override
   ConsumerState<NorthstarWorkflowV2Panel> createState() =>
       _NorthstarWorkflowV2PanelState();
 }
 
+/// State for `NorthstarWorkflowV2Panel` that fetches V2 data and builds each sub-tab.
 class _NorthstarWorkflowV2PanelState
     extends ConsumerState<NorthstarWorkflowV2Panel> {
+  // Brand emerald palette tokens used across CTAs, badges, and active chips.
   static const _emerald = Color(0xFF0F9D68);
   static const _emeraldDeep = Color(0xFF0B7A50);
   static const _emeraldSoft = Color(0xFFDCFCE7);
+
+  // Marketplace categories shared between the browse filter strip and service creation dialog.
   static const _categories = [
     'All',
     'Software & Web Development',
@@ -45,6 +64,7 @@ class _NorthstarWorkflowV2PanelState
 
   late int _subTab = widget.initialSubTab; // 0: Services, 1: Orders, 2: Custom Offers, 3: Portfolio & Level, 4: AI Copilot
 
+  /// Syncs `_subTab` when the parent passes a new `initialSubTab`.
   @override
   void didUpdateWidget(covariant NorthstarWorkflowV2Panel oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -53,6 +73,7 @@ class _NorthstarWorkflowV2PanelState
     }
   }
 
+  // Remote marketplace state loaded via `_loadAll`.
   bool _loading = false;
   String _scope = 'GLOBAL';
   String _selectedCategory = 'All';
@@ -63,18 +84,21 @@ class _NorthstarWorkflowV2PanelState
   Map<String, dynamic>? _reputation;
   String _gatewayLabel = 'Sandbox Mode';
 
+  // Local search and AI Copilot form state.
   final _serviceSearchCtrl = TextEditingController();
   final _aiPromptCtrl = TextEditingController();
   String _aiMode = 'SERVICE_COPY';
   String _aiOutput = '';
   bool _aiBusy = false;
 
+  /// Triggers the initial parallel fetch of services, orders, offers, reputation, and portfolio.
   @override
   void initState() {
     super.initState();
     _loadAll();
   }
 
+  /// Disposes text controllers when the panel leaves the widget tree.
   @override
   void dispose() {
     _serviceSearchCtrl.dispose();
@@ -82,11 +106,15 @@ class _NorthstarWorkflowV2PanelState
     super.dispose();
   }
 
+  /// Loads services, orders, custom offers, reputation, payment gateway status,
+  /// and the signed-in user's portfolio in parallel.
   Future<void> _loadAll() async {
     if (!mounted) return;
     setState(() => _loading = true);
     final dio = ref.read(apiClientProvider);
     final userId = ref.read(authControllerProvider).valueOrNull?.id;
+
+    // Wrap each GET so a single endpoint failure returns null instead of failing the whole batch.
     Future<dynamic> safeGet(
       String path, {
       Map<String, dynamic>? queryParameters,
@@ -103,6 +131,7 @@ class _NorthstarWorkflowV2PanelState
     }
 
     try {
+      // Fetch all V2 panel endpoints concurrently; only request portfolio when signed in.
       final results = await Future.wait<dynamic>([
         safeGet(
           '/freelance/services',
@@ -118,6 +147,7 @@ class _NorthstarWorkflowV2PanelState
           safeGet('/freelance/portfolio/$userId'),
       ]);
 
+      // Guard against async completion after widget disposal.
       if (!mounted) return;
       final svcRaw = results[0];
       final ordRaw = results[1];
@@ -139,6 +169,7 @@ class _NorthstarWorkflowV2PanelState
         if (repRaw is Map<String, dynamic>) {
           _reputation = repRaw;
         }
+        // Surface whether Razorpay is configured for LIVE charges or sandbox testing.
         if (gwRaw is Map<String, dynamic>) {
           final rzp = gwRaw['razorpay'];
           final isLive = rzp is Map && rzp['mode'] == 'LIVE';
@@ -155,7 +186,9 @@ class _NorthstarWorkflowV2PanelState
     }
   }
 
+  /// Opens a modal dialog for publishing a new 3-tier fixed-price service listing.
   Future<void> _openCreateServiceDialog() async {
+    // Seed default tier prices in rupees; converted to minor units (paise) on submit.
     final titleCtrl = TextEditingController();
     final descCtrl = TextEditingController();
     final basicCtrl = TextEditingController(text: '999');
@@ -209,6 +242,7 @@ class _NorthstarWorkflowV2PanelState
                   labelText: 'Category (any work type)',
                 ),
               ),
+              // Reveal free-text category field when the user picks "Other".
               if (cat == '__CUSTOM__') ...[
                 const SizedBox(height: 10),
                 TextField(
@@ -283,6 +317,7 @@ class _NorthstarWorkflowV2PanelState
               onPressed: saving
                   ? null
                   : () async {
+                      // Enforce minimum title and description length before calling the API.
                       if (titleCtrl.text.trim().length < 6 ||
                           descCtrl.text.trim().length < 15) {
                         return;
@@ -290,6 +325,7 @@ class _NorthstarWorkflowV2PanelState
                       setDlg(() => saving = true);
                       try {
                         final dio = ref.read(apiClientProvider);
+                        // Convert rupee inputs to minor currency units (paise) with safe defaults.
                         final b = (int.tryParse(basicCtrl.text) ?? 999) * 100;
                         final s = (int.tryParse(stdCtrl.text) ?? 2999) * 100;
                         final p = (int.tryParse(premCtrl.text) ?? 6999) * 100;
@@ -298,6 +334,7 @@ class _NorthstarWorkflowV2PanelState
                                   ? 'Events, Campus Logistics & General Work'
                                   : customCatCtrl.text.trim())
                             : cat;
+                        // Create the service with standard BASIC / STANDARD / PREMIUM packages.
                         await dio.post<dynamic>(
                           '/freelance/services',
                           data: {
@@ -350,6 +387,8 @@ class _NorthstarWorkflowV2PanelState
     );
   }
 
+  /// Places an instant escrow-backed order for `serviceId` at the chosen `tier`
+  /// and switches to the Service Orders sub-tab on success.
   Future<void> _orderService(String serviceId, String tier) async {
     try {
       final dio = ref.read(apiClientProvider);
@@ -363,9 +402,11 @@ class _NorthstarWorkflowV2PanelState
           content: Text('Service ordered! Escrow contract & chat created.'),
         ),
       );
+      // Reload lists and navigate straight to the Orders tab (index 1).
       await _loadAll();
       setState(() => _subTab = 1);
     } catch (_) {
+      // Surface non-fatal order error via SnackBar fallback.
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Could not place service order.')),
@@ -373,6 +414,7 @@ class _NorthstarWorkflowV2PanelState
     }
   }
 
+  /// Opens a modal dialog to add a new portfolio case study for the signed-in user.
   Future<void> _openAddPortfolioDialog() async {
     final titleCtrl = TextEditingController();
     final descCtrl = TextEditingController();
@@ -450,6 +492,7 @@ class _NorthstarWorkflowV2PanelState
                       setDlg(() => saving = true);
                       try {
                         final dio = ref.read(apiClientProvider);
+                        // Parse comma-separated skills into a clean non-empty list.
                         await dio.post<dynamic>(
                           '/freelance/portfolio',
                           data: {
@@ -476,12 +519,14 @@ class _NorthstarWorkflowV2PanelState
         ),
       ),
     );
+    // Dispose temporary dialog controllers once the modal closes.
     titleCtrl.dispose();
     descCtrl.dispose();
     skillsCtrl.dispose();
     linkCtrl.dispose();
   }
 
+  /// Prompts the seller for delivery notes and attachment URLs, then marks `orderId` delivered.
   Future<void> _deliverServiceOrder(String orderId) async {
     final noteCtrl = TextEditingController();
     final linkCtrl = TextEditingController();
@@ -523,11 +568,13 @@ class _NorthstarWorkflowV2PanelState
                     onPressed: () {
                       final raw = linkCtrl.text.trim();
                       if (raw.isEmpty) return;
+                      // Prepend https:// when the user pastes a bare domain or link.
                       final normalized =
                           raw.startsWith('http://') ||
                               raw.startsWith('https://')
                           ? raw
                           : 'https://$raw';
+                      // Infer provider badge (Drive, Figma, GitHub, etc.) and attachment kind.
                       final provider = detectDeliverableProvider(normalized);
                       setDialogState(() {
                         staged.add(
@@ -583,6 +630,7 @@ class _NorthstarWorkflowV2PanelState
     final note = noteCtrl.text.trim();
     noteCtrl.dispose();
     linkCtrl.dispose();
+    // Abort unless the user confirmed submission and supplied notes or at least one file link.
     if (sent != true || (note.isEmpty && staged.isEmpty)) return;
     try {
       final dio = ref.read(apiClientProvider);
@@ -614,6 +662,7 @@ class _NorthstarWorkflowV2PanelState
     }
   }
 
+  /// Opens a modal dialog to send a direct custom fixed-price offer to a client.
   Future<void> _openCreateCustomOfferDialog() async {
     final recipientCtrl = TextEditingController();
     final titleCtrl = TextEditingController();
@@ -712,6 +761,7 @@ class _NorthstarWorkflowV2PanelState
     if (sent != true || recipient.isEmpty || title.isEmpty) return;
     try {
       final dio = ref.read(apiClientProvider);
+      // Clamp minimum price (₹100) and delivery days (1) before converting to minor units.
       await dio.post<dynamic>(
         '/freelance/custom-offers',
         data: {
@@ -742,6 +792,7 @@ class _NorthstarWorkflowV2PanelState
     }
   }
 
+  /// Submits the recipient's `decision` (`'ACCEPT'` or `'DECLINE'`) for `offerId`.
   Future<void> _respondCustomOffer(String offerId, String decision) async {
     try {
       final dio = ref.read(apiClientProvider);
@@ -770,6 +821,8 @@ class _NorthstarWorkflowV2PanelState
     }
   }
 
+  /// Lets the buyer either approve delivery (`approve == true`, releasing escrow)
+  /// or request a revision (`approve == false`) on `orderId`.
   Future<void> _reviewServiceOrder(String orderId, bool approve) async {
     try {
       final dio = ref.read(apiClientProvider);
@@ -803,6 +856,7 @@ class _NorthstarWorkflowV2PanelState
     }
   }
 
+  /// Sends `_aiPromptCtrl` to `/freelance/ai/assist` using `_aiMode` and stores the draft.
   Future<void> _runAiAssist() async {
     if (_aiPromptCtrl.text.trim().isEmpty) return;
     setState(() => _aiBusy = true);
@@ -826,13 +880,16 @@ class _NorthstarWorkflowV2PanelState
     }
   }
 
+  /// Converts a minor-unit amount (paise) into a rounded Indian Rupee label (e.g. `₹999`).
   String _fmtInr(dynamic minor) {
     final rupees = ((minor is num ? minor.toDouble() : 0.0) / 100).round();
     return '₹$rupees';
   }
 
+  /// Builds the V2 header card, scope/sub-tab navigation, and the active sub-tab body.
   @override
   Widget build(BuildContext context) {
+    // Resolve theme-aware surface and typography colors.
     final card = AppColors.card(context);
     final border = AppColors.cardBorder(context);
     final textMain = AppColors.textMain(context);
@@ -841,6 +898,7 @@ class _NorthstarWorkflowV2PanelState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // Top control card: title + gateway status, New Service CTA, scope toggle, and sub-tabs.
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
@@ -885,6 +943,7 @@ class _NorthstarWorkflowV2PanelState
                 ],
               ),
               const SizedBox(height: 12),
+              // Marketplace scope filter (Global vs Campus-only) and manual reload action.
               Row(
                 children: [
                   ChoiceChip(
@@ -921,6 +980,8 @@ class _NorthstarWorkflowV2PanelState
                 ],
               ),
               const SizedBox(height: 8),
+              // Responsive sub-tab bar: wrap chips on tablet/desktop (`width >= 760`),
+              // or scroll horizontally on narrower phone viewports.
               if (MediaQuery.sizeOf(context).width >= 760)
                 Wrap(
                   spacing: 6,
@@ -989,6 +1050,7 @@ class _NorthstarWorkflowV2PanelState
           ),
         ),
         const SizedBox(height: 12),
+        // Render loading indicator or the selected sub-tab section.
         if (_loading)
           const Padding(
             padding: EdgeInsets.all(24),
@@ -1008,12 +1070,14 @@ class _NorthstarWorkflowV2PanelState
     );
   }
 
+  /// Builds sub-tab `0`: search bar, category chips, and 3-tier service cards.
   Widget _buildServicesList(
     Color card,
     Color border,
     Color textMain,
     Color textMuted,
   ) {
+    // Filter loaded services client-side by selected category and search query.
     final q = _serviceSearchCtrl.text.trim().toLowerCase();
     final filtered = _services.where((svc) {
       if (_selectedCategory != 'All' &&
@@ -1029,6 +1093,7 @@ class _NorthstarWorkflowV2PanelState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // Live keyword filter input.
         TextField(
           controller: _serviceSearchCtrl,
           onChanged: (_) => setState(() {}),
@@ -1046,6 +1111,7 @@ class _NorthstarWorkflowV2PanelState
           ),
         ),
         const SizedBox(height: 8),
+        // Horizontal category chip strip.
         SizedBox(
           height: 36,
           child: ListView.separated(
@@ -1072,6 +1138,7 @@ class _NorthstarWorkflowV2PanelState
           ),
         ),
         const SizedBox(height: 12),
+        // Empty state when no services match the active category/query.
         if (filtered.isEmpty)
           Container(
             padding: const EdgeInsets.all(24),
@@ -1192,6 +1259,7 @@ class _NorthstarWorkflowV2PanelState
                     style: TextStyle(fontSize: 12.5, color: textMuted),
                   ),
                   const SizedBox(height: 10),
+                  // Instant-order buttons for each package tier (BASIC / STANDARD / PREMIUM).
                   Wrap(
                     spacing: 8,
                     runSpacing: 6,
@@ -1219,6 +1287,7 @@ class _NorthstarWorkflowV2PanelState
     );
   }
 
+  /// Builds sub-tab `1`: escrow-backed service orders with delivery & buyer review actions.
   Widget _buildOrdersList(
     Color card,
     Color border,
@@ -1244,6 +1313,7 @@ class _NorthstarWorkflowV2PanelState
       children: _orders.map((ord) {
         final svc = ord['service'] is Map ? ord['service'] as Map : const {};
         final status = ord['status']?.toString() ?? '';
+        // Determine the current user's role on this order to gate seller/buyer buttons.
         final isSeller =
             currentUserId != null && ord['sellerId'] == currentUserId;
         final isBuyer =
@@ -1290,6 +1360,7 @@ class _NorthstarWorkflowV2PanelState
                   ),
                 ],
               ),
+              // Render submitted delivery notes and attached file chips when present.
               if ((ord['deliveryNotes']?.toString().trim().isNotEmpty ??
                       false) ||
                   (ord['deliveryFilesJson'] is List &&
@@ -1309,6 +1380,7 @@ class _NorthstarWorkflowV2PanelState
                   ),
                 ),
               ],
+              // Show role-specific workflow actions: seller delivers, buyer approves or requests revision.
               if ((isSeller &&
                       status != 'DELIVERED' &&
                       status != 'COMPLETED') ||
@@ -1360,6 +1432,7 @@ class _NorthstarWorkflowV2PanelState
     );
   }
 
+  /// Builds sub-tab `3`: Northstar reputation metrics card and portfolio case studies.
   Widget _buildPortfolioAndLevel(
     Color card,
     Color border,
@@ -1370,6 +1443,7 @@ class _NorthstarWorkflowV2PanelState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // Reputation summary card (level badge, reliability %, completed count, rating).
         if (rep != null)
           Container(
             margin: const EdgeInsets.only(bottom: 10),
@@ -1413,6 +1487,7 @@ class _NorthstarWorkflowV2PanelState
               ],
             ),
           ),
+        // Empty portfolio prompt or list of saved case-study cards.
         if (_portfolio.isEmpty)
           Container(
             padding: const EdgeInsets.all(18),
@@ -1474,6 +1549,7 @@ class _NorthstarWorkflowV2PanelState
     );
   }
 
+  /// Builds sub-tab `4`: Workflow AI Copilot for drafting service copy, jobs, proposals, or milestones.
   Widget _buildAiCopilot(
     Color card,
     Color border,
@@ -1490,6 +1566,7 @@ class _NorthstarWorkflowV2PanelState
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // Task mode selector sent as `mode` to `/freelance/ai/assist`.
           DropdownButtonFormField<String>(
             initialValue: _aiMode,
             items: const [
@@ -1531,6 +1608,7 @@ class _NorthstarWorkflowV2PanelState
             icon: const Icon(Icons.auto_awesome, size: 16),
             label: Text(_aiBusy ? 'Generating...' : 'Generate Draft'),
           ),
+          // Generated draft preview box shown once the AI endpoint returns non-empty output.
           if (_aiOutput.isNotEmpty) ...[
             const SizedBox(height: 12),
             Container(
@@ -1553,6 +1631,7 @@ class _NorthstarWorkflowV2PanelState
     );
   }
 
+  /// Builds sub-tab `2`: sent and received custom fixed-price offers with accept/decline actions.
   Widget _buildCustomOffersList(
     Color card,
     Color border,
@@ -1563,6 +1642,7 @@ class _NorthstarWorkflowV2PanelState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // Section header with total offer count and New Offer dialog trigger.
         Row(
           children: [
             Expanded(
@@ -1604,6 +1684,7 @@ class _NorthstarWorkflowV2PanelState
         else
           ..._offers.map((offer) {
             final status = offer['status']?.toString() ?? 'PENDING';
+            // Identify whether the signed-in user received this offer to label counterparty & show CTAs.
             final isRecipient =
                 currentUserId != null && offer['recipientId'] == currentUserId;
             final senderMap = offer['sender'] is Map
@@ -1668,6 +1749,7 @@ class _NorthstarWorkflowV2PanelState
                       style: TextStyle(fontSize: 12, color: textMuted),
                     ),
                   ],
+                  // Only the recipient of a PENDING offer can accept or decline it.
                   if (isRecipient && status == 'PENDING') ...[
                     const SizedBox(height: 10),
                     Wrap(

@@ -1,14 +1,26 @@
+// ============================================================================
+// northstar_modal_sheet.dart
+// Purpose: Reusable rounded modal card (`NorthstarModalCard`) and matching
+//          styled input decoration helper (`northstarFieldDecoration`) used by
+//          freelance dialogs across the Northstar workspace.
+// Role in app: Shared presentation widget in `features/freelance` replacing
+//              default Material `AlertDialog` widgets with a unified light/dark
+//              card layout.
+// ============================================================================
+
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_colors.dart';
 
-/// Clean rounded white/dark modal card replacing dated Material AlertDialogs.
+/// Builds a consistent rounded, theme-aware `InputDecoration` for text fields
+/// inside `NorthstarModalCard` dialogs.
 InputDecoration northstarFieldDecoration(
   BuildContext context, {
   required String labelText,
   String? hintText,
   Widget? prefixIcon,
 }) {
+  // Read the active card border color so enabled and resting borders stay consistent.
   final borderColor = AppColors.cardBorder(context);
   return InputDecoration(
     labelText: labelText,
@@ -34,7 +46,10 @@ InputDecoration northstarFieldDecoration(
   );
 }
 
+/// Clean rounded white/dark modal card replacing dated Material `AlertDialog`s
+/// with a structured header, scrollable body, and right-aligned action bar.
 class NorthstarModalCard extends StatelessWidget {
+  /// Creates a `NorthstarModalCard` with a required `title`, `body`, and `actions`.
   const NorthstarModalCard({
     super.key,
     required this.title,
@@ -45,15 +60,28 @@ class NorthstarModalCard extends StatelessWidget {
     this.icon,
   });
 
+  /// Primary heading displayed at the top of the modal card.
   final String title;
+
+  /// Optional helper text shown directly beneath `title`.
   final String? subtitle;
+
+  /// Main interactive content rendered inside a scrollable region.
   final Widget body;
+
+  /// Footer action buttons (typically Cancel and Submit) aligned to the end.
   final List<Widget> actions;
+
+  /// Maximum dialog width in logical pixels (defaults to `500`).
   final double maxWidth;
+
+  /// Optional leading icon rendered inside a tinted badge in the header.
   final IconData? icon;
 
+  /// Builds the responsive, scrollable modal dialog card with header, body, and footer.
   @override
   Widget build(BuildContext context) {
+    // Resolve light/dark surface and typography colors from the active theme.
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final cardBg = isDark ? const Color(0xFF101827) : Colors.white;
     final border = AppColors.cardBorder(context);
@@ -63,6 +91,8 @@ class NorthstarModalCard extends StatelessWidget {
     return Dialog(
       backgroundColor: Colors.transparent,
       insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
+      // Constrain width for tablet/desktop and cap height to 88% of the screen
+      // so long forms scroll cleanly instead of overflowing.
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxWidth: maxWidth,
@@ -85,6 +115,7 @@ class NorthstarModalCard extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              // Modal header: optional icon badge, title/subtitle, and close button.
               Padding(
                 padding: const EdgeInsets.fromLTRB(22, 20, 14, 14),
                 child: Row(
@@ -146,6 +177,7 @@ class NorthstarModalCard extends StatelessWidget {
                 ),
               ),
               Divider(height: 1, color: border),
+              // Scrollable body area so tall forms remain usable on smaller screens.
               Flexible(
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.fromLTRB(22, 18, 22, 18),
@@ -153,6 +185,7 @@ class NorthstarModalCard extends StatelessWidget {
                 ),
               ),
               Divider(height: 1, color: border),
+              // Modal footer: right-aligned action buttons.
               Padding(
                 padding: const EdgeInsets.fromLTRB(22, 14, 22, 18),
                 child: Row(

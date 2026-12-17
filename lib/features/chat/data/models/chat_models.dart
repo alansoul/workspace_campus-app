@@ -1,5 +1,19 @@
+// ============================================================================
+// chat_models.dart
+// Purpose: Plain-Dart data models, JSON parsers, and reply-formatting helpers
+//   for the Circle chat feature (channels, DMs, messages, polls, payments,
+//   events, stickers/GIFs, calls, statuses, presence, privacy, and communities).
+// Role in app: Data layer under `lib/features/chat/data/models/`, consumed by
+//   chat API/socket services, state providers, and shared mobile/desktop UI.
+// ============================================================================
+
 import 'dart:convert';
 
+// ----------------------------------------------------------------------------
+// Core Conversation, Channel & Sender Models
+// ----------------------------------------------------------------------------
+
+/// Represents the sender of a chat message or the peer in a direct message.
 class ChatSenderModel {
   final String id;
   final String fullName;
@@ -7,6 +21,7 @@ class ChatSenderModel {
   final String? avatarUrl;
   final String role;
 
+  /// Creates a `ChatSenderModel` with required identity and role fields.
   const ChatSenderModel({
     required this.id,
     required this.fullName,
@@ -15,7 +30,10 @@ class ChatSenderModel {
     required this.role,
   });
 
+  /// Parses a sender object from JSON, falling back to `@username` or `'Peer'`
+  /// when display names are omitted.
   factory ChatSenderModel.fromJson(Map<String, dynamic> json) {
+    // Prefer fullName, then name, then @username, and finally a generic label.
     final username = json['username'] as String?;
     final fallback = (username != null && username.isNotEmpty)
         ? '@$username'
@@ -28,11 +46,13 @@ class ChatSenderModel {
           fallback,
       username: username,
       avatarUrl: json['avatarUrl'] as String?,
+      // Default to the standard student role if the payload omits it.
       role: (json['role'] as String?) ?? 'STUDENT',
     );
   }
 }
 
+/// Per-user preferences and folder flags for a specific channel or DM thread.
 class ConversationUserStateModel {
   final bool isPinned;
   final bool isFavorite;
@@ -40,6 +60,7 @@ class ConversationUserStateModel {
   final bool isMuted;
   final String chatTheme;
 
+  /// Creates a `ConversationUserStateModel` with default unpinned, active settings.
   const ConversationUserStateModel({
     this.isPinned = false,
     this.isFavorite = false,
@@ -48,6 +69,7 @@ class ConversationUserStateModel {
     this.chatTheme = 'default',
   });
 
+  /// Returns a copy with updated pin, favorite, archive, mute, or theme values.
   ConversationUserStateModel copyWith({
     bool? isPinned,
     bool? isFavorite,
@@ -64,6 +86,7 @@ class ConversationUserStateModel {
     );
   }
 
+  /// Parses per-user conversation flags from JSON, defaulting to unflagged `'default'` theme.
   factory ConversationUserStateModel.fromJson(Map<String, dynamic> json) {
     return ConversationUserStateModel(
       isPinned: json['isPinned'] as bool? ?? false,
@@ -75,6 +98,7 @@ class ConversationUserStateModel {
   }
 }
 
+/// Represents either a community channel (e.g., `TEXT`) or a 1:1 `DIRECT` chat.
 class ChatChannelModel {
   final String id;
   final String name;
@@ -94,6 +118,7 @@ class ChatChannelModel {
   final ConversationUserStateModel userState;
   final ChatSenderModel? friend;
 
+  /// Creates a `ChatChannelModel` with optional permission, voice, and DM peer details.
   const ChatChannelModel({
     required this.id,
     required this.name,
@@ -114,6 +139,7 @@ class ChatChannelModel {
     this.friend,
   });
 
+  /// Returns a copy with refreshed unread/voice counters or per-user conversation state.
   ChatChannelModel copyWith({
     int? unreadCount,
     int? activeVoiceCount,
@@ -140,17 +166,24 @@ class ChatChannelModel {
     );
   }
 
+  /// User-facing conversation title: the peer's full name for DMs, or `name` for channels.
   String get displayTitle {
+    // Direct messages show the other person's name instead of an internal room slug.
     if (isDirect && friend != null) {
       return friend!.fullName;
     }
     return name;
   }
 
+  /// Parses a channel or DM payload from JSON.
+  ///
+  /// Pass `forceDirect` when the caller already knows the context (for example,
+  /// `false` for community channels) to avoid misclassifying the channel.
   factory ChatChannelModel.fromJson(
     Map<String, dynamic> json, {
     bool? forceDirect,
   }) {
+    // Parse optional 1:1 peer metadata first because its presence implies a DM.
     final friendJson = json['friend'];
     final friend = friendJson is Map<String, dynamic>
         ? ChatSenderModel.fromJson(friendJson)
@@ -171,11 +204,13 @@ class ChatChannelModel {
       slowModeSeconds: (json['slowModeSeconds'] as num?)?.toInt() ?? 0,
       communityId: json['communityId'] as String?,
       categoryId: json['categoryId'] as String?,
+      // Only parse nested permissions and overrides when the server included them.
       effectivePermissions: rawPerms is Map<String, dynamic>
           ? EffectiveChannelPermissionsModel.fromJson(rawPerms)
           : null,
       roleOverrides: rawOverrides is List
           ? rawOverrides
+                // Drop non-map entries defensively so malformed items do not crash parsing.
                 .whereType<Map<String, dynamic>>()
                 .map(ChannelRoleOverrideModel.fromJson)
                 .toList()
@@ -192,17 +227,24 @@ class ChatChannelModel {
   }
 }
 
+// ----------------------------------------------------------------------------
+// Reactions, Replies, Polls, GIFs, Stickers, Payments & Events
+// ----------------------------------------------------------------------------
+
+/// Aggregated emoji reaction chip rendered beneath a chat message.
 class ReactionSummaryModel {
   final String emoji;
   final int count;
   final bool reactedByMe;
 
+  /// Creates a `ReactionSummaryModel` for a single emoji count.
   const ReactionSummaryModel({
     required this.emoji,
     required this.count,
     this.reactedByMe = false,
   });
 
+  /// Parses a reaction summary from JSON, defaulting to `'👍'` with count `1`.
   factory ReactionSummaryModel.fromJson(Map<String, dynamic> json) {
     return ReactionSummaryModel(
       emoji: (json['emoji'] as String?) ?? '👍',
@@ -212,6 +254,7 @@ class ReactionSummaryModel {
   }
 }
 
+/// Server-hydrated preview of the parent message referenced by a reply.
 class HydratedReplyToModel {
   final String id;
   final String senderName;
@@ -219,6 +262,7 @@ class HydratedReplyToModel {
   final String? fileName;
   final bool isDeleted;
 
+  /// Creates a `HydratedReplyToModel` snapshot for an inline reply preview bar.
   const HydratedReplyToModel({
     required this.id,
     required this.senderName,
@@ -227,6 +271,7 @@ class HydratedReplyToModel {
     this.isDeleted = false,
   });
 
+  /// Parses a hydrated reply snippet from JSON, defaulting sender name to `'Peer'`.
   factory HydratedReplyToModel.fromJson(Map<String, dynamic> json) {
     return HydratedReplyToModel(
       id: (json['id'] as String?) ?? '',
@@ -238,6 +283,7 @@ class HydratedReplyToModel {
   }
 }
 
+/// Single selectable choice inside an in-chat `ChatPollModel`.
 class ChatPollOptionModel {
   final String id;
   final String text;
@@ -245,6 +291,7 @@ class ChatPollOptionModel {
   final int voteCount;
   final bool votedByMe;
 
+  /// Creates a `ChatPollOptionModel` with its display order and vote tally.
   const ChatPollOptionModel({
     required this.id,
     required this.text,
@@ -253,6 +300,7 @@ class ChatPollOptionModel {
     required this.votedByMe,
   });
 
+  /// Parses a poll option from JSON, safely coercing numeric counts to integers.
   factory ChatPollOptionModel.fromJson(Map<String, dynamic> json) {
     return ChatPollOptionModel(
       id: (json['id'] as String?) ?? '',
@@ -264,6 +312,7 @@ class ChatPollOptionModel {
   }
 }
 
+/// Interactive poll embedded within a chat message.
 class ChatPollModel {
   final String id;
   final String channelId;
@@ -275,6 +324,7 @@ class ChatPollModel {
   final int totalVotes;
   final List<ChatPollOptionModel> options;
 
+  /// Creates a `ChatPollModel` with question, voting rules, and options list.
   const ChatPollModel({
     required this.id,
     required this.channelId,
@@ -287,6 +337,7 @@ class ChatPollModel {
     this.options = const [],
   });
 
+  /// Parses a poll card from JSON, ignoring malformed entries in `options`.
   factory ChatPollModel.fromJson(Map<String, dynamic> json) {
     final rawOptions = json['options'];
     return ChatPollModel(
@@ -308,6 +359,7 @@ class ChatPollModel {
   }
 }
 
+/// Animated GIF item surfaced by the chat GIF search/picker.
 class CircleGifModel {
   final String id;
   final String title;
@@ -317,6 +369,7 @@ class CircleGifModel {
   final int height;
   final List<String> tags;
 
+  /// Creates a `CircleGifModel` with full and preview URLs plus dimensions.
   const CircleGifModel({
     required this.id,
     required this.title,
@@ -327,6 +380,7 @@ class CircleGifModel {
     this.tags = const [],
   });
 
+  /// Parses a GIF result from JSON, falling back `previewUrl` to `url` if absent.
   factory CircleGifModel.fromJson(Map<String, dynamic> json) {
     final rawTags = json['tags'];
     return CircleGifModel(
@@ -344,6 +398,7 @@ class CircleGifModel {
   }
 }
 
+/// Built-in emoji sticker belonging to a campus sticker pack.
 class BuiltinStickerModel {
   final String id;
   final String packId;
@@ -353,6 +408,7 @@ class BuiltinStickerModel {
   final String bgColor;
   final String accentColor;
 
+  /// Creates a `BuiltinStickerModel` with theme colors for sticker rendering.
   const BuiltinStickerModel({
     required this.id,
     required this.packId,
@@ -363,6 +419,7 @@ class BuiltinStickerModel {
     this.accentColor = '#008069',
   });
 
+  /// Parses a built-in sticker definition from JSON with default green palette.
   factory BuiltinStickerModel.fromJson(Map<String, dynamic> json) {
     return BuiltinStickerModel(
       id: (json['id'] as String?) ?? '',
@@ -376,6 +433,7 @@ class BuiltinStickerModel {
   }
 }
 
+/// User-uploaded custom image sticker saved in a personal sticker pack.
 class CustomStickerModel {
   final String id;
   final String ownerId;
@@ -385,6 +443,7 @@ class CustomStickerModel {
   final String imageUrl;
   final DateTime createdAt;
 
+  /// Creates a `CustomStickerModel` referencing the uploaded sticker image URL.
   const CustomStickerModel({
     required this.id,
     required this.ownerId,
@@ -395,7 +454,9 @@ class CustomStickerModel {
     required this.createdAt,
   });
 
+  /// Parses a custom sticker from JSON, converting `createdAt` to local time.
   factory CustomStickerModel.fromJson(Map<String, dynamic> json) {
+    // Fall back to current time if createdAt is missing or fails ISO-8601 parsing.
     final rawCreated = json['createdAt']?.toString();
     return CustomStickerModel(
       id: (json['id'] as String?) ?? '',
@@ -411,17 +472,20 @@ class CustomStickerModel {
   }
 }
 
+/// Named collection of `BuiltinStickerModel` items.
 class BuiltinStickerPackModel {
   final String id;
   final String name;
   final List<BuiltinStickerModel> stickers;
 
+  /// Creates a `BuiltinStickerPackModel` grouping built-in stickers by pack.
   const BuiltinStickerPackModel({
     required this.id,
     required this.name,
     required this.stickers,
   });
 
+  /// Parses a built-in sticker pack and its `stickers` array from JSON.
   factory BuiltinStickerPackModel.fromJson(Map<String, dynamic> json) {
     final raw = json['stickers'];
     return BuiltinStickerPackModel(
@@ -437,15 +501,18 @@ class BuiltinStickerPackModel {
   }
 }
 
+/// Combined stickers API response containing built-in packs and custom stickers.
 class CircleStickersResponseModel {
   final List<BuiltinStickerPackModel> builtinPacks;
   final List<CustomStickerModel> customStickers;
 
+  /// Creates a `CircleStickersResponseModel` with optional empty defaults.
   const CircleStickersResponseModel({
     this.builtinPacks = const [],
     this.customStickers = const [],
   });
 
+  /// Parses both `builtinPacks` and `customStickers` lists from JSON.
   factory CircleStickersResponseModel.fromJson(Map<String, dynamic> json) {
     final rawPacks = json['builtinPacks'];
     final rawCustom = json['customStickers'];
@@ -466,6 +533,7 @@ class CircleStickersResponseModel {
   }
 }
 
+/// In-chat UPI or escrow payment request card attached to a message.
 class ChatPaymentRequestModel {
   final String id;
   final String channelId;
@@ -484,6 +552,7 @@ class ChatPaymentRequestModel {
   final String? gatewayOrderId;
   final String upiUri;
 
+  /// Creates a `ChatPaymentRequestModel` storing amount in paise and formatted rupees.
   const ChatPaymentRequestModel({
     required this.id,
     required this.channelId,
@@ -503,7 +572,10 @@ class ChatPaymentRequestModel {
     required this.upiUri,
   });
 
+  /// Parses a payment request from JSON, deriving `amountRupees` from `amountPaise`
+  /// when no preformatted rupee string is provided.
   factory ChatPaymentRequestModel.fromJson(Map<String, dynamic> json) {
+    // Store integer paise to avoid floating-point drift, then format rupee display string.
     final paise = (json['amountPaise'] as num?)?.toInt() ?? 0;
     return ChatPaymentRequestModel(
       id: (json['id'] as String?) ?? '',
@@ -527,6 +599,7 @@ class ChatPaymentRequestModel {
   }
 }
 
+/// Interactive RSVP event card embedded inside a chat message.
 class ChatEventCardModel {
   final String id;
   final String channelId;
@@ -541,6 +614,7 @@ class ChatEventCardModel {
   final int declinedCount;
   final String? myResponse;
 
+  /// Creates a `ChatEventCardModel` with schedule, location, and RSVP counts.
   const ChatEventCardModel({
     required this.id,
     required this.channelId,
@@ -556,7 +630,9 @@ class ChatEventCardModel {
     this.myResponse,
   });
 
+  /// Parses an event card from JSON, converting `startsAt` to local `DateTime`.
   factory ChatEventCardModel.fromJson(Map<String, dynamic> json) {
+    // Convert UTC timestamp from API to local device time, falling back to now.
     final rawStarts = json['startsAt']?.toString();
     return ChatEventCardModel(
       id: (json['id'] as String?) ?? '',
@@ -577,6 +653,7 @@ class ChatEventCardModel {
   }
 }
 
+/// Core message model supporting text, files, replies, polls, payments, and events.
 class ChatMessageModel {
   final String id;
   final String channelId;
@@ -604,6 +681,7 @@ class ChatMessageModel {
   final List<ReactionSummaryModel> reactionsSummary;
   final ChatSenderModel sender;
 
+  /// Creates a `ChatMessageModel` with content, attachment, reaction, and sender metadata.
   const ChatMessageModel({
     required this.id,
     required this.channelId,
@@ -632,6 +710,8 @@ class ChatMessageModel {
     required this.sender,
   });
 
+  /// Returns a copy with updated message content, rich cards, flags, or reactions
+  /// while keeping immutable routing and attachment fields unchanged.
   ChatMessageModel copyWith({
     String? content,
     String? messageType,
@@ -675,7 +755,12 @@ class ChatMessageModel {
     );
   }
 
+  /// Parses a message from REST or real-time socket JSON payloads.
+  ///
+  /// Handles both nested `sender` objects and flat `senderId`/`senderName`
+  /// fields emitted by lightweight endpoints or socket events.
   factory ChatMessageModel.fromJson(Map<String, dynamic> json) {
+    // Normalize sender info: prefer nested `sender` map, backfilling avatarUrl if needed.
     final rawSender = json['sender'];
     final senderMap = rawSender is Map<String, dynamic>
         ? <String, dynamic>{
@@ -689,6 +774,7 @@ class ChatMessageModel {
             if (json['senderAvatarUrl'] != null)
               'avatarUrl': json['senderAvatarUrl'],
           };
+    // Parse ISO timestamp into local device time, falling back to now on failure.
     final rawCreated = json['createdAt']?.toString();
     final parsedDate = rawCreated != null
         ? DateTime.tryParse(rawCreated)?.toLocal()
@@ -703,11 +789,13 @@ class ChatMessageModel {
     return ChatMessageModel(
       id: (json['id'] as String?) ?? '',
       channelId: (json['channelId'] as String?) ?? '',
+      // Fall back to normalized senderMap['id'] if top-level senderId is omitted.
       senderId:
           (json['senderId'] as String?) ?? (senderMap['id'] as String?) ?? '',
       content: (json['content'] as String?) ?? '',
       messageType: (json['messageType'] as String?) ?? 'TEXT',
       metadata: rawMeta is Map<String, dynamic> ? rawMeta : null,
+      // Parse optional interactive cards embedded in specialized message types.
       poll: rawPoll is Map<String, dynamic>
           ? ChatPollModel.fromJson(rawPoll)
           : null,
@@ -717,6 +805,7 @@ class ChatMessageModel {
       eventCard: rawEvent is Map<String, dynamic>
           ? ChatEventCardModel.fromJson(rawEvent)
           : null,
+      // Used to reconcile optimistic local messages with server-confirmed echoes.
       clientMessageId: json['clientMessageId'] as String?,
       replyToId: json['replyToId'] as String?,
       replyTo: replyJson is Map<String, dynamic>
@@ -735,6 +824,7 @@ class ChatMessageModel {
       readByCount: (json['readByCount'] as num?)?.toInt() ?? 0,
       reactionsSummary: rawReactions is List
           ? rawReactions
+                // Ignore malformed entries so one bad reaction does not break the message.
                 .whereType<Map<String, dynamic>>()
                 .map(ReactionSummaryModel.fromJson)
                 .toList()
@@ -744,6 +834,7 @@ class ChatMessageModel {
   }
 }
 
+/// Bookmarked message record linking a `ChatMessageModel` with an optional user note.
 class SavedMessageRecordModel {
   final String id;
   final String channelId;
@@ -751,6 +842,7 @@ class SavedMessageRecordModel {
   final DateTime savedAt;
   final ChatMessageModel message;
 
+  /// Creates a `SavedMessageRecordModel` for a user's saved-messages list.
   const SavedMessageRecordModel({
     required this.id,
     required this.channelId,
@@ -759,6 +851,7 @@ class SavedMessageRecordModel {
     required this.message,
   });
 
+  /// Parses a saved message wrapper from JSON, defaulting missing `message` to empty map.
   factory SavedMessageRecordModel.fromJson(Map<String, dynamic> json) {
     final msgMap = json['message'] is Map<String, dynamic>
         ? json['message'] as Map<String, dynamic>
@@ -766,6 +859,7 @@ class SavedMessageRecordModel {
     final rawDate = json['savedAt']?.toString();
     return SavedMessageRecordModel(
       id: (json['id'] as String?) ?? '',
+      // Fall back to the nested message's channelId if omitted on the bookmark record.
       channelId:
           (json['channelId'] as String?) ??
           (msgMap['channelId'] as String?) ??
@@ -779,16 +873,26 @@ class SavedMessageRecordModel {
   }
 }
 
+/// Ephemeral indicator for a peer currently typing in a channel.
 class TypingUserModel {
   final String userId;
   final String name;
 
+  /// Creates a `TypingUserModel` from a user ID and display name.
   const TypingUserModel({required this.userId, required this.name});
 }
 
+// ----------------------------------------------------------------------------
+// Voice & Video Calling Models
+// ----------------------------------------------------------------------------
+
+/// Bandwidth/quality presets available for Circle voice and video calls
+/// (`auto`, `highHd`, `balanced`, `lowBandwidth`, `audioOnly`).
 enum CallNetworkProfile { auto, highHd, balanced, lowBandwidth, audioOnly }
 
+/// Helper getters and API mapping for `CallNetworkProfile`.
 extension CallNetworkProfileX on CallNetworkProfile {
+  /// Converts this profile to the uppercase enum string expected by the backend API.
   String get apiValue {
     switch (this) {
       case CallNetworkProfile.highHd:
@@ -804,6 +908,7 @@ extension CallNetworkProfileX on CallNetworkProfile {
     }
   }
 
+  /// Full descriptive label shown in call quality selector sheets.
   String get label {
     switch (this) {
       case CallNetworkProfile.highHd:
@@ -819,6 +924,7 @@ extension CallNetworkProfileX on CallNetworkProfile {
     }
   }
 
+  /// Compact badge text shown inside active call HUD controls.
   String get shortLabel {
     switch (this) {
       case CallNetworkProfile.highHd:
@@ -834,6 +940,8 @@ extension CallNetworkProfileX on CallNetworkProfile {
     }
   }
 
+  /// Parses a backend string (case-insensitive) into a `CallNetworkProfile`,
+  /// falling back to `CallNetworkProfile.auto` for unrecognized values.
   static CallNetworkProfile fromApi(String? raw) {
     switch ((raw ?? '').toUpperCase()) {
       case 'HIGH_HD':
@@ -850,12 +958,14 @@ extension CallNetworkProfileX on CallNetworkProfile {
   }
 }
 
+/// Summary of a single device endpoint currently connected to an active call.
 class CallParticipantSummaryModel {
   final String deviceKey;
   final String platform;
   final String networkProfile;
   final bool isOnHold;
 
+  /// Creates a `CallParticipantSummaryModel` describing a participant's device state.
   const CallParticipantSummaryModel({
     required this.deviceKey,
     required this.platform,
@@ -863,6 +973,7 @@ class CallParticipantSummaryModel {
     this.isOnHold = false,
   });
 
+  /// Parses a call participant device entry from JSON with safe web/auto defaults.
   factory CallParticipantSummaryModel.fromJson(Map<String, dynamic> json) {
     return CallParticipantSummaryModel(
       deviceKey: (json['deviceKey'] as String?) ?? 'primary',
@@ -873,6 +984,7 @@ class CallParticipantSummaryModel {
   }
 }
 
+/// Server-side metadata for an ongoing voice or video call in a channel.
 class ActiveCallSessionModel {
   final String id;
   final String channelId;
@@ -886,6 +998,7 @@ class ActiveCallSessionModel {
   final int activeParticipantCount;
   final List<CallParticipantSummaryModel> joinedDevices;
 
+  /// Creates an `ActiveCallSessionModel` tracking room status and joined devices.
   const ActiveCallSessionModel({
     required this.id,
     required this.channelId,
@@ -900,7 +1013,9 @@ class ActiveCallSessionModel {
     this.joinedDevices = const [],
   });
 
+  /// Parses an active call session from JSON, ignoring malformed `joinedDevices` items.
   factory ActiveCallSessionModel.fromJson(Map<String, dynamic> json) {
+    // Extract connected device list defensively in case the payload omits it.
     final rawDevices = json['joinedDevices'];
     return ActiveCallSessionModel(
       id: (json['id'] as String?) ?? '',
@@ -924,6 +1039,7 @@ class ActiveCallSessionModel {
   }
 }
 
+/// Client-side state for a call the current user has joined or placed on hold.
 class ActiveLocalCallEntry {
   final String sessionId;
   final String channelId;
@@ -938,6 +1054,7 @@ class ActiveLocalCallEntry {
   final String? serverUrl;
   final String? identity;
 
+  /// Creates an `ActiveLocalCallEntry` holding local call state and optional RTC credentials.
   const ActiveLocalCallEntry({
     required this.sessionId,
     required this.channelId,
@@ -953,6 +1070,7 @@ class ActiveLocalCallEntry {
     this.identity,
   });
 
+  /// Returns a copy with updated session, media, quality, hold, or RTC connection fields.
   ActiveLocalCallEntry copyWith({
     String? sessionId,
     String? roomName,
@@ -980,6 +1098,7 @@ class ActiveLocalCallEntry {
   }
 }
 
+/// Real-time incoming call ring payload sent to notify a callee.
 class IncomingCallInviteModel {
   final String channelId;
   final String? sessionId;
@@ -989,6 +1108,7 @@ class IncomingCallInviteModel {
   final bool isVideo;
   final String mode;
 
+  /// Creates an `IncomingCallInviteModel` for rendering an incoming call prompt.
   const IncomingCallInviteModel({
     required this.channelId,
     this.sessionId,
@@ -999,6 +1119,7 @@ class IncomingCallInviteModel {
     this.mode = 'GROUP_CALL',
   });
 
+  /// Parses an incoming call invite from socket or push JSON payload.
   factory IncomingCallInviteModel.fromJson(Map<String, dynamic> json) {
     return IncomingCallInviteModel(
       channelId: (json['channelId'] as String?) ?? '',
@@ -1012,6 +1133,7 @@ class IncomingCallInviteModel {
   }
 }
 
+/// Presence entry for an online user displayed in channel or DM member lists.
 class OnlineMemberModel {
   final String userId;
   final String name;
@@ -1019,6 +1141,7 @@ class OnlineMemberModel {
   final String status;
   final String? customText;
 
+  /// Creates an `OnlineMemberModel` with status and optional custom status text.
   const OnlineMemberModel({
     required this.userId,
     required this.name,
@@ -1027,7 +1150,9 @@ class OnlineMemberModel {
     this.customText,
   });
 
+  /// Parses an online member from JSON, falling back to `@username` or `'Member'`.
   factory OnlineMemberModel.fromJson(Map<String, dynamic> json) {
+    // Use @username before generic 'Member' if explicit display name is missing.
     final username = json['username'] as String?;
     return OnlineMemberModel(
       userId: (json['userId'] as String?) ?? '',
@@ -1041,20 +1166,29 @@ class OnlineMemberModel {
   }
 }
 
+// ----------------------------------------------------------------------------
+// Plain-Text Reply Quote Serialization Helpers
+// ----------------------------------------------------------------------------
+
+/// Extracted sender and snippet parsed from a plain-text quoted reply header.
 class ChatReplyQuote {
   final String senderName;
   final String snippet;
 
+  /// Creates a `ChatReplyQuote` with the quoted author's name and preview snippet.
   const ChatReplyQuote({required this.senderName, required this.snippet});
 }
 
+/// Result of splitting a message into an optional `ChatReplyQuote` and main `body`.
 class ParsedChatMessageContent {
   final ChatReplyQuote? reply;
   final String body;
 
+  /// Creates a `ParsedChatMessageContent` containing the parsed reply and body text.
   const ParsedChatMessageContent({this.reply, required this.body});
 }
 
+// Prefix sentinel identifying messages that begin with a serialized reply quote.
 const _replyPrefix = '↩ Reply to ';
 
 /// Encodes a WhatsApp-style quoted reply into persistent plain text.
@@ -1063,11 +1197,14 @@ String formatReplyPayload(
   String quotedContent,
   String replyBody,
 ) {
+  // Unwrap any existing quote header so replying to a reply does not nest headers.
   final parsedQuoted = parseReplyPayload(quotedContent);
+  // Strip line breaks and colons from senderName so the header delimiter stays unambiguous.
   final cleanSender =
       senderName.replaceAll(RegExp(r'[\r\n:]+'), ' ').trim().isEmpty
       ? 'Peer'
       : senderName.replaceAll(RegExp(r'[\r\n:]+'), ' ').trim();
+  // Collapse whitespace and cap snippet length at 90 characters (or 'Attachment' if empty).
   final cleanSnippet = parsedQuoted.body.replaceAll(RegExp(r'\s+'), ' ').trim();
   final truncated = cleanSnippet.length > 90
       ? '${cleanSnippet.substring(0, 87)}...'
@@ -1077,11 +1214,13 @@ String formatReplyPayload(
 
 /// Extracts quoted reply metadata when a message starts with [_replyPrefix].
 ParsedChatMessageContent parseReplyPayload(String content) {
+  // Return raw content as-is if it does not begin with the reply prefix.
   final trimmed = content.trimLeft();
   if (!trimmed.startsWith(_replyPrefix)) {
     return ParsedChatMessageContent(body: content);
   }
 
+  // A valid encoded reply must have a header line followed by a newline and body.
   final newlineIdx = trimmed.indexOf('\n');
   if (newlineIdx == -1) {
     return ParsedChatMessageContent(body: content);
@@ -1089,6 +1228,7 @@ ParsedChatMessageContent parseReplyPayload(String content) {
 
   final header = trimmed.substring(_replyPrefix.length, newlineIdx);
   final rest = trimmed.substring(newlineIdx + 1);
+  // Require the `: "..."` delimiter format; otherwise treat as normal message text.
   final colonIdx = header.indexOf(': "');
   if (colonIdx <= 0 || !header.endsWith('"')) {
     return ParsedChatMessageContent(body: content);
@@ -1103,6 +1243,11 @@ ParsedChatMessageContent parseReplyPayload(String content) {
   );
 }
 
+// ----------------------------------------------------------------------------
+// Presence, Preferences, Linked Devices & Safety Models
+// ----------------------------------------------------------------------------
+
+/// Real-time availability status and custom status badge for a Circle user.
 class CirclePresenceModel {
   final String userId;
   final String status;
@@ -1111,6 +1256,7 @@ class CirclePresenceModel {
   final int activeSocketCount;
   final DateTime? lastSeenAt;
 
+  /// Creates a `CirclePresenceModel` with defaults suitable for an active session.
   const CirclePresenceModel({
     required this.userId,
     this.status = 'ONLINE',
@@ -1120,7 +1266,9 @@ class CirclePresenceModel {
     this.lastSeenAt,
   });
 
+  /// Parses a presence record from JSON, converting `lastSeenAt` to local time.
   factory CirclePresenceModel.fromJson(Map<String, dynamic> json) {
+    // Keep lastSeenAt null when absent (e.g., hidden by privacy settings or currently online).
     final rawSeen = json['lastSeenAt']?.toString();
     return CirclePresenceModel(
       userId: (json['userId'] as String?) ?? '',
@@ -1135,6 +1283,7 @@ class CirclePresenceModel {
   }
 }
 
+/// User privacy, AI-assist, voice-transcription, and quiet-hours settings.
 class CirclePreferencesModel {
   final String lastSeenVisibility;
   final String onlineStatusVisibility;
@@ -1147,6 +1296,7 @@ class CirclePreferencesModel {
   final String? quietHoursStart;
   final String? quietHoursEnd;
 
+  /// Creates a `CirclePreferencesModel` with permissive privacy defaults.
   const CirclePreferencesModel({
     this.lastSeenVisibility = 'EVERYONE',
     this.onlineStatusVisibility = 'EVERYONE',
@@ -1160,6 +1310,7 @@ class CirclePreferencesModel {
     this.quietHoursEnd,
   });
 
+  /// Parses user chat preferences from JSON, coercing quiet-hour values safely.
   factory CirclePreferencesModel.fromJson(Map<String, dynamic> json) {
     return CirclePreferencesModel(
       lastSeenVisibility: (json['lastSeenVisibility'] as String?) ?? 'EVERYONE',
@@ -1173,12 +1324,14 @@ class CirclePreferencesModel {
           json['voiceTranscriptionEnabled'] as bool? ?? false,
       privateNotificationPreview:
           json['privateNotificationPreview'] as bool? ?? false,
+      // Use toString() so either formatted strings or numeric HHMM values parse cleanly.
       quietHoursStart: json['quietHoursStart']?.toString(),
       quietHoursEnd: json['quietHoursEnd']?.toString(),
     );
   }
 }
 
+/// Linked client device session registered under the current user's Circle account.
 class CircleDeviceModel {
   final String id;
   final String deviceKey;
@@ -1187,6 +1340,7 @@ class CircleDeviceModel {
   final bool isRevoked;
   final DateTime? lastActiveAt;
 
+  /// Creates a `CircleDeviceModel` representing a desktop, web, or mobile session.
   const CircleDeviceModel({
     required this.id,
     required this.deviceKey,
@@ -1196,6 +1350,7 @@ class CircleDeviceModel {
     this.lastActiveAt,
   });
 
+  /// Parses a linked device session from JSON, converting `lastActiveAt` to local time.
   factory CircleDeviceModel.fromJson(Map<String, dynamic> json) {
     final rawActive = json['lastActiveAt']?.toString();
     return CircleDeviceModel(
@@ -1211,6 +1366,7 @@ class CircleDeviceModel {
   }
 }
 
+/// Entry in the current user's blocklist, optionally enriched with user profile details.
 class BlockedUserModel {
   final String id;
   final String blockedId;
@@ -1218,6 +1374,7 @@ class BlockedUserModel {
   final String? username;
   final String? reason;
 
+  /// Creates a `BlockedUserModel` linking a block record ID to `blockedId`.
   const BlockedUserModel({
     required this.id,
     required this.blockedId,
@@ -1226,7 +1383,9 @@ class BlockedUserModel {
     this.reason,
   });
 
+  /// Parses a block record from JSON, reading display fields from nested `blockedUser`.
   factory BlockedUserModel.fromJson(Map<String, dynamic> json) {
+    // Profile fields live inside a nested `blockedUser` object when joined by the API.
     final user = json['blockedUser'] is Map<String, dynamic>
         ? json['blockedUser'] as Map<String, dynamic>
         : null;
@@ -1240,6 +1399,7 @@ class BlockedUserModel {
   }
 }
 
+/// Combined profile, presence, and preference bundle for the signed-in Circle user.
 class CircleMeModel {
   final String userId;
   final String email;
@@ -1250,6 +1410,7 @@ class CircleMeModel {
   final CirclePresenceModel presence;
   final CirclePreferencesModel preferences;
 
+  /// Creates a `CircleMeModel` aggregating identity, presence, and preferences.
   const CircleMeModel({
     required this.userId,
     required this.email,
@@ -1261,7 +1422,9 @@ class CircleMeModel {
     required this.preferences,
   });
 
+  /// Parses the `/me` bootstrap payload, defaulting missing sub-objects to empty maps.
   factory CircleMeModel.fromJson(Map<String, dynamic> json) {
+    // Guard each nested section so partial payloads fall back to model defaults.
     final userMap = json['user'] is Map<String, dynamic>
         ? json['user'] as Map<String, dynamic>
         : <String, dynamic>{};
@@ -1284,6 +1447,11 @@ class CircleMeModel {
   }
 }
 
+// ----------------------------------------------------------------------------
+// Call History, Call Links & Status Stories Models
+// ----------------------------------------------------------------------------
+
+/// Past voice or video call record shown in the Calls history tab.
 class CallHistoryItemModel {
   final String id;
   final String channelId;
@@ -1297,6 +1465,7 @@ class CallHistoryItemModel {
   final String? peerUserId;
   final DateTime startedAt;
 
+  /// Creates a `CallHistoryItemModel` with direction, missed flag, and duration.
   const CallHistoryItemModel({
     required this.id,
     required this.channelId,
@@ -1311,6 +1480,7 @@ class CallHistoryItemModel {
     required this.startedAt,
   });
 
+  /// Parses a call history entry from JSON, defaulting `startedAt` to local `DateTime.now()`.
   factory CallHistoryItemModel.fromJson(Map<String, dynamic> json) {
     final rawStart = json['startedAt']?.toString();
     return CallHistoryItemModel(
@@ -1331,6 +1501,7 @@ class CallHistoryItemModel {
   }
 }
 
+/// Shareable invite link for an instant or scheduled Circle call room.
 class CallLinkModel {
   final String id;
   final String code;
@@ -1340,6 +1511,7 @@ class CallLinkModel {
   final DateTime? scheduledFor;
   final String joinPath;
 
+  /// Creates a `CallLinkModel` with its short code and join URL path.
   const CallLinkModel({
     required this.id,
     required this.code,
@@ -1350,6 +1522,7 @@ class CallLinkModel {
     required this.joinPath,
   });
 
+  /// Parses a call link from JSON, converting optional `scheduledFor` to local time.
   factory CallLinkModel.fromJson(Map<String, dynamic> json) {
     final rawSched = json['scheduledFor']?.toString();
     return CallLinkModel(
@@ -1364,6 +1537,7 @@ class CallLinkModel {
   }
 }
 
+/// Single ephemeral text or media status update posted by a campus peer.
 class CircleStatusItemModel {
   final String id;
   final String userId;
@@ -1378,6 +1552,7 @@ class CircleStatusItemModel {
   final int viewCount;
   final DateTime createdAt;
 
+  /// Creates a `CircleStatusItemModel` with content, styling, privacy, and view state.
   const CircleStatusItemModel({
     required this.id,
     required this.userId,
@@ -1393,6 +1568,7 @@ class CircleStatusItemModel {
     required this.createdAt,
   });
 
+  /// Parses a status update item from JSON with green background and public defaults.
   factory CircleStatusItemModel.fromJson(Map<String, dynamic> json) {
     final rawCreated = json['createdAt']?.toString();
     return CircleStatusItemModel(
@@ -1414,6 +1590,7 @@ class CircleStatusItemModel {
   }
 }
 
+/// Status items grouped by a single author along with unviewed and mute state.
 class CircleStatusAuthorGroupModel {
   final String userId;
   final String authorName;
@@ -1422,6 +1599,7 @@ class CircleStatusAuthorGroupModel {
   final bool isMuted;
   final List<CircleStatusItemModel> items;
 
+  /// Creates a `CircleStatusAuthorGroupModel` for an author's status ring/row.
   const CircleStatusAuthorGroupModel({
     required this.userId,
     required this.authorName,
@@ -1431,6 +1609,7 @@ class CircleStatusAuthorGroupModel {
     this.items = const [],
   });
 
+  /// Parses an author status group from JSON, filtering out malformed items.
   factory CircleStatusAuthorGroupModel.fromJson(Map<String, dynamic> json) {
     final raw = json['items'];
     return CircleStatusAuthorGroupModel(
@@ -1449,12 +1628,14 @@ class CircleStatusAuthorGroupModel {
   }
 }
 
+/// Full Circle status feed partitioned into own, recent, viewed, and muted buckets.
 class CircleStatusFeedModel {
   final List<CircleStatusItemModel> myStatuses;
   final List<CircleStatusAuthorGroupModel> recent;
   final List<CircleStatusAuthorGroupModel> viewed;
   final List<CircleStatusAuthorGroupModel> muted;
 
+  /// Creates a `CircleStatusFeedModel` with optional empty status lists.
   const CircleStatusFeedModel({
     this.myStatuses = const [],
     this.recent = const [],
@@ -1462,7 +1643,9 @@ class CircleStatusFeedModel {
     this.muted = const [],
   });
 
+  /// Parses the grouped status feed from JSON into recent, viewed, and muted sections.
   factory CircleStatusFeedModel.fromJson(Map<String, dynamic> json) {
+    // Shared helper to parse each author-group bucket safely from dynamic JSON.
     List<CircleStatusAuthorGroupModel> parseGroups(dynamic raw) {
       if (raw is! List) return const [];
       return raw
@@ -1486,6 +1669,11 @@ class CircleStatusFeedModel {
   }
 }
 
+// ----------------------------------------------------------------------------
+// Search, Shared Files & External Integration Models
+// ----------------------------------------------------------------------------
+
+/// Peer search result returned when looking up users to start a DM or invite.
 class CircleSearchUserModel {
   final String id;
   final String fullName;
@@ -1493,6 +1681,7 @@ class CircleSearchUserModel {
   final String? bio;
   final String presenceStatus;
 
+  /// Creates a `CircleSearchUserModel` with profile and current presence status.
   const CircleSearchUserModel({
     required this.id,
     required this.fullName,
@@ -1501,6 +1690,7 @@ class CircleSearchUserModel {
     this.presenceStatus = 'OFFLINE',
   });
 
+  /// Parses a user search hit from JSON, defaulting presence to `'OFFLINE'`.
   factory CircleSearchUserModel.fromJson(Map<String, dynamic> json) {
     return CircleSearchUserModel(
       id: (json['id'] as String?) ?? '',
@@ -1512,6 +1702,7 @@ class CircleSearchUserModel {
   }
 }
 
+/// Full-text message search match identifying the source channel and snippet.
 class CircleMessageSearchHitModel {
   final String id;
   final String channelId;
@@ -1520,6 +1711,7 @@ class CircleMessageSearchHitModel {
   final String senderName;
   final String content;
 
+  /// Creates a `CircleMessageSearchHitModel` for jumping directly to a matched message.
   const CircleMessageSearchHitModel({
     required this.id,
     required this.channelId,
@@ -1529,10 +1721,12 @@ class CircleMessageSearchHitModel {
     required this.content,
   });
 
+  /// Parses a message search hit from JSON, inferring DM context from `channel`.
   factory CircleMessageSearchHitModel.fromJson(Map<String, dynamic> json) {
     final ch = json['channel'] is Map<String, dynamic>
         ? json['channel'] as Map<String, dynamic>
         : null;
+    // Treat either explicit isDirect flag or a `dm:` channel name prefix as a direct message.
     final direct = ch?['isDirect'] == true || ((ch?['name'] as String?) ?? '').startsWith('dm:');
     return CircleMessageSearchHitModel(
       id: (json['id'] as String?) ?? '',
@@ -1545,6 +1739,7 @@ class CircleMessageSearchHitModel {
   }
 }
 
+/// Shared attachment metadata listed in channel or global file browsers.
 class CircleFileItemModel {
   final String id;
   final String messageId;
@@ -1557,6 +1752,7 @@ class CircleFileItemModel {
   final String senderName;
   final DateTime createdAt;
 
+  /// Creates a `CircleFileItemModel` linking a file URL back to its parent message.
   const CircleFileItemModel({
     required this.id,
     required this.messageId,
@@ -1570,9 +1766,11 @@ class CircleFileItemModel {
     required this.createdAt,
   });
 
+  /// Parses a shared file item from JSON, falling back `messageId` to `id` if omitted.
   factory CircleFileItemModel.fromJson(Map<String, dynamic> json) {
     return CircleFileItemModel(
       id: (json['id'] as String?) ?? '',
+      // Some endpoints return only `id` when the file record maps 1:1 to the message.
       messageId: (json['messageId'] as String?) ?? (json['id'] as String?) ?? '',
       channelId: (json['channelId'] as String?) ?? '',
       channelName: (json['channelName'] as String?) ?? '#channel',
@@ -1586,6 +1784,7 @@ class CircleFileItemModel {
   }
 }
 
+/// Event card imported from an external Gmail integration feed.
 class CircleGmailEventModel {
   final String id;
   final String externalId;
@@ -1596,6 +1795,7 @@ class CircleGmailEventModel {
   final String? sourceUrl;
   final DateTime startsAt;
 
+  /// Creates a `CircleGmailEventModel` with schedule, venue, and source link details.
   const CircleGmailEventModel({
     required this.id,
     required this.externalId,
@@ -1607,6 +1807,7 @@ class CircleGmailEventModel {
     required this.startsAt,
   });
 
+  /// Parses an imported Gmail event from JSON, defaulting `startsAt` to `DateTime.now()`.
   factory CircleGmailEventModel.fromJson(Map<String, dynamic> json) {
     return CircleGmailEventModel(
       id: (json['id'] as String?) ?? '',
@@ -1621,6 +1822,7 @@ class CircleGmailEventModel {
   }
 }
 
+/// GitHub repository summary used when browsing or sharing repos in chat.
 class GithubRepoItemModel {
   final int id;
   final String name;
@@ -1631,6 +1833,7 @@ class GithubRepoItemModel {
   final String? language;
   final int stars;
 
+  /// Creates a `GithubRepoItemModel` with visibility, language, and star count.
   const GithubRepoItemModel({
     required this.id,
     required this.name,
@@ -1642,6 +1845,7 @@ class GithubRepoItemModel {
     this.stars = 0,
   });
 
+  /// Parses a GitHub repository item from JSON with safe numeric/boolean fallbacks.
   factory GithubRepoItemModel.fromJson(Map<String, dynamic> json) {
     return GithubRepoItemModel(
       id: (json['id'] as num?)?.toInt() ?? 0,
@@ -1656,10 +1860,18 @@ class GithubRepoItemModel {
   }
 }
 
+// ----------------------------------------------------------------------------
+// Communities, Roles, Permissions, Threads & Forums Models
+// ----------------------------------------------------------------------------
+
+/// Normalizes a JSON list field (`raw`) or serialized JSON array string
+/// (`fallbackJson`) into a list of non-empty strings.
 List<String> _parseStringList(dynamic raw, [String? fallbackJson]) {
+  // Fast path: backend returned an already-decoded JSON array.
   if (raw is List) {
     return raw.map((e) => e.toString()).where((s) => s.isNotEmpty).toList();
   }
+  // Fallback path: some columns/payloads store permissions or tags as a JSON string.
   if (fallbackJson != null && fallbackJson.trim().isNotEmpty) {
     try {
       final decoded = jsonDecode(fallbackJson);
@@ -1670,12 +1882,14 @@ List<String> _parseStringList(dynamic raw, [String? fallbackJson]) {
             .toList();
       }
     } catch (_) {
+      // Ignore malformed JSON strings so model parsing never throws on bad legacy rows.
       return const [];
     }
   }
   return const [];
 }
 
+/// Resolved RBAC capabilities for the current user inside a community or channel.
 class EffectiveChannelPermissionsModel {
   final bool isOwner;
   final bool isAdmin;
@@ -1692,6 +1906,8 @@ class EffectiveChannelPermissionsModel {
   final bool canModerateMembers;
   final bool canModerateThreads;
 
+  /// Creates an `EffectiveChannelPermissionsModel` with standard member participation
+  /// allowed (`true`) and moderation flags off (`false`) by default.
   const EffectiveChannelPermissionsModel({
     this.isOwner = false,
     this.isAdmin = false,
@@ -1709,6 +1925,7 @@ class EffectiveChannelPermissionsModel {
     this.canModerateThreads = false,
   });
 
+  /// Parses resolved channel permission flags and role-override IDs from JSON.
   factory EffectiveChannelPermissionsModel.fromJson(Map<String, dynamic> json) {
     return EffectiveChannelPermissionsModel(
       isOwner: json['isOwner'] as bool? ?? false,
@@ -1716,10 +1933,12 @@ class EffectiveChannelPermissionsModel {
       isBanned: json['isBanned'] as bool? ?? false,
       permissions: _parseStringList(json['permissions']),
       appliedOverrideRoleIds: _parseStringList(json['appliedOverrideRoleIds']),
+      // Standard participation capabilities default to true unless explicitly denied.
       canView: json['canView'] as bool? ?? true,
       canSend: json['canSend'] as bool? ?? true,
       canCreateThread: json['canCreateThread'] as bool? ?? true,
       canSendInThread: json['canSendInThread'] as bool? ?? true,
+      // Elevated moderation capabilities always default to false.
       canManageMessages: json['canManageMessages'] as bool? ?? false,
       canManageChannels: json['canManageChannels'] as bool? ?? false,
       canManageRoles: json['canManageRoles'] as bool? ?? false,
@@ -1729,6 +1948,7 @@ class EffectiveChannelPermissionsModel {
   }
 }
 
+/// Role definition within a community, carrying display color, rank, and permissions.
 class CommunityRoleModel {
   final String id;
   final String communityId;
@@ -1738,6 +1958,7 @@ class CommunityRoleModel {
   final bool isDefault;
   final List<String> permissions;
 
+  /// Creates a `CommunityRoleModel` with indigo badge color and empty permissions by default.
   const CommunityRoleModel({
     required this.id,
     required this.communityId,
@@ -1748,6 +1969,7 @@ class CommunityRoleModel {
     this.permissions = const [],
   });
 
+  /// Parses a community role from JSON, reading either `permissions` or `permissionsJson`.
   factory CommunityRoleModel.fromJson(Map<String, dynamic> json) {
     return CommunityRoleModel(
       id: (json['id'] as String?) ?? '',
@@ -1764,12 +1986,14 @@ class CommunityRoleModel {
   }
 }
 
+/// Channel grouping category used to organize channels in a community sidebar.
 class CommunityCategoryModel {
   final String id;
   final String communityId;
   final String name;
   final int position;
 
+  /// Creates a `CommunityCategoryModel` with its display `name` and sort `position`.
   const CommunityCategoryModel({
     required this.id,
     required this.communityId,
@@ -1777,6 +2001,7 @@ class CommunityCategoryModel {
     this.position = 0,
   });
 
+  /// Parses a community channel category from JSON, defaulting `name` to `'General'`.
   factory CommunityCategoryModel.fromJson(Map<String, dynamic> json) {
     return CommunityCategoryModel(
       id: (json['id'] as String?) ?? '',
@@ -1787,12 +2012,14 @@ class CommunityCategoryModel {
   }
 }
 
+/// Per-channel permission override granting (`allow`) or revoking (`deny`) actions for a role.
 class ChannelRoleOverrideModel {
   final String channelId;
   final String roleId;
   final List<String> allow;
   final List<String> deny;
 
+  /// Creates a `ChannelRoleOverrideModel` binding `allow`/`deny` lists to `roleId`.
   const ChannelRoleOverrideModel({
     required this.channelId,
     required this.roleId,
@@ -1800,6 +2027,7 @@ class ChannelRoleOverrideModel {
     this.deny = const [],
   });
 
+  /// Parses a channel role override from JSON, supporting serialized `*Json` fallbacks.
   factory ChannelRoleOverrideModel.fromJson(Map<String, dynamic> json) {
     return ChannelRoleOverrideModel(
       channelId: (json['channelId'] as String?) ?? '',
@@ -1810,12 +2038,14 @@ class ChannelRoleOverrideModel {
   }
 }
 
+/// Compact badge describing a member's highest-priority community role.
 class RoleBadgeModel {
   final String id;
   final String name;
   final String color;
   final int position;
 
+  /// Creates a `RoleBadgeModel` with role color and hierarchy position.
   const RoleBadgeModel({
     required this.id,
     required this.name,
@@ -1823,6 +2053,7 @@ class RoleBadgeModel {
     this.position = 0,
   });
 
+  /// Parses a lightweight role badge from JSON with default emerald color.
   factory RoleBadgeModel.fromJson(Map<String, dynamic> json) {
     return RoleBadgeModel(
       id: (json['id'] as String?) ?? '',
@@ -1833,6 +2064,7 @@ class RoleBadgeModel {
   }
 }
 
+/// Member record inside a community, including assigned roles and mute expiration.
 class CommunityMemberModel {
   final String id;
   final String communityId;
@@ -1842,6 +2074,7 @@ class CommunityMemberModel {
   final List<String> roleIds;
   final RoleBadgeModel? primaryRole;
 
+  /// Creates a `CommunityMemberModel` with display name, role IDs, and optional mute info.
   const CommunityMemberModel({
     required this.id,
     required this.communityId,
@@ -1852,12 +2085,14 @@ class CommunityMemberModel {
     this.primaryRole,
   });
 
+  /// Parses a community member from JSON, cascading `displayName` -> `nickname` -> `userId`.
   factory CommunityMemberModel.fromJson(Map<String, dynamic> json) {
     final rawPrimary = json['primaryRole'];
     return CommunityMemberModel(
       id: (json['id'] as String?) ?? '',
       communityId: (json['communityId'] as String?) ?? '',
       userId: (json['userId'] as String?) ?? '',
+      // Prefer server displayName, then community nickname, then raw userId, then generic fallback.
       displayName:
           (json['displayName'] as String?) ??
           (json['nickname'] as String?) ??
@@ -1872,6 +2107,7 @@ class CommunityMemberModel {
   }
 }
 
+/// Lightweight summary card for a community displayed in discovery and switcher lists.
 class CommunitySummaryModel {
   final String id;
   final String name;
@@ -1884,6 +2120,7 @@ class CommunitySummaryModel {
   final int channelCount;
   final int unreadCount;
 
+  /// Creates a `CommunitySummaryModel` with membership, member count, and unread totals.
   const CommunitySummaryModel({
     required this.id,
     required this.name,
@@ -1897,6 +2134,7 @@ class CommunitySummaryModel {
     this.unreadCount = 0,
   });
 
+  /// Parses a community list summary from JSON, defaulting visibility to `'CAMPUS_ONLY'`.
   factory CommunitySummaryModel.fromJson(Map<String, dynamic> json) {
     return CommunitySummaryModel(
       id: (json['id'] as String?) ?? '',
@@ -1913,6 +2151,7 @@ class CommunitySummaryModel {
   }
 }
 
+/// Full community workspace payload containing categories, roles, channels, and members.
 class CommunityDetailModel {
   final String id;
   final String name;
@@ -1927,6 +2166,7 @@ class CommunityDetailModel {
   final List<ChatChannelModel> channels;
   final List<CommunityMemberModel> members;
 
+  /// Creates a `CommunityDetailModel` representing a loaded community space.
   const CommunityDetailModel({
     required this.id,
     required this.name,
@@ -1942,7 +2182,9 @@ class CommunityDetailModel {
     this.members = const [],
   });
 
+  /// Parses a full community payload from JSON, safely filtering each nested list.
   factory CommunityDetailModel.fromJson(Map<String, dynamic> json) {
+    // Extract nested collections before filtering so malformed entries do not crash the view.
     final myPerms = json['myPermissions'];
     final rawCats = json['categories'];
     final rawRoles = json['roles'];
@@ -1974,6 +2216,7 @@ class CommunityDetailModel {
       channels: rawChannels is List
           ? rawChannels
                 .whereType<Map<String, dynamic>>()
+                // Force isDirect=false because channels inside a community are always space channels.
                 .map((j) => ChatChannelModel.fromJson(j, forceDirect: false))
                 .toList()
           : const [],
@@ -1987,6 +2230,7 @@ class CommunityDetailModel {
   }
 }
 
+/// Shareable invite code and usage limits for joining a community.
 class CommunityInviteModel {
   final String id;
   final String communityId;
@@ -1996,6 +2240,7 @@ class CommunityInviteModel {
   final String? expiresAt;
   final bool isRevoked;
 
+  /// Creates a `CommunityInviteModel` with usage counter, cap, and revocation state.
   const CommunityInviteModel({
     required this.id,
     required this.communityId,
@@ -2006,6 +2251,7 @@ class CommunityInviteModel {
     this.isRevoked = false,
   });
 
+  /// Parses a community invite link record from JSON.
   factory CommunityInviteModel.fromJson(Map<String, dynamic> json) {
     return CommunityInviteModel(
       id: (json['id'] as String?) ?? '',
@@ -2019,6 +2265,7 @@ class CommunityInviteModel {
   }
 }
 
+/// Sub-conversation thread branched off a channel or parent message.
 class ChatThreadModel {
   final String id;
   final String channelId;
@@ -2029,6 +2276,7 @@ class ChatThreadModel {
   final bool isLocked;
   final int messageCount;
 
+  /// Creates a `ChatThreadModel` with archive/lock status and reply count.
   const ChatThreadModel({
     required this.id,
     required this.channelId,
@@ -2040,6 +2288,7 @@ class ChatThreadModel {
     this.messageCount = 0,
   });
 
+  /// Parses a discussion thread from JSON, defaulting `title` to `'Discussion thread'`.
   factory ChatThreadModel.fromJson(Map<String, dynamic> json) {
     return ChatThreadModel(
       id: (json['id'] as String?) ?? '',
@@ -2054,6 +2303,7 @@ class ChatThreadModel {
   }
 }
 
+/// Structured forum post inside a forum-style community channel.
 class ForumPostModel {
   final String id;
   final String channelId;
@@ -2068,6 +2318,7 @@ class ForumPostModel {
   final int replyCount;
   final DateTime createdAt;
 
+  /// Creates a `ForumPostModel` with title, body, tags, pin/lock flags, and reply count.
   const ForumPostModel({
     required this.id,
     required this.channelId,
@@ -2083,6 +2334,7 @@ class ForumPostModel {
     required this.createdAt,
   });
 
+  /// Parses a forum post from JSON, normalizing tags and converting `createdAt` to local time.
   factory ForumPostModel.fromJson(Map<String, dynamic> json) {
     final rawCreated = json['createdAt']?.toString();
     return ForumPostModel(
@@ -2092,6 +2344,7 @@ class ForumPostModel {
       authorName: (json['authorName'] as String?) ?? 'Campus Peer',
       title: (json['title'] as String?) ?? '',
       content: (json['content'] as String?) ?? '',
+      // Support both decoded `tags` list and legacy serialized `tagsJson` string.
       tags: _parseStringList(json['tags'], json['tagsJson'] as String?),
       isPinned: json['isPinned'] as bool? ?? false,
       isLocked: json['isLocked'] as bool? ?? false,

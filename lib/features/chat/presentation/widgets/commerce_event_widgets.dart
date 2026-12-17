@@ -1,3 +1,12 @@
+// ============================================================================
+// commerce_event_widgets.dart
+// Purpose: Shared Circle chat avatars, wallpaper themes, UPI payment request
+//   cards, campus event cards, and their creation dialogs.
+// Role in app: Presentation widgets in the chat feature that connect to
+//   `ChatService` and `chat_models.dart` to render interactive commerce/event
+//   bubbles and modal creation dialogs across Circle conversations.
+// ============================================================================
+
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -10,19 +19,30 @@ import '../../../../core/constants/app_colors.dart';
 import '../../data/models/chat_models.dart';
 import '../../data/services/chat_service.dart';
 
+/// Resolves a raw Circle asset path or URL into a usable network or `data:` URI.
+///
+/// Relative paths are prefixed with the server root derived from
+/// `ApiEndpoints.baseUrl` (with any trailing `/api` segment stripped). Returns
+/// an empty string if `raw` is `null` or blank.
 String resolveCircleAssetUrl(String? raw) {
   final clean = (raw ?? '').trim();
   if (clean.isEmpty) return '';
+  // Leave fully-qualified URLs and inline base64 data URIs unchanged.
   if (clean.startsWith('http://') ||
       clean.startsWith('https://') ||
       clean.startsWith('data:')) {
     return clean;
   }
+  // Strip trailing `/api` so static/uploaded asset paths resolve against host root.
   final base = ApiEndpoints.baseUrl.replaceAll(RegExp(r'/api/?$'), '');
   if (clean.startsWith('/')) return '$base$clean';
   return '$base/$clean';
 }
 
+/// Returns the chat conversation background `Color` for a given `themeId`.
+///
+/// Adapts each preset (`midnight`, `emerald`, `indigo`, `sunset`) to the
+/// current `Brightness` and falls back to `AppColors.bg` for unknown themes.
 Color chatWallpaperBackground(BuildContext context, String themeId) {
   final isDark = Theme.of(context).brightness == Brightness.dark;
   switch (themeId) {
@@ -39,32 +59,52 @@ Color chatWallpaperBackground(BuildContext context, String themeId) {
   }
 }
 
+// In-memory cache of decoded `data:` URI avatar bytes to avoid repeated base64 decoding on rebuilds.
 final Map<String, Uint8List> _dataUriAvatarCache = <String, Uint8List>{};
 
+/// Decodes a base64 `data:` image URI into raw bytes, caching up to 100 entries.
+///
+/// Returns `null` if the URI has no comma delimiter, decodes to empty bytes,
+/// or contains invalid base64 data so callers can safely show a fallback avatar.
 Uint8List? _decodeDataUriImage(String dataUri) {
   final cached = _dataUriAvatarCache[dataUri];
   if (cached != null) return cached;
+  // Data URIs store metadata before the first comma and base64 payload after it.
   final comma = dataUri.indexOf(',');
   if (comma < 0) return null;
   try {
     final decoded = base64Decode(dataUri.substring(comma + 1));
     if (decoded.isEmpty) return null;
+    // Clear the cache once it exceeds 100 avatars to keep memory usage bounded.
     if (_dataUriAvatarCache.length > 100) {
       _dataUriAvatarCache.clear();
     }
     _dataUriAvatarCache[dataUri] = decoded;
     return decoded;
   } catch (_) {
+    // Malformed base64 payloads fall back to the initials badge.
     return null;
   }
 }
 
+/// Circular avatar widget for Circle users and rooms with initials fallback.
+///
+/// Supports HTTP/HTTPS URLs (with optional `authHeaders`), inline `data:` image
+/// URIs, and an emerald initials badge when no image is available or loading fails.
 class CircleAvatarWidget extends StatelessWidget {
+  /// Raw avatar image path, URL, or `data:` URI.
   final String? avatarUrl;
+
+  /// Display name used to derive fallback initials.
   final String name;
+
+  /// Diameter of the circular avatar in logical pixels.
   final double size;
+
+  /// Optional HTTP headers (such as auth tokens) passed to `Image.network`.
   final Map<String, String>? authHeaders;
 
+  /// Creates a circular avatar with optional image URL and initials fallback.
   const CircleAvatarWidget({
     super.key,
     this.avatarUrl,
@@ -73,6 +113,7 @@ class CircleAvatarWidget extends StatelessWidget {
     this.authHeaders,
   });
 
+  /// Extracts 1–2 uppercase initials from `name`, defaulting to `'U'` if empty.
   String _initials() {
     final parts = name
         .trim()
@@ -88,11 +129,13 @@ class CircleAvatarWidget extends StatelessWidget {
     return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
   }
 
+  /// Builds either a decoded memory image, network image, or initials badge.
   @override
   Widget build(BuildContext context) {
     final resolved = resolveCircleAssetUrl(avatarUrl);
     final initials = _initials();
 
+    // Shared fallback badge displayed when no valid image can be rendered.
     Widget fallback() => Container(
       width: size,
       height: size,
@@ -115,6 +158,7 @@ class CircleAvatarWidget extends StatelessWidget {
       return fallback();
     }
 
+    // Handle inline base64 images via in-memory decoding.
     if (resolved.startsWith('data:')) {
       final bytes = _decodeDataUriImage(resolved);
       if (bytes == null) return fallback();
@@ -129,6 +173,7 @@ class CircleAvatarWidget extends StatelessWidget {
       );
     }
 
+    // Otherwise load from the network with optional auth headers and error fallback.
     return ClipOval(
       child: Image.network(
         resolved,
@@ -142,11 +187,21 @@ class CircleAvatarWidget extends StatelessWidget {
   }
 }
 
+/// Interactive UPI payment request card rendered inside a chat bubble.
+///
+/// Displays amount, payee details, status badge, expandable UPI QR code,
+/// payer UTR submission controls, and requester confirmation/cancellation tools.
 class FlutterPaymentRequestCard extends StatefulWidget {
+  /// Active `ChatService` instance handling payment verification and updates.
   final ChatService chat;
+
+  /// Payment request model containing status, UPI URI, amount, and metadata.
   final ChatPaymentRequestModel payment;
+
+  /// Whether this chat bubble was sent by the current user.
   final bool isMe;
 
+  /// Creates an interactive UPI payment request card.
   const FlutterPaymentRequestCard({
     super.key,
     required this.chat,
@@ -154,25 +209,32 @@ class FlutterPaymentRequestCard extends StatefulWidget {
     required this.isMe,
   });
 
+  /// Creates mutable state for the UTR field and QR code toggle.
   @override
   State<FlutterPaymentRequestCard> createState() =>
       _FlutterPaymentRequestCardState();
 }
 
+/// State for `FlutterPaymentRequestCard` tracking UTR text input and QR display.
 class _FlutterPaymentRequestCardState extends State<FlutterPaymentRequestCard> {
+  // Controller for the payer's 12-digit UPI transaction reference (UTR) input.
   final TextEditingController _utrCtrl = TextEditingController();
+  // Toggles inline UPI QR code visibility on the card.
   bool _showQr = false;
 
+  /// Disposes the UTR text controller when the card is removed from the tree.
   @override
   void dispose() {
     _utrCtrl.dispose();
     super.dispose();
   }
 
+  /// Builds the payment header, details, optional badges/QR, and role-based actions.
   @override
   Widget build(BuildContext context) {
     final payment = widget.payment;
     final chat = widget.chat;
+    // Derive lifecycle flags and whether the signed-in user created this request.
     final isPending = payment.status == 'PENDING';
     final isVerifying = payment.status == 'VERIFICATION_PENDING';
     final isPaid = payment.status == 'PAID';
@@ -192,6 +254,7 @@ class _FlutterPaymentRequestCardState extends State<FlutterPaymentRequestCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Header banner with payment label and status pill.
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             color: AppColors.accentEmerald,
@@ -242,6 +305,7 @@ class _FlutterPaymentRequestCardState extends State<FlutterPaymentRequestCard> {
               ],
             ),
           ),
+          // Main card body: amount, payee info, optional metadata, QR code, and actions.
           Padding(
             padding: const EdgeInsets.all(12),
             child: Column(
@@ -264,6 +328,7 @@ class _FlutterPaymentRequestCardState extends State<FlutterPaymentRequestCard> {
                   ),
                 ),
                 const SizedBox(height: 2),
+                // UPI address row with one-tap clipboard copy.
                 Row(
                   children: [
                     Expanded(
@@ -301,6 +366,7 @@ class _FlutterPaymentRequestCardState extends State<FlutterPaymentRequestCard> {
                     ),
                   ],
                 ),
+                // Optional note, escrow contract tag, and submitted UTR badge.
                 if (payment.note != null && payment.note!.isNotEmpty) ...[
                   const SizedBox(height: 6),
                   Text(
@@ -354,6 +420,7 @@ class _FlutterPaymentRequestCardState extends State<FlutterPaymentRequestCard> {
                     ),
                   ),
                 ],
+                // Expandable UPI QR code rendered on a white card for reliable scanning.
                 if (_showQr) ...[
                   const SizedBox(height: 10),
                   Center(
@@ -371,8 +438,10 @@ class _FlutterPaymentRequestCardState extends State<FlutterPaymentRequestCard> {
                     ),
                   ),
                 ],
+                // Interactive payment and verification controls shown while unpaid.
                 if (isPending || isVerifying) ...[
                   const SizedBox(height: 10),
+                  // Primary row: open installed UPI app or toggle the inline QR code.
                   Row(
                     children: [
                       Expanded(
@@ -414,6 +483,7 @@ class _FlutterPaymentRequestCardState extends State<FlutterPaymentRequestCard> {
                       ),
                     ],
                   ),
+                  // Payers enter their UTR number after paying so the requester can verify.
                   if (!isRequester) ...[
                     const SizedBox(height: 8),
                     Row(
@@ -447,6 +517,7 @@ class _FlutterPaymentRequestCardState extends State<FlutterPaymentRequestCard> {
                           ),
                           onPressed: () async {
                             final utr = _utrCtrl.text.trim();
+                            // Ignore obviously incomplete UTR references before calling the API.
                             if (utr.length < 8) return;
                             await chat.submitPaymentUtr(payment.id, utr);
                             _utrCtrl.clear();
@@ -456,6 +527,7 @@ class _FlutterPaymentRequestCardState extends State<FlutterPaymentRequestCard> {
                       ],
                     ),
                   ],
+                  // Requesters can confirm receipt, reject a submitted UTR, or cancel.
                   if (isRequester) ...[
                     const SizedBox(height: 8),
                     Row(
@@ -510,16 +582,22 @@ class _FlutterPaymentRequestCardState extends State<FlutterPaymentRequestCard> {
   }
 }
 
+/// Compact campus event card embedded inside chat messages with live RSVP pills.
 class FlutterEventCardWidget extends StatelessWidget {
+  /// Active `ChatService` used to submit event RSVP responses.
   final ChatService chat;
+
+  /// Event metadata and live RSVP counts to display.
   final ChatEventCardModel event;
 
+  /// Creates an event card widget for the given `event`.
   const FlutterEventCardWidget({
     super.key,
     required this.chat,
     required this.event,
   });
 
+  /// Builds the date badge, event details, and three-state RSVP action row.
   @override
   Widget build(BuildContext context) {
     final months = [
@@ -536,6 +614,7 @@ class FlutterEventCardWidget extends StatelessWidget {
       'NOV',
       'DEC',
     ];
+    // Clamp month index (1–12 -> 0–11) and format `DD MMM · HH:MM` timestamp.
     final mLabel = months[(event.startsAt.month - 1).clamp(0, 11)];
     final timeStr =
         '${event.startsAt.day} $mLabel · ${event.startsAt.hour.toString().padLeft(2, '0')}:${event.startsAt.minute.toString().padLeft(2, '0')}';
@@ -552,11 +631,13 @@ class FlutterEventCardWidget extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Top section: calendar date tile paired with event title, time, and venue.
           Padding(
             padding: const EdgeInsets.all(12),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // Square indigo date badge showing month and day.
                 Container(
                   width: 44,
                   height: 44,
@@ -636,6 +717,7 @@ class FlutterEventCardWidget extends StatelessWidget {
               ],
             ),
           ),
+          // Bottom RSVP bar with live attendee counts per response state.
           Padding(
             padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
             child: Row(
@@ -653,6 +735,7 @@ class FlutterEventCardWidget extends StatelessWidget {
     );
   }
 
+  /// Builds an individual RSVP option pill, highlighted when matching `event.myResponse`.
   Widget _rsvpBtn(BuildContext context, String value, String label) {
     final active = event.myResponse == value;
     return Expanded(
@@ -687,10 +770,15 @@ class FlutterEventCardWidget extends StatelessWidget {
   }
 }
 
+/// Shows a modal dialog for creating and posting a UPI payment request in chat.
+///
+/// Pre-fills the payee name from `chat.circleMe` when available, converts the
+/// entered INR rupee amount to paise, and cleans up all controllers on close.
 Future<void> showPaymentRequestDialog({
   required BuildContext context,
   required ChatService chat,
 }) async {
+  // Pre-populate payee name and default amount for quick peer requests.
   final upiCtrl = TextEditingController();
   final payeeCtrl = TextEditingController(
     text: chat.circleMe?.fullName ?? 'Campus Peer',
@@ -753,16 +841,19 @@ Future<void> showPaymentRequestDialog({
             final upi = upiCtrl.text.trim();
             final payee = payeeCtrl.text.trim();
             final rupees = double.tryParse(amountCtrl.text.trim()) ?? 0;
+            // Require valid UPI ID, payee name, and at least ₹1 before submitting.
             if (upi.isEmpty || payee.isEmpty || rupees < 1) return;
             await chat.createPaymentRequest(
               upiId: upi,
               payeeName: payee,
+              // Backend expects integer paise (1 INR = 100 paise).
               amountPaise: (rupees * 100).round(),
               note: noteCtrl.text.trim().isEmpty ? null : noteCtrl.text.trim(),
               escrowContractId: escrowCtrl.text.trim().isEmpty
                   ? null
                   : escrowCtrl.text.trim(),
             );
+            // Guard navigation with `ctx.mounted` in case dialog was dismissed mid-request.
             if (ctx.mounted) Navigator.of(ctx).pop();
           },
           child: const Text('Send'),
@@ -771,6 +862,7 @@ Future<void> showPaymentRequestDialog({
     ),
   );
 
+  // Dispose form controllers after the dialog route completes.
   upiCtrl.dispose();
   payeeCtrl.dispose();
   amountCtrl.dispose();
@@ -778,6 +870,10 @@ Future<void> showPaymentRequestDialog({
   escrowCtrl.dispose();
 }
 
+/// Shows a modal dialog to create and post a campus event card in the active chat.
+///
+/// Defaults the start time to two hours from now and disposes form controllers
+/// once the dialog is dismissed.
 Future<void> showCreateEventDialog({
   required BuildContext context,
   required ChatService chat,
@@ -785,6 +881,7 @@ Future<void> showCreateEventDialog({
   final titleCtrl = TextEditingController();
   final locCtrl = TextEditingController();
   final descCtrl = TextEditingController();
+  // Default event start time to 2 hours ahead of creation.
   DateTime startsAt = DateTime.now().add(const Duration(hours: 2));
 
   await showDialog<void>(
@@ -828,6 +925,7 @@ Future<void> showCreateEventDialog({
         FilledButton(
           onPressed: () async {
             final title = titleCtrl.text.trim();
+            // Do not post an event without a title.
             if (title.isEmpty) return;
             await chat.createChatEvent(
               title: title,
@@ -839,6 +937,7 @@ Future<void> showCreateEventDialog({
                   ? null
                   : descCtrl.text.trim(),
             );
+            // Only pop if the dialog context is still mounted after awaiting the API.
             if (ctx.mounted) Navigator.of(ctx).pop();
           },
           child: const Text('Post Event'),
@@ -847,6 +946,7 @@ Future<void> showCreateEventDialog({
     ),
   );
 
+  // Clean up dialog input controllers after dismissal.
   titleCtrl.dispose();
   locCtrl.dispose();
   descCtrl.dispose();

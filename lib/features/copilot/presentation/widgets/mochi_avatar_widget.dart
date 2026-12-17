@@ -1,3 +1,12 @@
+// ============================================================================
+// mochi_avatar_widget.dart
+// Purpose: Renders the animated Mochi jellyfish AI mascot (or delegates to
+//   `AtlasAvatarWidget` when another persona is selected), supporting a
+//   transparent 3D WebView embed on mobile with a native `CustomPaint` fallback.
+// Role in app: Used across Copilot headers, voice mode, and avatar settings;
+//   watches `mochiConfigProvider` via Riverpod for live customization updates.
+// ============================================================================
+
 import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
@@ -7,7 +16,13 @@ import 'package:webview_flutter/webview_flutter.dart';
 import '../../data/models/mochi_settings.dart';
 import 'atlas_avatar_widget.dart';
 
+/// Interactive AI mascot widget that renders either Mochi or the Atlas persona.
+///
+/// On Android and iOS when 3D WebView mode is enabled, this stacks a live
+/// `WebViewWidget` over a native `CustomPaint` jellyfish so the native avatar
+/// acts as an instant placeholder and seamless fallback on WebView errors.
 class MochiAvatarWidget extends ConsumerStatefulWidget {
+  /// Creates a `MochiAvatarWidget` with optional mood, audio, and action triggers.
   const MochiAvatarWidget({
     super.key,
     this.size = 180,
@@ -21,20 +36,39 @@ class MochiAvatarWidget extends ConsumerStatefulWidget {
     this.allowWeb3D = true,
   });
 
+  /// Square width and height of the avatar canvas in logical pixels.
   final double size;
+
+  /// Current emotional/activity state (idle, thinking, speaking, happy, confused).
   final MochiMood mood;
+
+  /// Normalized microphone or TTS amplitude (`0.0`–`1.0`) driving speaking motion.
   final double audioLevel;
+
+  /// Monotonically incremented counter that triggers a tap/boop reaction when changed.
   final int boopTrigger;
+
+  /// Special gesture/animation currently requested for the avatar.
   final MochiAction action;
+
+  /// Monotonically incremented counter that triggers `action` playback when changed.
   final int actionTrigger;
+
+  /// Optional explicit Atlas animation act ID overriding the `action` mapping.
   final String? atlasActId;
+
+  /// Whether to show the current act label pill when delegated to `AtlasAvatarWidget`.
   final bool showActPill;
+
+  /// Whether the 3D WebView embed may be used on supported mobile platforms.
   final bool allowWeb3D;
 
+  /// Creates the mutable state managing animation tickers and the WebView bridge.
   @override
   ConsumerState<MochiAvatarWidget> createState() => _MochiAvatarWidgetState();
 }
 
+/// State for `MochiAvatarWidget`, coordinating the native loop and JS WebView sync.
 class _MochiAvatarWidgetState extends ConsumerState<MochiAvatarWidget>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
@@ -47,9 +81,11 @@ class _MochiAvatarWidgetState extends ConsumerState<MochiAvatarWidget>
   double _actionImpulse = 0.0;
   int _lastActionTrigger = 0;
 
+  /// Detects Flutter widget-test bindings so animations do not spin endlessly in tests.
   bool get _isTestBinding =>
       WidgetsBinding.instance.runtimeType.toString().contains('Test');
 
+  /// True only on Android/iOS builds (not web, desktop, or tests) when `allowWeb3D` is on.
   bool get _supportsMobileWebView =>
       !kIsWeb &&
       !_isTestBinding &&
@@ -57,6 +93,7 @@ class _MochiAvatarWidgetState extends ConsumerState<MochiAvatarWidget>
       (defaultTargetPlatform == TargetPlatform.android ||
           defaultTargetPlatform == TargetPlatform.iOS);
 
+  /// Initializes the continuous 4-second breathing/swaying animation controller.
   @override
   void initState() {
     super.initState();
@@ -64,11 +101,13 @@ class _MochiAvatarWidgetState extends ConsumerState<MochiAvatarWidget>
       vsync: this,
       duration: const Duration(seconds: 4),
     )..addListener(() {
+        // Exponentially decay the boop bounce impulse each frame.
         if (_boopImpulse > 0.001) {
           _boopImpulse *= 0.90;
         } else {
           _boopImpulse = 0.0;
         }
+        // Linearly decay the active gesture/action impulse down to zero.
         if (_actionImpulse > 0.001) {
           _actionImpulse = math.max(0.0, _actionImpulse - 0.015);
         } else {
@@ -77,12 +116,14 @@ class _MochiAvatarWidgetState extends ConsumerState<MochiAvatarWidget>
       });
   }
 
+  /// Re-evaluates ticker state whenever accessibility or ticker-mode ancestors change.
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _syncTicker();
   }
 
+  /// Starts or pauses `_controller` based on reduced-motion settings, `TickerMode`, and tests.
   void _syncTicker() {
     final reducedMotion =
         MediaQuery.maybeOf(context)?.disableAnimations ?? false;
@@ -98,28 +139,34 @@ class _MochiAvatarWidgetState extends ConsumerState<MochiAvatarWidget>
     }
   }
 
+  /// Handles external trigger counters and pushes updated mood/audio state to the WebView.
   @override
   void didUpdateWidget(covariant MochiAvatarWidget oldWidget) {
     super.didUpdateWidget(oldWidget);
+    // Trigger a boop bounce whenever the parent increments `boopTrigger`.
     if (widget.boopTrigger != _lastBoopTrigger) {
       _lastBoopTrigger = widget.boopTrigger;
       _triggerBoop();
     }
+    // Start a new action envelope whenever `actionTrigger` advances for a non-idle action.
     if (widget.actionTrigger != _lastActionTrigger &&
         widget.action != MochiAction.idle) {
       _lastActionTrigger = widget.actionTrigger;
       _actionImpulse = 1.0;
     }
+    // Forward live mood or voice amplitude changes to the embedded 3D WebView.
     if (widget.mood != oldWidget.mood || widget.audioLevel != oldWidget.audioLevel) {
       _syncWebState();
     }
   }
 
+  /// Lazily initializes the mobile `WebViewController` for the `/mochi-embed` 3D scene.
   void _initWebViewIfNeeded(MochiConfig config) {
     if (_webController != null || !_supportsMobileWebView || !config.useWeb3D || _webViewFailed) {
       return;
     }
 
+    // Pass initial fur, lighting, and environment parameters via URL query params.
     final uri = Uri.https('workspace-campus-web.vercel.app', '/mochi-embed', {
       'env': config.environment,
       'baseColor': MochiConfig.toHex(config.baseColor),
@@ -138,12 +185,14 @@ class _MochiAvatarWidgetState extends ConsumerState<MochiAvatarWidget>
       'gpu': config.gpuFurEnabled ? '1' : '0',
     });
 
+    // Platform bridge: configure unrestricted JS and transparent canvas over Flutter UI.
     final ctrl = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(Colors.transparent)
       ..setNavigationDelegate(
         NavigationDelegate(
           onPageFinished: (_) {
+            // Once the embed finishes loading, fade it in and push initial config/state.
             if (mounted) {
               setState(() => _webViewReady = true);
               _syncWebConfig(ref.read(mochiConfigProvider));
@@ -151,6 +200,7 @@ class _MochiAvatarWidgetState extends ConsumerState<MochiAvatarWidget>
             }
           },
           onWebResourceError: (_) {
+            // Fallback: if the 3D embed fails to load (offline/blocked), stay on native painter.
             if (mounted) {
               setState(() => _webViewFailed = true);
             }
@@ -162,6 +212,7 @@ class _MochiAvatarWidgetState extends ConsumerState<MochiAvatarWidget>
     _webController = ctrl;
   }
 
+  /// Sends updated visual customization settings to the JS `window.setMochiConfig` hook.
   void _syncWebConfig(MochiConfig config) {
     if (!_webViewReady || _webController == null) return;
     final payload = jsonEncode(config.toWebJsConfig());
@@ -170,6 +221,7 @@ class _MochiAvatarWidgetState extends ConsumerState<MochiAvatarWidget>
     );
   }
 
+  /// Sends current `mood` and sensitivity-scaled `audioLevel` to `window.setMochiState`.
   void _syncWebState() {
     if (!_webViewReady || _webController == null) return;
     final cfg = ref.read(mochiConfigProvider);
@@ -182,6 +234,7 @@ class _MochiAvatarWidgetState extends ConsumerState<MochiAvatarWidget>
     );
   }
 
+  /// Triggers a local boop bounce and notifies the 3D WebView if ready.
   void _triggerBoop() {
     _boopImpulse = 1.0;
     if (_webViewReady && _webController != null) {
@@ -191,20 +244,24 @@ class _MochiAvatarWidgetState extends ConsumerState<MochiAvatarWidget>
     }
   }
 
+  /// Disposes the underlying `AnimationController` when the widget is removed.
   @override
   void dispose() {
     _controller.dispose();
     super.dispose();
   }
 
+  /// Builds the appropriate persona avatar (Atlas, 3D Mochi WebView, or native Mochi).
   @override
   Widget build(BuildContext context) {
     final config = ref.watch(mochiConfigProvider);
 
+    // Push live Riverpod config changes directly to the WebView without recreating it.
     ref.listen<MochiConfig>(mochiConfigProvider, (prev, next) {
       _syncWebConfig(next);
     });
 
+    // Persona switch: delegate to `AtlasAvatarWidget` when the active persona is not Mochi.
     if (config.persona != 'mochi') {
       final mappedAct = (widget.atlasActId != null && widget.atlasActId!.isNotEmpty)
           ? widget.atlasActId
@@ -231,6 +288,7 @@ class _MochiAvatarWidgetState extends ConsumerState<MochiAvatarWidget>
       );
     }
 
+    // Mobile 3D WebView mode: render native painter underneath and cross-fade WebView on ready.
     if (_supportsMobileWebView && config.useWeb3D && !_webViewFailed) {
       _initWebViewIfNeeded(config);
       return ClipRRect(
@@ -240,6 +298,7 @@ class _MochiAvatarWidgetState extends ConsumerState<MochiAvatarWidget>
           height: widget.size,
           child: Stack(
             children: [
+              // Native fallback stays visible until the WebView finishes loading.
               _buildNativePainter(config),
               if (_webController != null)
                 AnimatedOpacity(
@@ -253,13 +312,16 @@ class _MochiAvatarWidgetState extends ConsumerState<MochiAvatarWidget>
       );
     }
 
+    // Desktop, web, reduced-3D, or WebView-error fallback: pure native CustomPaint avatar.
     return _buildNativePainter(config);
   }
 
+  /// Builds the interactive native `CustomPaint` Mochi avatar with tap-boop and drag-look.
   Widget _buildNativePainter(MochiConfig config) {
     return GestureDetector(
       onTap: _triggerBoop,
       onPanUpdate: (details) {
+        // Normalize drag coordinates into [-1, 1] so Mochi's eyes and head follow the finger.
         final norm = Offset(
           ((details.localPosition.dx / widget.size) - 0.5) * 2,
           ((details.localPosition.dy / widget.size) - 0.5) * 2,
@@ -268,11 +330,13 @@ class _MochiAvatarWidgetState extends ConsumerState<MochiAvatarWidget>
           norm.dx.clamp(-1.0, 1.0),
           norm.dy.clamp(-1.0, 1.0),
         );
+        // Trigger a manual repaint when the animation loop is paused (e.g. reduced motion).
         if (!_controller.isAnimating && mounted) {
           setState(() {});
         }
       },
       onPanEnd: (_) {
+        // Smoothly snap gaze back to center when the drag ends.
         _lookOffset = Offset.zero;
         if (!_controller.isAnimating && mounted) {
           setState(() {});
@@ -302,7 +366,9 @@ class _MochiAvatarWidgetState extends ConsumerState<MochiAvatarWidget>
   }
 }
 
+/// Custom 2D canvas painter that renders the animated plush Mochi jellyfish.
 class _MochiJellyfishPainter extends CustomPainter {
+  /// Creates a painter snapshot for the current animation tick `t` and state inputs.
   _MochiJellyfishPainter({
     required this.config,
     required this.mood,
@@ -323,19 +389,23 @@ class _MochiJellyfishPainter extends CustomPainter {
   final MochiAction action;
   final double actionImpulse;
 
+  /// Draws environment backdrop, shadow, tentacles, collar, dome, face, and sparkles.
   @override
   void paint(Canvas canvas, Size size) {
+    // Convert normalized controller tick [0, 1) to radians and compute breathing/audio boost.
     final phase = t * 2 * math.pi;
     final sens = config.reactionSensitivity;
     final speakingBoost =
         mood == MochiMood.speaking ? (0.35 + audioLevel * 0.9) * sens : 0.0;
     final breathSpeed = mood == MochiMood.thinking ? 2.0 : 1.0;
 
+    // Action progress (0 -> 1) and half-sine envelope used to smoothly ease special gestures.
     final aProg = 1.0 - actionImpulse.clamp(0.0, 1.0);
     final aEnv = action != MochiAction.idle && actionImpulse > 0.02
         ? math.sin(aProg * math.pi)
         : 0.0;
 
+    // Base squash-and-stretch, vertical bob/boop bounce, and mood tilt angle.
     double sx = 1.0 - math.sin(phase * breathSpeed) * 0.025;
     double sy = 1.0 + math.sin(phase * breathSpeed) * (0.03 + speakingBoost * 0.03);
     double jumpY =
@@ -347,6 +417,7 @@ class _MochiJellyfishPainter extends CustomPainter {
             ? -0.07
             : math.sin(phase) * 0.03;
 
+    // Layer per-action motion modifiers on top of the baseline breathing transform.
     if (action == MochiAction.swimPulse && aEnv > 0.01) {
       final pulse = math.sin(aProg * math.pi * 2);
       sy += pulse * 0.14 * aEnv;
@@ -637,6 +708,7 @@ class _MochiJellyfishPainter extends CustomPainter {
     canvas.restore();
   }
 
+  /// Repaints whenever animation tick, mood, audio, look offset, impulses, or config change.
   @override
   bool shouldRepaint(covariant _MochiJellyfishPainter oldDelegate) =>
       oldDelegate.t != t ||

@@ -1,3 +1,11 @@
+// ============================================================================
+// northstar_logo.dart
+// Purpose: Animated Northstar Workspace emblem with custom 512x512 studio
+//   vector paths, 4 choreography presets, and interactive 3D pointer tilt.
+// Role in app: Shared brand mark in `shared/widgets/` rendered on the startup
+//   loader (`main.dart`), login hero, navigation headers, and 3D badges.
+// ============================================================================
+
 import 'dart:math' as math;
 import 'dart:ui' show PathMetric;
 
@@ -22,6 +30,7 @@ enum NorthstarLogoMode {
 /// Northstar Workspace brand mark rendered with exact studio vector geometry,
 /// interactive 3D tilt, radial cursor glass sheen, and 4 choreography presets.
 class NorthstarLogo extends StatefulWidget {
+  /// Creates a `NorthstarLogo` widget with configurable size and motion mode.
   const NorthstarLogo({
     super.key,
     this.size = 64,
@@ -48,10 +57,12 @@ class NorthstarLogo extends StatefulWidget {
   /// renders only the floating metallic N + orbital ring + North Star.
   final bool showBackground;
 
+  /// Creates the state driving the logo animation ticker and 3D tilt physics.
   @override
   State<NorthstarLogo> createState() => _NorthstarLogoState();
 }
 
+/// State managing frame-delta animation timing, burst triggers, and 3D tilt damping.
 class _NorthstarLogoState extends State<NorthstarLogo>
     with SingleTickerProviderStateMixin {
   late final AnimationController _tickerController;
@@ -64,9 +75,11 @@ class _NorthstarLogoState extends State<NorthstarLogo>
   Offset _currentTilt = Offset.zero;
   bool _pointerActive = false;
 
+  /// Detects Flutter widget-test bindings so continuous tickers pause cleanly.
   bool get _isTestBinding =>
       WidgetsBinding.instance.runtimeType.toString().contains('Test');
 
+  /// Initializes the 4.4s loop controller and registers the per-frame listener.
   @override
   void initState() {
     super.initState();
@@ -77,12 +90,15 @@ class _NorthstarLogoState extends State<NorthstarLogo>
     )..addListener(_onTick);
   }
 
+  /// Re-evaluates ticker eligibility when `MediaQuery` or `TickerMode` changes.
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _syncTickerState();
   }
 
+  /// Returns whether the animation ticker should currently run based on widget
+  /// flags, test bindings, accessibility reduced motion, and `hover3d` settle state.
   bool get _shouldRunTicker {
     if (!widget.animated || _isTestBinding || !mounted) return false;
     final reducedMotion =
@@ -98,6 +114,7 @@ class _NorthstarLogoState extends State<NorthstarLogo>
     return true;
   }
 
+  /// Starts or stops `_tickerController` to match `_shouldRunTicker`.
   void _syncTickerState() {
     if (_shouldRunTicker) {
       if (!_tickerController.isAnimating) {
@@ -109,13 +126,16 @@ class _NorthstarLogoState extends State<NorthstarLogo>
     }
   }
 
+  /// Advances choreography elapsed time, burst timer, and damped 3D tilt each frame.
   void _onTick() {
+    // Clamp frame delta to avoid huge jumps after backgrounding or tab stalls.
     final nowElapsed = _tickerController.lastElapsedDuration ?? Duration.zero;
     final prevElapsed = _lastControllerElapsed ?? nowElapsed;
     _lastControllerElapsed = nowElapsed;
     final rawDelta = (nowElapsed - prevElapsed).inMicroseconds / 1e6;
     final dt = rawDelta <= 0 ? (1.0 / 60.0) : rawDelta.clamp(0.0, 0.05);
 
+    // Signature mode syncs directly to the 4.4s cycle; other modes accumulate dt.
     if (widget.mode == NorthstarLogoMode.signature) {
       final nextElapsed = _tickerController.value * 4.4;
       if (nextElapsed + 0.5 < _elapsed) {
@@ -126,6 +146,7 @@ class _NorthstarLogoState extends State<NorthstarLogo>
       _elapsed += dt;
     }
 
+    // Advance one-shot hover/tap burst timeline until its 1.55s completion window.
     if (_hoverBurstTimer >= 0) {
       _hoverBurstTimer += dt;
       if (_hoverBurstTimer > 1.55) {
@@ -133,6 +154,7 @@ class _NorthstarLogoState extends State<NorthstarLogo>
       }
     }
 
+    // Exponentially damp current tilt toward pointer target and snap to zero at rest.
     if (_pointerActive ||
         _currentTilt.dx.abs() > 0.001 ||
         _currentTilt.dy.abs() > 0.001) {
@@ -154,6 +176,7 @@ class _NorthstarLogoState extends State<NorthstarLogo>
     }
   }
 
+  /// Resets timeline clocks when switching `NorthstarLogoMode` presets.
   @override
   void didUpdateWidget(covariant NorthstarLogo oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -165,6 +188,7 @@ class _NorthstarLogoState extends State<NorthstarLogo>
     _syncTickerState();
   }
 
+  /// Unregisters the frame listener and disposes `_tickerController`.
   @override
   void dispose() {
     _tickerController.removeListener(_onTick);
@@ -172,6 +196,7 @@ class _NorthstarLogoState extends State<NorthstarLogo>
     super.dispose();
   }
 
+  /// Converts a local hover/drag coordinate into normalized `-1.0..1.0` 3D tilt targets.
   void _updateTiltFromLocal(Offset localPosition) {
     if (!widget.interactive3d) return;
     final half = widget.size / 2;
@@ -186,6 +211,7 @@ class _NorthstarLogoState extends State<NorthstarLogo>
     }
   }
 
+  /// Releases pointer tracking so tilt eases smoothly back to flat center.
   void _resetTilt() {
     _pointerActive = false;
     _targetTilt = Offset.zero;
@@ -195,6 +221,7 @@ class _NorthstarLogoState extends State<NorthstarLogo>
     }
   }
 
+  /// Replays the entry/ignition burst when tapped in `hover3d` or `signature` mode.
   void _triggerBurst() {
     if (widget.mode == NorthstarLogoMode.hover3d) {
       _hoverBurstTimer = 0.0;
@@ -208,8 +235,11 @@ class _NorthstarLogoState extends State<NorthstarLogo>
     }
   }
 
+  /// Builds the perspective-transformed `CustomPaint` wrapped in `RepaintBoundary`
+  /// and optional mouse/touch 3D tilt listeners.
   @override
   Widget build(BuildContext context) {
+    // Isolate logo repaints and apply a 3D perspective Matrix4 around center.
     Widget content = RepaintBoundary(
       child: AnimatedBuilder(
         animation: _tickerController,
@@ -247,6 +277,7 @@ class _NorthstarLogoState extends State<NorthstarLogo>
       ),
     );
 
+    // Attach desktop hover and touch pan/tap listeners when 3D interaction is enabled.
     if (widget.interactive3d) {
       content = MouseRegion(
         cursor: SystemMouseCursors.click,
@@ -278,7 +309,10 @@ class _NorthstarLogoState extends State<NorthstarLogo>
   }
 }
 
+/// CustomPainter drawing the 4-layer Northstar emblem on a 512x512 artboard
+/// using cached paths and shaders for 60/120fps performance.
 class _NorthstarStudioPainter extends CustomPainter {
+  /// Creates a `_NorthstarStudioPainter` snapshot for the current animation frame.
   _NorthstarStudioPainter({
     required this.mode,
     required this.animated,
@@ -359,6 +393,7 @@ class _NorthstarStudioPainter extends CustomPainter {
     ).createShader(const Rect.fromLTWH(38, 38, 436, 436));
   static final Paint _sparklePaint = Paint();
 
+  /// Unit 4-pointed sparkle star path centered at the origin.
   static Path _buildUnitStarPath() {
     return Path()
       ..moveTo(0, -1)
@@ -369,6 +404,7 @@ class _NorthstarStudioPainter extends CustomPainter {
       ..close();
   }
 
+  /// Unit diamond sparkle path centered at the origin.
   static Path _buildUnitDiamondPath() {
     return Path()
       ..moveTo(0, -1)
@@ -378,6 +414,7 @@ class _NorthstarStudioPainter extends CustomPainter {
       ..close();
   }
 
+  /// Outer obsidian badge squircle on the 512x512 studio artboard.
   static Path _buildSquirclePath() {
     return Path()
       ..moveTo(150, 38)
@@ -392,6 +429,7 @@ class _NorthstarStudioPainter extends CustomPainter {
       ..close();
   }
 
+  /// Diagonal connecting ribbon segment of the folded metallic "N".
   static Path _buildDiagPath() {
     return Path()
       ..moveTo(203.73, 175.22)
@@ -410,6 +448,7 @@ class _NorthstarStudioPainter extends CustomPainter {
       ..close();
   }
 
+  /// Union clip silhouette of the "N" used to mask the moving metallic sheen beam.
   static Path _buildLetterNClipPath() {
     return Path()
       ..addRRect(RRect.fromRectAndRadius(
@@ -419,6 +458,7 @@ class _NorthstarStudioPainter extends CustomPainter {
       ..addPath(_buildDiagPath(), Offset.zero);
   }
 
+  /// Tapered crescent silhouette of the orbital swoosh ring.
   static Path _buildRingExactPath() {
     return Path()
       ..moveTo(131, 302)
@@ -433,6 +473,7 @@ class _NorthstarStudioPainter extends CustomPainter {
       ..close();
   }
 
+  /// Centerline Bezier curve sampled by `PathMetric` for progressive ring reveal and comet tracking.
   static Path _buildRingCenterlinePath() {
     return Path()
       ..moveTo(131, 302)
@@ -442,6 +483,7 @@ class _NorthstarStudioPainter extends CustomPainter {
       ..cubicTo(334, 173, 292, 186, 244, 216);
   }
 
+  /// Four-pointed concave Polaris North Star path centered at `(355, 148)`.
   static Path _buildStarCorePath() {
     return Path()
       ..moveTo(355, 106)
@@ -452,8 +494,10 @@ class _NorthstarStudioPainter extends CustomPainter {
       ..close();
   }
 
+  /// Scales the 512x512 studio artboard and renders all 4 parallaxed emblem layers.
   @override
   void paint(Canvas canvas, Size size) {
+    // Normalize canvas coordinates so all studio geometry operates in 512x512 space.
     final s = size.shortestSide / 512.0;
     canvas.save();
     canvas.scale(s, s);
@@ -489,6 +533,7 @@ class _NorthstarStudioPainter extends CustomPainter {
 
     if (animated) {
       switch (mode) {
+        // Preset 1: Full 4.4s hero choreography (rim sweep -> orbital comet -> star ignition -> sheen -> erase).
         case NorthstarLogoMode.signature:
           final norm = (elapsed % 4.4) / 4.4;
           // Subtle floating levitation matching nsFloat (0%,100% -> 0, 50% -> -2.4)
@@ -577,6 +622,7 @@ class _NorthstarStudioPainter extends CustomPainter {
           }
           break;
 
+        // Preset 2: Continuous 2.2s splash loader orbital chase with Gaussian star heartbeat.
         case NorthstarLogoMode.loader:
           final p = (elapsed % 2.2) / 2.2;
           if (p <= 0.50) {
@@ -612,6 +658,7 @@ class _NorthstarStudioPainter extends CustomPainter {
           squircleScale = 1.0 + math.sin(p * math.pi * 2) * 0.012;
           break;
 
+        // Preset 3: Interactive 3D hover/tap burst that settles into gentle breathing.
         case NorthstarLogoMode.hover3d:
           if (hoverBurstTimer >= 0) {
             final bt = hoverBurstTimer;
@@ -648,6 +695,7 @@ class _NorthstarStudioPainter extends CustomPainter {
           }
           break;
 
+        // Preset 4: Quiet 3.6s ambient header polish (sheen -> ring pulse -> subtle star twinkle).
         case NorthstarLogoMode.idle:
           final t = elapsed % 3.6;
           if (t >= 0.6 && t <= 1.55) {
@@ -746,6 +794,7 @@ class _NorthstarStudioPainter extends CustomPainter {
     canvas.restore();
   }
 
+  /// Paints the deep obsidian squircle backdrop, cursor sheen, and specular rim.
   void _paintSquircle(Canvas canvas, double rimSweepProgress) {
     // Crisp zero-blur layered drop shadow (avoids 60fps software blur allocation)
     canvas.drawPath(_squirclePath.shift(const Offset(0, 5)), _squircleShadowPaint);
@@ -797,6 +846,7 @@ class _NorthstarStudioPainter extends CustomPainter {
     }
   }
 
+  /// Paints the metallic 3D folded-ribbon "N" stems, diagonal bar, and sheen beam.
   void _paintLetterN(
     Canvas canvas, {
     required double leftDy,
@@ -959,6 +1009,7 @@ class _NorthstarStudioPainter extends CustomPainter {
     }
   }
 
+  /// Paints the progressive orbital swoosh ring and optional idle highlight pulse.
   void _paintOrbitalRing(
     Canvas canvas, {
     required double startNorm,
@@ -1045,6 +1096,7 @@ class _NorthstarStudioPainter extends CustomPainter {
     }
   }
 
+  /// Paints the glowing comet head and mini star flare along the orbital centerline.
   void _paintCometSpark(
     Canvas canvas,
     double progress,
@@ -1098,6 +1150,7 @@ class _NorthstarStudioPainter extends CustomPainter {
     canvas.restore();
   }
 
+  /// Paints the 4-pointed Polaris star, warm champagne halo, and ignition shockwave.
   void _paintPolarisStar(
     Canvas canvas, {
     required double scale,
@@ -1161,6 +1214,7 @@ class _NorthstarStudioPainter extends CustomPainter {
     }
   }
 
+  /// Keyframed sparkle particles: `(baseX, baseY, driftX, driftY, startNorm, endNorm, radius, color, shapeKind)`.
   static const List<(double, double, double, double, double, double, double, Color, int)>
       _signatureSparkles = [
     // Orbital create comet sparkles (gold, champagne, ice-blue, white)
@@ -1216,6 +1270,7 @@ class _NorthstarStudioPainter extends CustomPainter {
     (259.9, 206.6, -8.9, -16.4, 0.848, 0.961, 2.2, Color(0xFFCBE4FF), 1),
   ];
 
+  /// Evaluates and draws active twinkle particles for the `signature` loop phase `norm`.
   void _paintSignatureSparkles(Canvas canvas, double norm) {
     for (final s in _signatureSparkles) {
       final (bx, by, dx, dy, start, end, r, color, shape) = s;
@@ -1244,6 +1299,7 @@ class _NorthstarStudioPainter extends CustomPainter {
       canvas.translate(cx, cy);
       canvas.scale(sc, sc);
 
+      // Shape kind: 2 = 4-point star + glow halo, 1 = diamond, 0 = dot.
       if (shape == 2) {
         _sparklePaint.color = color.withValues(alpha: 0.24 * opacity);
         canvas.drawCircle(Offset.zero, r * 1.45, _sparklePaint);
@@ -1262,11 +1318,18 @@ class _NorthstarStudioPainter extends CustomPainter {
     }
   }
 
+  /// Linearly interpolates between `a` and `b` at factor `t`.
   static double _lerp(double a, double b, double t) => a + (b - a) * t;
+
+  /// Maps `v` linearly from `a..b` onto a clamped `0.0..1.0` progress ratio.
   static double _invLerp(double a, double b, double v) =>
       ((v - a) / (b - a)).clamp(0.0, 1.0);
+
+  /// Decelerating cubic easing curve.
   static double _easeOutCubic(double t) =>
       1.0 - math.pow(1.0 - t.clamp(0.0, 1.0), 3).toDouble();
+
+  /// Symmetric ease-in-out cubic curve.
   static double _easeInOutCubic(double t) {
     final c = t.clamp(0.0, 1.0);
     return c < 0.5
@@ -1274,6 +1337,7 @@ class _NorthstarStudioPainter extends CustomPainter {
         : 1 - math.pow(-2 * c + 2, 3).toDouble() / 2;
   }
 
+  /// Spring-overshoot easing curve used when the Polaris star pops in.
   static double _easeOutBack(double t, [double overshoot = 1.9]) {
     final c = t.clamp(0.0, 1.0);
     final c3 = overshoot + 1;
@@ -1282,6 +1346,7 @@ class _NorthstarStudioPainter extends CustomPainter {
         overshoot * math.pow(c - 1, 2).toDouble();
   }
 
+  /// Repaints only when animation time, preset mode, visibility, or 3D tilt changes.
   @override
   bool shouldRepaint(covariant _NorthstarStudioPainter oldDelegate) {
     return oldDelegate.mode != mode ||
@@ -1295,4 +1360,5 @@ class _NorthstarStudioPainter extends CustomPainter {
   }
 }
 
+/// Top-level linear interpolation helper used by `_NorthstarLogoState` tilt damping.
 double _lerp(double a, double b, double t) => a + (b - a) * t;

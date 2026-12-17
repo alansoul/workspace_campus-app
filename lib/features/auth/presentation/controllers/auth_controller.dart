@@ -1,3 +1,12 @@
+// ============================================================================
+// auth_controller.dart
+// Purpose: Riverpod controllers managing global authenticated session state
+//          (`AuthController`) and multi-step login/signup/OTP flow state
+//          (`AuthFlowController`).
+// Role in app: State-management bridge between `AuthRepository` and the app
+//              shell / `LoginScreen` / onboarding sheets.
+// ============================================================================
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/auth_repository.dart';
 import '../../data/models/auth_models.dart';
@@ -23,27 +32,34 @@ final authFlowControllerProvider =
   );
 });
 
+/// Holds the global authenticated `UserModel?` session state (`loading` during
+/// startup token checks, `data(user)` when signed in, `data(null)` when signed out).
 class AuthController extends StateNotifier<AsyncValue<UserModel?>> {
   final AuthRepository _repo;
   final AuthApiService _api;
 
+  /// Starts in `AsyncValue.loading()` and immediately checks for a saved session.
   AuthController(this._repo, this._api) : super(const AsyncValue.loading()) {
     checkInitialSession();
   }
 
+  /// Attempts to restore the signed-in user profile using stored tokens on startup.
   Future<void> checkInitialSession() async {
     try {
       final user = await _repo.getProfile();
       state = AsyncValue.data(user);
     } catch (_) {
+      // Fall back to logged-out state so the user is cleanly shown `LoginScreen`.
       state = const AsyncValue.data(null);
     }
   }
 
+  /// Updates the active session immediately after login, OTP, OAuth, or org claim.
   void setAuthenticatedUser(UserModel user) {
     state = AsyncValue.data(user);
   }
 
+  /// Updates the cached `avatarUrl` in memory (clearing it when empty/whitespace).
   void setAvatarUrl(String? avatarUrl) {
     final current = state.valueOrNull;
     if (current == null) return;
@@ -56,6 +72,7 @@ class AuthController extends StateNotifier<AsyncValue<UserModel?>> {
     );
   }
 
+  /// Sends profile edits to `/auth/me` and refreshes `state`; returns an error string on failure.
   Future<String?> updateProfileFields(Map<String, dynamic> payload) async {
     try {
       final data = await _api.updateProfile(payload);
@@ -72,12 +89,14 @@ class AuthController extends StateNotifier<AsyncValue<UserModel?>> {
     }
   }
 
+  /// Switches the user's active workspace mode (`FREELANCER`/`CLIENT`) and updates state.
   Future<String?> switchWorkspaceMode(String mode) async {
     try {
       final updated = await _repo.switchWorkspaceMode(mode);
       if (updated != null) {
         state = AsyncValue.data(updated);
       } else {
+        // Optimistically update the local mode if the API didn't echo the full user object.
         final current = state.valueOrNull;
         if (current != null) {
           state = AsyncValue.data(current.copyWith(activeWorkspaceMode: mode));
@@ -92,6 +111,7 @@ class AuthController extends StateNotifier<AsyncValue<UserModel?>> {
     }
   }
 
+  /// Confirms linking a secondary campus email and refreshes the authenticated user.
   Future<UserModel> verifyLinkCampus({
     required String institutionalEmail,
     required String otp,
@@ -104,17 +124,20 @@ class AuthController extends StateNotifier<AsyncValue<UserModel?>> {
     return user;
   }
 
+  /// Unlinks the user's secondary campus email and updates the global session state.
   Future<UserModel> unlinkCampus() async {
     final user = await _repo.unlinkCampus();
     state = AsyncValue.data(user);
     return user;
   }
 
+  /// Signs in directly with email/password and stores the authenticated user in `state`.
   Future<void> login(String email, String password) async {
     final user = await _repo.login(email: email, password: password);
     state = AsyncValue.data(user);
   }
 
+  /// Clears server and local session state and transitions back to `data(null)`.
   Future<void> logout() async {
     state = const AsyncValue.loading();
     await _repo.logout();
@@ -122,18 +145,43 @@ class AuthController extends StateNotifier<AsyncValue<UserModel?>> {
   }
 }
 
-enum AuthMode { signIn, signUp }
+/// Top-level authentication intent toggled on Page 1 of `LoginScreen`.
+enum AuthMode {
+  /// Existing user signing into an existing account.
+  signIn,
 
-enum AuthMethod { password, otp }
+  /// New user registering and verifying a new account.
+  signUp,
+}
 
+/// Selected verification method on Page 2 (`AuthStep.authMethod`).
+enum AuthMethod {
+  /// Traditional email + password sign-in.
+  password,
+
+  /// Passwordless 6-digit email OTP sign-in.
+  otp,
+}
+
+/// Ordered pages/steps rendered inside `LoginScreen`'s `AnimatedSwitcher`.
 enum AuthStep {
+  /// Page 1: Email (and Full Name on Register) + Google OAuth entry point.
   credentials,
+
+  /// Page 2: Choose between Password entry and sending a login OTP code.
   authMethod,
+
+  /// Page 3: 6-digit OTP verification code input.
   verifyOtp,
+
+  /// Page 4: First-time password setup after OTP verification.
   setPassword,
+
+  /// Sub-flow: Multi-step password reset via email OTP.
   forgotPassword,
 }
 
+/// Immutable UI state snapshot consumed by `LoginScreen` and auth step widgets.
 class AuthFlowState {
   final AuthMode mode;
   final AuthMethod method;
@@ -145,6 +193,7 @@ class AuthFlowState {
   final String? errorMessage;
   final String? infoMessage;
 
+  /// Creates an `AuthFlowState` with sign-in defaults on the credentials step.
   const AuthFlowState({
     this.mode = AuthMode.signIn,
     this.method = AuthMethod.password,
@@ -157,6 +206,8 @@ class AuthFlowState {
     this.infoMessage,
   });
 
+  /// Returns an updated state copy. Use `clear*` flags to explicitly reset
+  /// nullable `domainResolution`, `errorMessage`, or `infoMessage` to `null`.
   AuthFlowState copyWith({
     AuthMode? mode,
     AuthMethod? method,
@@ -187,14 +238,19 @@ class AuthFlowState {
   }
 }
 
+/// Orchestrates the multi-step authentication wizard (`LoginScreen`), domain
+/// validation, OTP verification, password setup/reset, and campus claiming.
 class AuthFlowController extends StateNotifier<AuthFlowState> {
   final AuthRepository _repo;
   final AuthController _sessionController;
+  // Tracks the latest email queried so stale async domain responses are ignored.
   String _lastResolvedEmail = '';
 
+  /// Creates an `AuthFlowController` connected to `AuthRepository` and the global session.
   AuthFlowController(this._repo, this._sessionController)
       : super(const AuthFlowState());
 
+  /// Switches between `AuthMode.signIn` and `AuthMode.signUp`, resetting to Page 1.
   void switchMode(AuthMode mode) {
     state = state.copyWith(
       mode: mode,
@@ -205,6 +261,7 @@ class AuthFlowController extends StateNotifier<AuthFlowState> {
     );
   }
 
+  /// Switches between `AuthMethod.password` and `AuthMethod.otp` on Page 2.
   void switchMethod(AuthMethod method) {
     state = state.copyWith(
       method: method,
@@ -213,6 +270,7 @@ class AuthFlowController extends StateNotifier<AuthFlowState> {
     );
   }
 
+  /// Resets cached domain lookup state when the email input becomes incomplete.
   void clearDomainResolution() {
     _lastResolvedEmail = '';
     if (state.domainResolution != null || state.isResolvingDomain) {
@@ -223,6 +281,7 @@ class AuthFlowController extends StateNotifier<AuthFlowState> {
     }
   }
 
+  /// Navigates directly to `step` and optionally displays an informational notice.
   void goToStep(AuthStep step, {String? infoMessage}) {
     state = state.copyWith(
       step: step,
@@ -232,14 +291,17 @@ class AuthFlowController extends StateNotifier<AuthFlowState> {
     );
   }
 
+  /// Dismisses active error and info feedback banners as the user edits inputs.
   void clearBanners() {
     state = state.copyWith(clearError: true, clearInfo: true);
   }
 
+  /// Displays a client-side form validation error banner without calling the API.
   void setValidationError(String message) {
     state = state.copyWith(errorMessage: message, clearInfo: true);
   }
 
+  /// Resolves the email's domain and account status, guarding against out-of-order responses.
   Future<DomainResolution?> resolveDomain(String email) async {
     final trimmed = email.trim().toLowerCase();
     final parts = trimmed.split('@');
@@ -252,6 +314,7 @@ class AuthFlowController extends StateNotifier<AuthFlowState> {
     state = state.copyWith(isResolvingDomain: true);
     try {
       final result = await _repo.resolveDomain(trimmed);
+      // Discard result if the user typed a different email while the request was in flight.
       if (_lastResolvedEmail != trimmed) return state.domainResolution;
       state = state.copyWith(
         domainResolution: result,
@@ -260,6 +323,7 @@ class AuthFlowController extends StateNotifier<AuthFlowState> {
       return result;
     } catch (e) {
       if (_lastResolvedEmail != trimmed) return state.domainResolution;
+      // Record a recoverable network error so the UI lets the user retry on Continue.
       final err = DomainResolution(
         allowed: false,
         isRegistered: false,
@@ -290,6 +354,7 @@ class AuthFlowController extends StateNotifier<AuthFlowState> {
     }
 
     state = state.copyWith(isLoading: true, clearError: true, clearInfo: true);
+    // Reuse the debounced resolution if it already matches the submitted email.
     DomainResolution? res;
     if (state.domainResolution == null || _lastResolvedEmail != normalized) {
       res = await resolveDomain(normalized);
@@ -316,6 +381,7 @@ class AuthFlowController extends StateNotifier<AuthFlowState> {
         return;
       }
 
+      // If a full password-protected account already exists, smoothly guide to Sign In.
       if (res.accountExists == true && res.hasPassword == true) {
         state = state.copyWith(
           isLoading: false,
@@ -357,6 +423,7 @@ class AuthFlowController extends StateNotifier<AuthFlowState> {
     );
   }
 
+  /// Signs in with `email` and `password`, translating passwordless-account errors cleanly.
   Future<bool> signInWithPassword({
     required String email,
     required String password,
@@ -372,6 +439,7 @@ class AuthFlowController extends StateNotifier<AuthFlowState> {
         e,
         fallback: 'Invalid email or password.',
       );
+      // Guide users who registered via Google/OTP (without a password) to use OTP instead.
       final friendly = RegExp(r'no password', caseSensitive: false).hasMatch(raw)
           ? 'No password set yet. Switch to OTP Code to verify and create one.'
           : raw;
@@ -380,6 +448,7 @@ class AuthFlowController extends StateNotifier<AuthFlowState> {
     }
   }
 
+  /// Initiates Google OAuth sign-in and updates the global session upon callback completion.
   Future<bool> signInWithGoogle() async {
     state = state.copyWith(
       isGoogleLoading: true,
@@ -388,11 +457,13 @@ class AuthFlowController extends StateNotifier<AuthFlowState> {
     );
     try {
       final user = await _repo.loginWithGoogle();
+      // Guard state updates if the screen was disposed while the browser was open.
       if (!mounted) return false;
       state = state.copyWith(isGoogleLoading: false);
       _sessionController.setAuthenticatedUser(user);
       return true;
     } on GoogleOAuthCancelledException {
+      // User cancellation is normal behavior; stop loading without showing an error banner.
       if (!mounted) return false;
       state = state.copyWith(isGoogleLoading: false);
       return false;
@@ -409,6 +480,7 @@ class AuthFlowController extends StateNotifier<AuthFlowState> {
     }
   }
 
+  /// Cancels an active Google OAuth browser wait and clears the loading spinner.
   void cancelGoogleSignIn() {
     _repo.cancelGoogleSignIn();
     if (state.isGoogleLoading) {
@@ -416,6 +488,8 @@ class AuthFlowController extends StateNotifier<AuthFlowState> {
     }
   }
 
+  /// Requests a 6-digit OTP email and optionally advances to `AuthStep.verifyOtp`.
+  /// Pass `advanceToVerifyStep: false` when resending from inside Page 3.
   Future<bool> requestOtp({
     required String email,
     required OtpPurpose purpose,
@@ -442,6 +516,7 @@ class AuthFlowController extends StateNotifier<AuthFlowState> {
     }
   }
 
+  /// Verifies a 6-digit `otp`, routing either to initial password setup or into the app.
   Future<bool> verifyOtp({
     required String email,
     required String otp,
@@ -455,6 +530,7 @@ class AuthFlowController extends StateNotifier<AuthFlowState> {
         fullName: fullName,
       );
 
+      // New or passwordless accounts must create a password before entering the workspace.
       if (result.requiresPasswordSetup) {
         state = state.copyWith(
           isLoading: false,
@@ -480,6 +556,7 @@ class AuthFlowController extends StateNotifier<AuthFlowState> {
     }
   }
 
+  /// Saves the newly created password after OTP verification and signs the user in.
   Future<bool> completePasswordSetup({
     required String email,
     required String password,
@@ -507,6 +584,7 @@ class AuthFlowController extends StateNotifier<AuthFlowState> {
     }
   }
 
+  /// Resets a forgotten password via OTP and signs the user into the global session.
   Future<bool> resetPassword({
     required String email,
     required String otp,
@@ -534,6 +612,7 @@ class AuthFlowController extends StateNotifier<AuthFlowState> {
     }
   }
 
+  /// Requests a university-onboarding OTP; throws a readable `Exception` for the modal sheet.
   Future<String?> requestUniversityOtp({
     required String email,
     required String domain,
@@ -550,6 +629,7 @@ class AuthFlowController extends StateNotifier<AuthFlowState> {
     }
   }
 
+  /// Claims a new university workspace and immediately authenticates the admin user.
   Future<UserModel> claimUniversity(UniversityClaimRequest request) async {
     try {
       final user = await _repo.claimUniversity(request);

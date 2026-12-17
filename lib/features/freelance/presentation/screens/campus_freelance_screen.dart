@@ -1,3 +1,13 @@
+// ============================================================================
+// campus_freelance_screen.dart
+// Purpose: Main Northstar freelance workspace screen for gigs, marketplace
+//          briefs, escrow contracts, wallet/GST payouts, and role consoles.
+// Role in app: Connects `freelanceServiceProvider`, `authControllerProvider`,
+//              and `adminServiceProvider` into a responsive UI that switches
+//              between a drawer + stacked mobile view (< 900px) and a persistent
+//              sidebar + split-pane desktop workspace (>= 900px).
+// ============================================================================
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -15,29 +25,53 @@ import '../widgets/northstar_role_panels.dart';
 import '../widgets/northstar_web_nav.dart';
 import '../widgets/workflow_v2_panels.dart';
 
+/// Top-level Northstar freelance workspace screen supporting Freelancer,
+/// Client, Agency, Marketplace, and Admin views.
+///
+/// Accepts optional `user` and `isAdminCapable` overrides (for example from a
+/// parent shell or widget tests); otherwise reads the signed-in user from
+/// `authControllerProvider`.
 class CampusFreelanceScreen extends ConsumerStatefulWidget {
+  /// Creates the responsive freelance workspace screen.
   const CampusFreelanceScreen({super.key, this.user, this.isAdminCapable});
 
+  /// Optional pre-resolved user object; falls back to `authControllerProvider`.
   final dynamic user;
+
+  /// Optional override granting access to the Admin workspace mode and console.
   final bool? isAdminCapable;
 
+  /// Creates the mutable state managing active tabs, filters, and timers.
   @override
   ConsumerState<CampusFreelanceScreen> createState() =>
       _CampusFreelanceScreenState();
 }
 
+/// State for `CampusFreelanceScreen` handling workspace navigation, dialog
+/// flows, responsive layouts, and silent background data refreshes.
 class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
     with WidgetsBindingObserver {
+  /// Periodic timer that silently syncs gigs, contracts, and wallet data.
   Timer? _autoRefreshTimer;
+
+  /// Selected sub-tab inside the Wallet/Finance view:
+  /// `0` = Earnings & 10% Split, `1` = Transactions & GST, `2` = Payouts & Withdraw.
   int _walletSubTab = 0;
 
+  /// Returns `true` when running inside Flutter's widget test harness so
+  /// background timers and live auth syncs are skipped safely.
   static bool _isTestBinding() =>
       WidgetsBinding.instance.runtimeType.toString().contains('Test');
 
+  /// Initializes lifecycle observation, aligns the starting tab with the
+  /// service's active workspace mode, and starts background polling.
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+
+    // Map the persisted workspace mode from `FreelanceService` to the initial
+    // content tab index so the user lands in the matching role view.
     final initialMode = ref.read(freelanceServiceProvider).activeWorkspaceMode;
     switch (initialMode) {
       case 'CLIENT':
@@ -53,6 +87,9 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
         _activeTab = 0;
         break;
     }
+
+    // Avoid starting an indefinite periodic timer during widget tests, which
+    // would fail Flutter's "timers still pending" teardown assertion.
     if (!_isTestBinding()) {
       _autoRefreshTimer = Timer.periodic(const Duration(seconds: 15), (_) {
         if (!mounted) return;
@@ -61,6 +98,7 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
     }
   }
 
+  /// Refreshes freelance workspace state when the app returns to foreground.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && !_isTestBinding() && mounted) {
@@ -68,28 +106,39 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
     }
   }
 
+  /// Primary Northstar emerald accent color used for active states and CTAs.
   static const _nsEmerald = Color(0xFF0F9D68);
+
+  /// Darker emerald shade used for high-contrast text and progress indicators.
   static const _nsEmeraldDeep = Color(0xFF0B7A50);
 
+  /// Returns the screen canvas background color adapted for light/dark mode.
   Color _nsCanvas(BuildContext ctx) =>
       AppColors.isDark(ctx) ? const Color(0xFF090E1A) : const Color(0xFFF4F6FC);
 
+  /// Returns the elevated card surface color adapted for light/dark mode.
   Color _nsCard(BuildContext ctx) =>
       AppColors.isDark(ctx) ? const Color(0xFF111827) : Colors.white;
 
+  /// Returns the hairline border color used around cards and dividers.
   Color _nsBorder(BuildContext ctx) => AppColors.isDark(ctx)
       ? Colors.white.withValues(alpha: 0.10)
       : const Color(0xFFE5E7EB);
 
+  /// Returns the soft emerald pill/banner tint for badges and settled cards.
   Color _nsEmeraldSoft(BuildContext ctx) =>
       AppColors.isDark(ctx) ? const Color(0xFF122C20) : const Color(0xFFDCFCE7);
 
+  /// Returns readable emerald foreground text color for the active brightness.
   Color _nsEmeraldText(BuildContext ctx) =>
       AppColors.isDark(ctx) ? const Color(0xFF34D399) : _nsEmeraldDeep;
 
+  /// Returns neutral pill background color for category and skill tags.
   Color _nsChipBg(BuildContext ctx) =>
       AppColors.isDark(ctx) ? const Color(0xFF1E293B) : const Color(0xFFF4F4F5);
 
+  /// Supported campus and marketplace work categories shown in filter strips
+  /// and job/gig creation dropdowns.
   static const _categories = [
     'All',
     'Fullstack',
@@ -110,15 +159,34 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
     'Events, Campus Logistics & General Work',
   ];
 
+  /// Controller driving live search filtering across gigs, jobs, and contracts.
   final TextEditingController _searchController = TextEditingController();
+
+  /// Active main section index across Freelancer, Marketplace, Client, Agency,
+  /// Admin, and V2 workflows.
   int _activeTab = 0; // 0: Gigs/Dashboard, 1: Contracts, 2: Marketplace, 3: Wallet/Finance, 4: Client, 5: Talent, 6: Agency, 7: Profile/Insights, 8: Admin, 9: Services/V2
+
+  /// Active sub-tab passed into `NorthstarWorkflowV2Panel` when `_activeTab == 9`.
   int _v2SubTab = 0;
+
+  /// Whether the shell is currently in Marketplace discovery mode rather than
+  /// a role's operational workspace.
   bool _isMarketplaceView = false;
+
+  /// Identifier of the highlighted sidebar/tab-strip destination item.
   String _selectedNavId = 'fr_dashboard';
+
+  /// Currently selected category filter chip (`'All'` shows every category).
   String _selectedCategory = 'All';
+
+  /// Contract ID currently selected in the desktop split-pane contracts view.
   String? _selectedContractId;
+
+  /// Whether Marketplace brief listings are filtered to bookmarked items only.
   bool _savedJobsOnly = false;
 
+  /// Resets Marketplace view and jumps `_activeTab` and `_selectedNavId` to
+  /// the default landing destination for the given workspace `mode`.
   void _syncSelectionForMode(String mode) {
     _isMarketplaceView = false;
     switch (mode) {
@@ -141,7 +209,11 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
     }
   }
 
+  /// Applies navigation state changes when a user selects a `NorthstarSidebarItem`
+  /// from either the desktop sidebar, mobile drawer, or horizontal tab strip.
   void _selectSidebarItem(FreelanceService service, NorthstarSidebarItem item) {
+    // "Post Project" items navigate to the Client workspace and immediately open
+    // the Marketplace Brief creation modal instead of just switching tabs.
     if (item.isPostProject) {
       setState(() {
         _isMarketplaceView = false;
@@ -161,6 +233,8 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
     });
   }
 
+  /// Cancels the auto-refresh timer, unregisters the lifecycle observer, and
+  /// disposes text controllers.
   @override
   void dispose() {
     _autoRefreshTimer?.cancel();
@@ -169,6 +243,8 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
     super.dispose();
   }
 
+  /// Opens a modal dialog for publishing an open peer-to-peer campus gig via
+  /// `FreelanceService.postGig`.
   Future<void> _openPostGigDialog(FreelanceService service) async {
     final titleCtrl = TextEditingController();
     final descCtrl = TextEditingController();
@@ -197,6 +273,7 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
                 ),
               ),
               const SizedBox(height: 10),
+              // Category dropdown offers preset domains plus a custom free-text option.
               DropdownButtonFormField<String>(
                 initialValue: category,
                 isExpanded: true,
@@ -222,6 +299,7 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
                   labelText: 'Category (any work type)',
                 ),
               ),
+              // Reveal custom category input only when the user picks "Other".
               if (category == '__CUSTOM__') ...[
                 const SizedBox(height: 10),
                 TextField(
@@ -273,6 +351,7 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
               onPressed: saving
                   ? null
                   : () async {
+                      // Validate required fields and minimum ₹50 budget before submitting.
                       final budget = int.tryParse(budgetCtrl.text.trim()) ?? 0;
                       if (titleCtrl.text.trim().isEmpty ||
                           descCtrl.text.trim().isEmpty ||
@@ -286,6 +365,7 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
                         saving = true;
                         err = null;
                       });
+                      // Fall back to General Work if the custom category field was left blank.
                       final resolvedCategory = category == '__CUSTOM__'
                           ? (customCatCtrl.text.trim().isEmpty
                                 ? 'Events, Campus Logistics & General Work'
@@ -302,6 +382,7 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
                         Navigator.of(ctx).pop();
                         setState(() => _activeTab = 0);
                       } else {
+                        // Surface server/validation errors inline without closing the modal.
                         setDialogState(() {
                           saving = false;
                           err = error;
@@ -325,6 +406,11 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
     budgetCtrl.dispose();
   }
 
+  /// Opens a modal dialog to publish a Marketplace project brief with escrow
+  /// protection.
+  ///
+  /// Optional `prefillTitle`, `prefillCategory`, `prefillDesc`, and
+  /// `prefillBudget` let gig cards convert directly into a marketplace brief.
   Future<void> _openCreateContractDialog(
     FreelanceService service, {
     String? prefillTitle,
@@ -338,6 +424,7 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
       text: (prefillBudget ?? 6000).toString(),
     );
     final customCatCtrl = TextEditingController();
+    // Pre-select the passed category only if it matches a known preset option.
     String category =
         _categories.contains(prefillCategory) && prefillCategory != 'All'
         ? prefillCategory!
@@ -426,6 +513,7 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
             const SizedBox(width: 8),
             FilledButton(
               onPressed: () async {
+                // Enforce minimum brief lengths expected by the marketplace API.
                 final titleText = titleCtrl.text.trim();
                 final descText = descCtrl.text.trim();
                 if (titleText.length < 5 || descText.length < 20) {
@@ -459,6 +547,7 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
                         .showSnackBar(SnackBar(content: Text(err)));
                   }
                 } else if (mounted) {
+                  // Switch to Marketplace tab so the newly published brief is visible.
                   setState(() => _activeTab = 2);
                 }
               },
@@ -473,10 +562,12 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
     budgetCtrl.dispose();
   }
 
+  /// Opens a proposal submission modal for a Marketplace `job` brief.
   Future<void> _openMarketplaceApplyDialog(
     FreelanceService service,
     MarketplaceJobModel job,
   ) async {
+    // Default the proposed bid to the job's upper budget bound when positive.
     final bidCtrl = TextEditingController(
       text: (job.budgetMaxRupees > 0 ? job.budgetMaxRupees : 5000).toString(),
     );
@@ -528,6 +619,7 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
           const SizedBox(width: 8),
           FilledButton(
             onPressed: () async {
+              // Require a meaningful pitch before calling the proposal endpoint.
               final letter = letterCtrl.text.trim();
               if (letter.length < 20) {
                 ScaffoldMessenger.of(context).showSnackBar(
@@ -565,6 +657,8 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
     daysCtrl.dispose();
   }
 
+  /// Opens a bidding modal for an open campus `gig` via
+  /// `FreelanceService.submitProposal`.
   Future<void> _openSubmitProposalDialog(
     FreelanceService service,
     CampusGigModel gig,
@@ -640,6 +734,7 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
                         saving = true;
                         err = null;
                       });
+                      // Fall back to the gig's listed budget/5 days if inputs are non-numeric.
                       final error = await service.submitProposal(
                         gigId: gig.id,
                         bidAmount:
@@ -668,10 +763,13 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
     daysCtrl.dispose();
   }
 
+  /// Opens the modal bottom sheet for inspecting milestones and messages on
+  /// mobile layouts for `contractId`.
   void _openContractDetailSheet(String contractId) {
     openContractRoomSheet(context, contractId);
   }
 
+  /// Opens a modal ticket form routed to `adminServiceProvider.submitSupportTicket`.
   Future<void> _openSupportTicketDialog() async {
     final subjectCtrl = TextEditingController();
     final descCtrl = TextEditingController();
@@ -769,6 +867,7 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
             const SizedBox(width: 8),
             FilledButton(
               onPressed: () async {
+                // Ignore taps until subject (>= 4 chars) and description (>= 10 chars) pass.
                 if (subjectCtrl.text.trim().length < 4 ||
                     descCtrl.text.trim().length < 10) {
                   return;
@@ -801,10 +900,13 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
     descCtrl.dispose();
   }
 
+  /// Switches the user's active workspace role (`FREELANCER`, `CLIENT`,
+  /// `AGENCY`, or `ADMIN`) across `FreelanceService` and `authControllerProvider`.
   Future<void> _switchWorkspaceMode(
     FreelanceService service,
     String mode,
   ) async {
+    // Route directly to the Agency creation view if the user has no organizations yet.
     if (mode == 'AGENCY' && service.organizations.isEmpty) {
       setState(() => _syncSelectionForMode('AGENCY'));
       if (mounted) {
@@ -818,12 +920,14 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
       }
       return;
     }
+    // Under widget tests, update local state immediately without calling network endpoints.
     if (_isTestBinding()) {
       service.activeWorkspaceMode = mode;
       setState(() => _syncSelectionForMode(mode));
       return;
     }
     final err = await service.switchWorkspaceMode(mode);
+    // Keep the auth controller's cached workspace mode in sync; best-effort only.
     if (!WidgetsBinding.instance.runtimeType.toString().contains('Test')) {
       try {
         await ref
@@ -833,6 +937,8 @@ class _CampusFreelanceScreenState extends ConsumerState<CampusFreelanceScreen>
     }
     if (!mounted) return;
     if (err != null) {
+      // If the backend rejects Agency mode due to a missing org, still open tab 6
+      // so the user can create their first Agency right away.
       if (mode == 'AGENCY' && err.toLowerCase().contains('agency')) {
         setState(() => _activeTab = 6);
         ScaffoldMessenger.of(context).showSnackBar(

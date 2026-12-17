@@ -1,3 +1,13 @@
+// ============================================================================
+// admin_console_view.dart
+// Purpose: Main navigation shell and quick-action views for the Institutional
+//          Governance & Northstar Control Centre console.
+// Role in app: Entry screen for admin-role users (`AdminConsoleView`), watching
+//              `adminServiceProvider` and `academicsServiceProvider` and adapting
+//              between a wide desktop navigation rail (`width >= 980`) and
+//              mobile horizontal section pills.
+// ============================================================================
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
@@ -9,24 +19,33 @@ import 'admin_overview_health_tab.dart';
 import 'admin_people_orgs_tab.dart';
 import 'admin_ui_kit.dart';
 
+/// Top-level admin governance console supporting both mobile and desktop layouts.
 class AdminConsoleView extends ConsumerStatefulWidget {
+  /// Creates an `AdminConsoleView` for the authenticated admin `user`.
   const AdminConsoleView({
     super.key,
     this.user,
     this.onBackToDashboard,
   });
 
+  /// Current authenticated user object (used to read the actor's role).
   final dynamic user;
+
+  /// Optional callback to exit the admin console back to the standard dashboard.
   final VoidCallback? onBackToDashboard;
 
+  /// Creates the mutable state managing section selection and quick forms.
   @override
   ConsumerState<AdminConsoleView> createState() => _AdminConsoleViewState();
 }
 
+/// Holds active section state, quick reconciliation controllers, and UI builders
+/// for `AdminConsoleView`.
 class _AdminConsoleViewState extends ConsumerState<AdminConsoleView> {
   // 0: Complaints, 1: Members, 2: Marketplace & Escrow, 3: Overview & Health,
   // 4: People & Orgs, 5: Marketplace & Work, 6: Finance Ops, 7: Security & Settings
   int _section = 3;
+  // Form controllers for the legacy Marketplace & Escrow quick section (section 2).
   final _reconcileAmountCtrl = TextEditingController(text: '0');
   final _reconcileDateCtrl = TextEditingController(
     text: DateTime.now().toIso8601String().substring(0, 10),
@@ -34,8 +53,10 @@ class _AdminConsoleViewState extends ConsumerState<AdminConsoleView> {
   final _disputeNoteCtrl = TextEditingController();
   String _reconcileProvider = 'RAZORPAY_ROUTE';
 
+  /// Role string of the signed-in administrator, defaulting to `'ADMIN'`.
   String get _actorRole => (widget.user?.role as String?) ?? 'ADMIN';
 
+  /// Disposes form text controllers when the admin console leaves the widget tree.
   @override
   void dispose() {
     _reconcileAmountCtrl.dispose();
@@ -44,6 +65,7 @@ class _AdminConsoleViewState extends ConsumerState<AdminConsoleView> {
     super.dispose();
   }
 
+  /// Displays a floating snackbar notification above the bottom navigation bar.
   void _notify(String msg) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -55,8 +77,10 @@ class _AdminConsoleViewState extends ConsumerState<AdminConsoleView> {
     );
   }
 
+  // Sub-tab index passed into `AdminPeopleOrgsTab` (3 = ID Verify Queue).
   int _peopleInitialSubTab = 0;
 
+  /// Jumps directly to the People & Orgs tab focused on the Student ID queue.
   void _openIdVerificationsQueue() {
     setState(() {
       _peopleInitialSubTab = 3;
@@ -65,14 +89,17 @@ class _AdminConsoleViewState extends ConsumerState<AdminConsoleView> {
     ref.read(adminServiceProvider).fetchControlUsers();
   }
 
+  /// Switches the active console section and lazily fetches its required data.
   void _selectSection(int idx) {
     setState(() {
+      // Reset deep-linked People sub-tab when navigating fresh into section 4.
       if (idx == 4 && _section != 4) {
         _peopleInitialSubTab = 0;
       }
       _section = idx;
     });
     final admin = ref.read(adminServiceProvider);
+    // Trigger section-specific telemetry loads so views stay up to date.
     switch (idx) {
       case 3:
         admin.fetchControlOverview();
@@ -95,6 +122,7 @@ class _AdminConsoleViewState extends ConsumerState<AdminConsoleView> {
     }
   }
 
+  /// Refreshes legacy overview, Control Centre telemetry, and campus academics data.
   Future<void> _refreshAll(AdminService admin, AcademicsService academics) async {
     await Future.wait([
       admin.fetchOverview(),
@@ -103,6 +131,7 @@ class _AdminConsoleViewState extends ConsumerState<AdminConsoleView> {
     ]);
   }
 
+  /// Builds navigation metadata with live badge counts for console sections.
   List<({int id, String label, IconData icon})> _navItems(
     AdminService admin,
     AcademicsService academics,
@@ -150,13 +179,16 @@ class _AdminConsoleViewState extends ConsumerState<AdminConsoleView> {
         ),
       ];
 
+  /// Builds the responsive admin shell with desktop sidebar or mobile pills.
   @override
   Widget build(BuildContext context) {
     final admin = ref.watch(adminServiceProvider);
     final academics = ref.watch(academicsServiceProvider);
+    // Breakpoint: render persistent left rail on desktop/tablet (`>= 980px`).
     final isWide = MediaQuery.sizeOf(context).width >= 980;
     final items = _navItems(admin, academics);
 
+    // Main scrollable workspace shared across both mobile and desktop layouts.
     final mainScroll = Container(
       color: AdminUiTokens.canvas(context),
       child: RefreshIndicator(
@@ -166,10 +198,12 @@ class _AdminConsoleViewState extends ConsumerState<AdminConsoleView> {
           children: [
             _buildTopGovernanceHeader(context, admin, academics),
             const SizedBox(height: 14),
+            // On compact screens, show horizontally scrollable section chips.
             if (!isWide) ...[
               _buildCompactSectionPills(items),
               const SizedBox(height: 14),
             ],
+            // Show initial loading spinner until overview telemetry settles.
             if (admin.isLoading)
               const Padding(
                 padding: EdgeInsets.all(24),
@@ -182,8 +216,10 @@ class _AdminConsoleViewState extends ConsumerState<AdminConsoleView> {
       ),
     );
 
+    // Mobile/narrow layout returns the scrollable body directly.
     if (!isWide) return mainScroll;
 
+    // Desktop/wide layout pairs the fixed navigation rail with the main pane.
     return Container(
       color: AdminUiTokens.canvas(context),
       child: Row(
@@ -196,6 +232,7 @@ class _AdminConsoleViewState extends ConsumerState<AdminConsoleView> {
     );
   }
 
+  /// Builds the fixed-width left navigation rail shown on screens `>= 980px`.
   Widget _buildDesktopAdminRail(
     BuildContext context,
     AdminService admin,
@@ -216,6 +253,7 @@ class _AdminConsoleViewState extends ConsumerState<AdminConsoleView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // Rail header: optional dashboard exit button and active admin role badge.
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 10),
             child: Column(
@@ -251,6 +289,7 @@ class _AdminConsoleViewState extends ConsumerState<AdminConsoleView> {
             ),
           ),
           const Divider(height: 1),
+          // Scrollable list of section links highlighting the active `_section`.
           Expanded(
             child: ListView(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
@@ -301,6 +340,7 @@ class _AdminConsoleViewState extends ConsumerState<AdminConsoleView> {
             ),
           ),
           const Divider(height: 1),
+          // Rail footer action to refresh all console telemetry.
           Padding(
             padding: const EdgeInsets.all(12),
             child: Column(
@@ -319,6 +359,8 @@ class _AdminConsoleViewState extends ConsumerState<AdminConsoleView> {
     );
   }
 
+  /// Builds the institutional header card with scope badge, quick queue button,
+  /// manual refresh, and verified campus email domains.
   Widget _buildTopGovernanceHeader(
     BuildContext context,
     AdminService admin,
@@ -373,6 +415,7 @@ class _AdminConsoleViewState extends ConsumerState<AdminConsoleView> {
                   ),
                 ],
               ),
+              // Right-aligned governance scope pill and quick-access action buttons.
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
@@ -399,6 +442,7 @@ class _AdminConsoleViewState extends ConsumerState<AdminConsoleView> {
               ),
             ],
           ),
+          // Display verified institutional email domains when available.
           if (admin.domains.isNotEmpty) ...[
             const SizedBox(height: 10),
             Wrap(
@@ -414,6 +458,7 @@ class _AdminConsoleViewState extends ConsumerState<AdminConsoleView> {
     );
   }
 
+  /// Builds horizontally scrollable section chips for narrow/mobile viewports.
   Widget _buildCompactSectionPills(
     List<({int id, String label, IconData icon})> items,
   ) {
@@ -438,6 +483,7 @@ class _AdminConsoleViewState extends ConsumerState<AdminConsoleView> {
     );
   }
 
+  /// Renders the active section body based on `_section`.
   Widget _buildSectionBody(
     BuildContext context,
     AdminService admin,
@@ -446,6 +492,7 @@ class _AdminConsoleViewState extends ConsumerState<AdminConsoleView> {
     final textMain = AdminUiTokens.ink(context);
     final textMuted = AdminUiTokens.muted(context);
 
+    // Sections 0-2 are inline legacy quick views; sections 3-7 are full tabs.
     switch (_section) {
       case 0:
         return _buildComplaintsSection(academics, textMain, textMuted);
@@ -489,6 +536,7 @@ class _AdminConsoleViewState extends ConsumerState<AdminConsoleView> {
     }
   }
 
+  /// Builds section 0: campus student grievances with review and resolve actions.
   Widget _buildComplaintsSection(
     AcademicsService academics,
     Color textMain,
@@ -537,6 +585,7 @@ class _AdminConsoleViewState extends ConsumerState<AdminConsoleView> {
                   const SizedBox(height: 4),
                   Text(c.description,
                       style: TextStyle(fontSize: 12, color: textMain)),
+                  // Allow status progression until the complaint reaches `RESOLVED`.
                   if (c.status != 'RESOLVED') ...[
                     const SizedBox(height: 8),
                     Row(
@@ -563,6 +612,7 @@ class _AdminConsoleViewState extends ConsumerState<AdminConsoleView> {
     );
   }
 
+  /// Builds section 1: quick campus roster with one-tap status toggle.
   Widget _buildMembersQuickSection(
     AdminService admin,
     Color textMain,
@@ -622,6 +672,7 @@ class _AdminConsoleViewState extends ConsumerState<AdminConsoleView> {
                     ],
                   ),
                 ),
+                // Toggle between `ACTIVE` and `SUSPENDED` account status.
                 TextButton(
                   onPressed: () => admin.toggleUserStatus(u),
                   child: Text(
@@ -642,6 +693,8 @@ class _AdminConsoleViewState extends ConsumerState<AdminConsoleView> {
     );
   }
 
+  /// Builds section 2: legacy marketplace summary, KYC queue, disputes,
+  /// settlement reconciliation, and quick listing moderation.
   Widget _buildMarketplaceEscrowSection(
     AdminService admin,
     Color textMain,
@@ -651,6 +704,7 @@ class _AdminConsoleViewState extends ConsumerState<AdminConsoleView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        // Marketplace summary counters and shortcut into full Finance Ops.
         AdminCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -695,6 +749,7 @@ class _AdminConsoleViewState extends ConsumerState<AdminConsoleView> {
           ),
         ),
         const SizedBox(height: 12),
+        // Combined queue of pending freelancer KYC profiles and payout bank accounts.
         AdminCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -773,6 +828,7 @@ class _AdminConsoleViewState extends ConsumerState<AdminConsoleView> {
           ),
         ),
         const SizedBox(height: 12),
+        // Open and historical escrow disputes with release/refund controls.
         AdminCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -802,6 +858,7 @@ class _AdminConsoleViewState extends ConsumerState<AdminConsoleView> {
                 ...admin.adminDisputes.map((d) {
                   final did = d['id']?.toString() ?? '';
                   final status = d['status']?.toString() ?? 'OPEN';
+                  // Only disputes still open or under review can be adjudicated.
                   final active = status == 'OPEN' || status == 'UNDER_REVIEW';
                   return Container(
                     margin: const EdgeInsets.only(bottom: 8),
@@ -869,6 +926,7 @@ class _AdminConsoleViewState extends ConsumerState<AdminConsoleView> {
           ),
         ),
         const SizedBox(height: 12),
+        // Daily gateway settlement reconciliation form and recent job moderation.
         AdminCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -924,6 +982,7 @@ class _AdminConsoleViewState extends ConsumerState<AdminConsoleView> {
               const SizedBox(height: 8),
               FilledButton.tonal(
                 onPressed: () async {
+                  // Convert whole rupee input into minor currency units (paise).
                   final rupees =
                       int.tryParse(_reconcileAmountCtrl.text.trim()) ?? 0;
                   final err = await admin.reconcileSettlement(
@@ -936,6 +995,7 @@ class _AdminConsoleViewState extends ConsumerState<AdminConsoleView> {
                 },
                 child: const Text('Run Reconciliation'),
               ),
+              // Preview up to 4 recent jobs with quick moderate/restore toggles.
               if (admin.recentJobs.isNotEmpty) ...[
                 const Divider(height: 20),
                 ...admin.recentJobs.take(4).map((j) {

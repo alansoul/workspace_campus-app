@@ -1,3 +1,12 @@
+// ============================================================================
+// freelancer_profile_editor_screen.dart
+// Purpose: Multi-section editor screen where freelancers manage and publish
+//          their full Northstar portfolio, skills, experience, rates, and privacy.
+// Role in app: Pushed from `PublicFreelancerProfileScreen` (and freelance profile
+//              flows), persisting changes through `freelanceServiceProvider` with
+//              a responsive sidebar (`width >= 880`) on wide screens or tabs on mobile.
+// ============================================================================
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
@@ -8,6 +17,7 @@ import '../../data/services/freelance_service.dart';
 import '../widgets/northstar_modal_sheet.dart';
 import 'public_freelancer_profile_screen.dart';
 
+/// Catalog of supported external profile platforms as `(platformKey, displayLabel)` pairs.
 const _socialPlatformCatalog = <(String, String)>[
   ('github', 'GitHub'),
   ('gitlab', 'GitLab'),
@@ -36,6 +46,7 @@ const _socialPlatformCatalog = <(String, String)>[
   ('custom', 'Custom Link'),
 ];
 
+/// Built-in gradient banner presets `(presetId, displayLabel, colors)` used when no custom banner image is set.
 const _bannerPresets = <(String, String, List<Color>)>[
   ('obsidian-lime', 'Obsidian Lime', [Color(0xFF101010), Color(0xFF3B4E16)]),
   ('mint-studio', 'Mint Studio', [Color(0xFF0F6E4A), Color(0xFF14B8A6)]),
@@ -45,22 +56,30 @@ const _bannerPresets = <(String, String, List<Color>)>[
   ('minimal-paper', 'Chalk', [Color(0xFFE2E8F0), Color(0xFFCBD5E1)]),
 ];
 
+/// Multi-step editor screen for building, previewing, and publishing a freelancer profile.
 class FreelancerProfileEditorScreen extends ConsumerStatefulWidget {
+  /// Creates a `FreelancerProfileEditorScreen`.
   const FreelancerProfileEditorScreen({super.key});
 
+  /// Creates the mutable state for `FreelancerProfileEditorScreen`.
   @override
   ConsumerState<FreelancerProfileEditorScreen> createState() =>
       _FreelancerProfileEditorScreenState();
 }
 
+/// Holds form controllers, uploaded media URLs, nested list items, and save state for the profile editor.
 class _FreelancerProfileEditorScreenState
     extends ConsumerState<FreelancerProfileEditorScreen> {
+  // Active section index (0..9) corresponding to `_sectionLabels`.
   int _sectionIndex = 0;
+  // Prevents duplicate submissions while saving a draft or publishing.
   bool _saving = false;
+  // Disables image upload buttons while avatar or banner media is uploading.
   bool _uploading = false;
+  // Guards `_hydrateFromService` so user edits are not overwritten on widget rebuilds.
   bool _hydrated = false;
 
-  // Identity
+  // Identity (core public header fields, location, languages, and media URLs)
   final _displayNameCtrl = TextEditingController();
   final _slugCtrl = TextEditingController();
   final _headlineCtrl = TextEditingController();
@@ -75,7 +94,7 @@ class _FreelancerProfileEditorScreenState
   String _primaryCategory = 'Software & Web Development';
   String _experienceLevel = 'INTERMEDIATE';
 
-  // Overview
+  // Overview (specializations, experience summary, bio, and daily stack)
   final _mainSpecCtrl = TextEditingController();
   final _secSpecCtrl = TextEditingController();
   final _yearsExpCtrl = TextEditingController(text: '1');
@@ -85,14 +104,14 @@ class _FreelancerProfileEditorScreenState
   final _diffCtrl = TextEditingController();
   final _servicesCtrl = TextEditingController();
 
-  // Lists
+  // Lists (structured array sections edited via modals and list actions)
   List<Map<String, dynamic>> _skills = [];
   List<Map<String, dynamic>> _workHistory = [];
   List<Map<String, dynamic>> _education = [];
   List<Map<String, dynamic>> _certifications = [];
   List<Map<String, dynamic>> _socialLinks = [];
 
-  // Business & Privacy
+  // Business & Privacy (rates in major currency units, availability, resume, and visibility flags)
   String _currency = 'INR';
   final _rateCtrl = TextEditingController(text: '1200');
   final _minBudgetCtrl = TextEditingController(text: '2500');
@@ -109,6 +128,7 @@ class _FreelancerProfileEditorScreenState
   bool _showAvailabilityBadge = true;
   bool _showUniversityBadge = true;
 
+  /// Ordered navigation entries `(sectionTitle, icon)` for the sidebar and mobile chip strip.
   static const _sectionLabels = [
     ('Identity & Banner', Icons.person_outline_rounded),
     ('About & Story', Icons.auto_awesome_outlined),
@@ -122,6 +142,7 @@ class _FreelancerProfileEditorScreenState
     ('Visibility & Privacy', Icons.lock_outline_rounded),
   ];
 
+  /// Disposes all `TextEditingController` instances when the editor screen is closed.
   @override
   void dispose() {
     _displayNameCtrl.dispose();
@@ -146,12 +167,14 @@ class _FreelancerProfileEditorScreenState
     super.dispose();
   }
 
+  /// Populates form controllers and list state once from `service` on initial build.
   void _hydrateFromService(FreelanceService service) {
     if (_hydrated) return;
     _hydrated = true;
     final acc = service.profileAccount ?? const {};
     final fp = service.freelancerProfile ?? const {};
 
+    // Hydrate identity fields, falling back to account-level values when profile fields are blank.
     _avatarUrl = (acc['avatarUrl'] ?? '').toString();
     _displayNameCtrl.text = (fp['displayName'] ?? acc['fullName'] ?? '')
         .toString();
@@ -171,6 +194,7 @@ class _FreelancerProfileEditorScreenState
       _languagesCtrl.text = langs.join(', ');
     }
 
+    // Hydrate overview and narrative fields.
     _mainSpecCtrl.text = (fp['mainSpecialization'] ?? '').toString();
     _secSpecCtrl.text = (fp['secondarySpecialization'] ?? '').toString();
     _yearsExpCtrl.text = '${fp['yearsExperience'] ?? 1}';
@@ -184,6 +208,7 @@ class _FreelancerProfileEditorScreenState
     _diffCtrl.text = (fp['differentiators'] ?? '').toString();
     _servicesCtrl.text = (fp['servicesOfferedSummary'] ?? '').toString();
 
+    // Hydrate structured lists; fall back to converting legacy flat skill strings if needed.
     if (fp['skillsDetailJson'] is List) {
       _skills = (fp['skillsDetailJson'] as List)
           .whereType<Map<String, dynamic>>()
@@ -227,6 +252,7 @@ class _FreelancerProfileEditorScreenState
           .toList();
     }
 
+    // Convert stored minor currency units (paise/cents) to whole major units for editing.
     _currency = fp['currency']?.toString() == 'USD' ? 'USD' : 'INR';
     _rateCtrl.text =
         '${((fp['hourlyRateMinor'] as num?)?.toInt() ?? 120000) ~/ 100}';
@@ -246,6 +272,7 @@ class _FreelancerProfileEditorScreenState
     _showUniversityBadge = fp['showUniversityBadge'] != false;
   }
 
+  /// Opens the device gallery, uploads the chosen image for `mediaRole`, and updates state via `onUrl`.
   Future<void> _pickAndUploadImage(
     String mediaRole,
     ValueChanged<String> onUrl,
@@ -268,6 +295,7 @@ class _FreelancerProfileEditorScreenState
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text('Uploaded ${picked.name}')));
       } else {
+        // Fallback feedback when upload returns null/empty.
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Upload failed. Check connection or image format.'),
@@ -279,7 +307,9 @@ class _FreelancerProfileEditorScreenState
     }
   }
 
+  /// Validates required fields and saves the freelancer profile as a draft or live (`publish: true`).
   Future<void> _save({required bool publish}) async {
+    // Require at least 3 characters for the headline and jump back to Identity if invalid.
     if (_headlineCtrl.text.trim().length < 3) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -290,6 +320,7 @@ class _FreelancerProfileEditorScreenState
       return;
     }
     setState(() => _saving = true);
+    // Helper to split comma-separated text inputs into clean non-empty string lists.
     List<String> csv(String s) =>
         s.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
 
@@ -325,6 +356,7 @@ class _FreelancerProfileEditorScreenState
           'certificationsJson': _certifications,
           'socialLinksJson': _socialLinks,
           'currency': _currency,
+          // Store currency amounts in minor units (e.g. paise/cents) expected by the backend.
           'hourlyRateMinor': (int.tryParse(_rateCtrl.text.trim()) ?? 0) * 100,
           'minBudgetMinor':
               (int.tryParse(_minBudgetCtrl.text.trim()) ?? 0) * 100,
@@ -342,6 +374,7 @@ class _FreelancerProfileEditorScreenState
           'showUniversityBadge': _showUniversityBadge,
         });
     if (!mounted) return;
+    // Clear saving spinner and sync `_isPublished` only when the request succeeded (`err == null`).
     setState(() {
       _saving = false;
       if (err == null) _isPublished = publish;
@@ -358,12 +391,14 @@ class _FreelancerProfileEditorScreenState
     );
   }
 
+  /// Shows a modal dialog to create and append a structured skill entry to `_skills`.
   Future<void> _openAddSkillModal() async {
     final nameCtrl = TextEditingController();
     final yearsCtrl = TextEditingController(text: '2');
     String cat = 'Frontend Development';
     String level = 'INTERMEDIATE';
 
+    // StatefulBuilder lets the dialog dropdowns update independently of the parent screen.
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -462,6 +497,7 @@ class _FreelancerProfileEditorScreenState
     yearsCtrl.dispose();
     if (ok == true && clean.isNotEmpty) {
       setState(() {
+        // Automatically mark up to the first 6 skills as featured on the profile header.
         _skills.add({
           'name': clean,
           'category': cat,
@@ -473,6 +509,7 @@ class _FreelancerProfileEditorScreenState
     }
   }
 
+  /// Opens a modal dialog to create a new portfolio project or edit an `existing` case study.
   Future<void> _openPortfolioModal({Map<String, dynamic>? existing}) async {
     final titleCtrl = TextEditingController(
       text: (existing?['title'] ?? '').toString(),
@@ -590,6 +627,7 @@ class _FreelancerProfileEditorScreenState
         ],
       ),
     );
+    // Only persist when confirmed and both required fields (title and description) are filled.
     if (ok == true &&
         titleCtrl.text.trim().isNotEmpty &&
         descCtrl.text.trim().isNotEmpty) {
@@ -624,6 +662,7 @@ class _FreelancerProfileEditorScreenState
     stackCtrl.dispose();
   }
 
+  /// Opens a modal dialog to add a validated HTTP/HTTPS external or social profile link.
   Future<void> _openSocialLinkModal() async {
     String platform = 'github';
     final labelCtrl = TextEditingController(text: 'GitHub');
@@ -707,6 +746,7 @@ class _FreelancerProfileEditorScreenState
     urlCtrl.dispose();
     handleCtrl.dispose();
     if (ok == true) {
+      // Reject non-HTTP(S) or malformed URLs before adding to `_socialLinks`.
       if (!isValidSafeHttpUrl(url)) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -732,6 +772,7 @@ class _FreelancerProfileEditorScreenState
     }
   }
 
+  /// Renders the active editor form section based on `_sectionIndex` (`0` through `9`).
   Widget _buildActiveSection(FreelanceService service) {
     final textMain = AppColors.textMain(context);
     final textMuted = AppColors.textMuted(context);
@@ -740,10 +781,12 @@ class _FreelancerProfileEditorScreenState
     final projects = service.portfolioProjects;
 
     switch (_sectionIndex) {
+      // Section 0: Identity, banner/avatar media, preset gradients, and location details.
       case 0:
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // Banner preview: custom uploaded image or selected gradient preset fallback.
             ClipRRect(
               borderRadius: BorderRadius.circular(18),
               child: SizedBox(
@@ -882,6 +925,7 @@ class _FreelancerProfileEditorScreenState
           ],
         );
 
+      // Section 1: About & Story (specializations, bio, tools, and differentiators).
       case 1:
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -956,6 +1000,7 @@ class _FreelancerProfileEditorScreenState
           ],
         );
 
+      // Section 2: Skills Matrix (add structured skills or delete existing entries).
       case 2:
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -987,6 +1032,7 @@ class _FreelancerProfileEditorScreenState
           ],
         );
 
+      // Section 3: Portfolio Projects (managed directly via FreelanceService API).
       case 3:
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1031,6 +1077,7 @@ class _FreelancerProfileEditorScreenState
           ],
         );
 
+      // Section 4: Work Experience (inline modal prepends new entries to `_workHistory`).
       case 4:
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1123,10 +1170,12 @@ class _FreelancerProfileEditorScreenState
           ],
         );
 
+      // Section 5: Education & Campus verification status plus academic history entries.
       case 5:
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // Campus verification banner (institutional link is read-only from Account Settings).
             Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
@@ -1240,6 +1289,7 @@ class _FreelancerProfileEditorScreenState
           ],
         );
 
+      // Section 6: Certifications & Hackathon awards with optional safe credential URL.
       case 6:
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1331,6 +1381,7 @@ class _FreelancerProfileEditorScreenState
           ],
         );
 
+      // Section 7: External & Social Links with live browser-open testing.
       case 7:
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1385,6 +1436,7 @@ class _FreelancerProfileEditorScreenState
           ],
         );
 
+      // Section 8: Rates, weekly capacity, availability status, and resume download setting.
       case 8:
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1480,6 +1532,7 @@ class _FreelancerProfileEditorScreenState
           ],
         );
 
+      // Section 9 (default): Visibility scope and public profile badge toggles.
       default:
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1549,9 +1602,11 @@ class _FreelancerProfileEditorScreenState
     }
   }
 
+  /// Builds the responsive editor layout with preview action, section navigation, and sticky save bar.
   @override
   Widget build(BuildContext context) {
     final service = ref.watch(freelanceServiceProvider);
+    // Hydrate controllers once when service profile data becomes available.
     _hydrateFromService(service);
     final score =
         (service.profileCompleteness?['score'] as num?)?.toInt() ?? 30;
@@ -1559,12 +1614,14 @@ class _FreelancerProfileEditorScreenState
     final previewSlug = _slugCtrl.text.trim().isNotEmpty
         ? _slugCtrl.text.trim()
         : accId;
+    // Responsive breakpoint: switch from horizontal chips to a left sidebar at 880px+.
     final isWide = MediaQuery.sizeOf(context).width >= 880;
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Full Freelancer Profile Editor'),
         actions: [
+          // Open live public preview when a slug or account ID is available.
           if (previewSlug.isNotEmpty)
             TextButton.icon(
               onPressed: () {
@@ -1581,6 +1638,7 @@ class _FreelancerProfileEditorScreenState
             ),
         ],
       ),
+      // Sticky bottom action bar showing completeness score, Save Draft, and Save & Publish.
       bottomNavigationBar: SafeArea(
         child: Container(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
@@ -1618,6 +1676,7 @@ class _FreelancerProfileEditorScreenState
         ),
       ),
       body: isWide
+          // Wide layout (width >= 880): 240px section sidebar beside the scrollable form card.
           ? Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -1667,6 +1726,7 @@ class _FreelancerProfileEditorScreenState
                 ),
               ],
             )
+          // Narrow/mobile layout (width < 880): completeness bar, scrollable chip tabs, and form card.
           : Column(
               children: [
                 Padding(

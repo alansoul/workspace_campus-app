@@ -1,10 +1,22 @@
+// ============================================================================
+// deliverable_attachments_widgets.dart
+// Purpose: Parses deliverable notes and structured file references into typed
+// attachment items, detects hosting providers and media kinds, and renders a
+// cross-platform viewer with inline image previews, audio playback, and
+// expandable folder trees.
+// Role in app: Used across freelance contract/order deliverable views to display
+// submitted files and external links consistently on mobile and desktop.
+// ============================================================================
+
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/utils/external_url_helper.dart';
 
+/// Normalized metadata for a single deliverable file or external link.
 class DeliverableAttachmentItem {
+  /// Creates a `DeliverableAttachmentItem` with display `name`, `url`, and optional metadata.
   const DeliverableAttachmentItem({
     required this.name,
     required this.url,
@@ -23,6 +35,7 @@ class DeliverableAttachmentItem {
   final String kind;
   final String? provider;
 
+  /// Serializes non-empty attachment fields to JSON for API submission.
   Map<String, dynamic> toJson() => {
     'name': name,
     'url': url,
@@ -35,9 +48,11 @@ class DeliverableAttachmentItem {
   };
 }
 
+/// Returns true when `host` equals `domain` or is one of its subdomains.
 bool _matchesHost(String host, String domain) =>
     host == domain || host.endsWith('.$domain');
 
+/// Infers a human-friendly service label (e.g., `Figma`, `Google Drive`) from `url`.
 String detectDeliverableProvider(String url) {
   final uri = Uri.tryParse(url);
   if (uri == null) return 'External Link';
@@ -70,9 +85,12 @@ String detectDeliverableProvider(String url) {
       path.contains('/api/chat/files/')) {
     return 'Uploaded File';
   }
+  // Fall back to the stripped domain name for unrecognized external hosts.
   return host.replaceFirst('www.', '');
 }
 
+/// Classifies an attachment into a viewer kind (`folder`, `pdf`, `audio`,
+/// `video`, `image`, `archive`, `document`, `link`, or `other`).
 String classifyDeliverableKind(String name, String url, {String? mimeType}) {
   final probe = '$name $url'.toLowerCase();
   final mime = (mimeType ?? '').toLowerCase();
@@ -111,14 +129,19 @@ String classifyDeliverableKind(String name, String url, {String? mimeType}) {
   return 'other';
 }
 
+/// Extracts deduplicated `DeliverableAttachmentItem` entries from structured
+/// `rawRefs` and inline Markdown/plain URLs in `rawNotes`, returning the
+/// remaining prose `summary` alongside `items`.
 ({String summary, List<DeliverableAttachmentItem> items})
 parseDeliverableAttachments(String? rawNotes, dynamic rawRefs) {
   final items = <DeliverableAttachmentItem>[];
   final seen = <String>{};
 
+  // 1. Parse structured file reference objects provided by the backend.
   if (rawRefs is List) {
     for (final entry in rawRefs.whereType<Map<String, dynamic>>()) {
       final url = (entry['url'] as String?)?.trim() ?? '';
+      // Skip non-HTTP(S) schemes and duplicate URLs.
       if (!url.startsWith('http://') && !url.startsWith('https://')) continue;
       if (!seen.add(url)) continue;
       final name = (entry['name'] as String?)?.trim();
@@ -142,6 +165,7 @@ parseDeliverableAttachments(String? rawNotes, dynamic rawRefs) {
     }
   }
 
+  // 2. Extract Markdown links `[label](https://...)` from free-form notes.
   final text = rawNotes ?? '';
   final mdRe = RegExp(r'\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)');
   var cleaned = text.replaceAllMapped(mdRe, (m) {
@@ -160,6 +184,7 @@ parseDeliverableAttachments(String? rawNotes, dynamic rawRefs) {
     return '';
   });
 
+  // 3. Extract any remaining bare HTTP(S) URLs and strip trailing punctuation.
   final urlRe = RegExp(r'https?:\/\/[^\s)]+');
   cleaned = cleaned.replaceAllMapped(urlRe, (m) {
     final url = (m.group(0) ?? '').replaceAll(RegExp(r'[.,;!?]+$'), '');
@@ -186,27 +211,32 @@ parseDeliverableAttachments(String? rawNotes, dynamic rawRefs) {
 /// Rich Cross-Platform Deliverable Viewer (Images, Inline Audio Playback, PDFs,
 /// Folder Trees, Video, Docs, Archives & Google Drive / Figma / GitHub / YouTube links).
 class DeliverableAttachmentViewer extends StatefulWidget {
+  /// Creates a deliverable attachment viewer from optional `notes` and `fileRefs`.
   const DeliverableAttachmentViewer({super.key, this.notes, this.fileRefs});
 
   final String? notes;
   final dynamic fileRefs;
 
+  /// Creates the state that manages inline audio playback and attachment rendering.
   @override
   State<DeliverableAttachmentViewer> createState() =>
       _DeliverableAttachmentViewerState();
 }
 
+/// Manages inline audio playback state and renders parsed deliverable attachments.
 class _DeliverableAttachmentViewerState
     extends State<DeliverableAttachmentViewer> {
   AudioPlayer? _audioPlayer;
   String? _playingUrl;
 
+  /// Releases the audio player instance if one was lazily created.
   @override
   void dispose() {
     _audioPlayer?.dispose();
     super.dispose();
   }
 
+  /// Toggles inline playback for an audio `url`, falling back to external open on error.
   Future<void> _toggleAudio(String url) async {
     _audioPlayer ??= AudioPlayer();
     if (_playingUrl == url) {
@@ -222,14 +252,17 @@ class _DeliverableAttachmentViewerState
         if (mounted) setState(() => _playingUrl = null);
       });
     } catch (_) {
+      // Fall back to launching the URL externally if inline playback fails.
       await _openExternal(url);
     }
   }
 
+  /// Opens `url` using the app's safe external URL launcher helper.
   Future<void> _openExternal(String url) async {
     await openExternalUrlSafely(context, url);
   }
 
+  /// Maps a normalized attachment `kind` to its representative Material icon.
   IconData _iconForKind(String kind) {
     switch (kind) {
       case 'image':
@@ -253,6 +286,7 @@ class _DeliverableAttachmentViewerState
     }
   }
 
+  /// Maps a normalized attachment `kind` to its accent badge color.
   Color _colorForKind(String kind) {
     switch (kind) {
       case 'image':
@@ -275,6 +309,7 @@ class _DeliverableAttachmentViewerState
     }
   }
 
+  /// Builds the cleaned summary text, standalone attachment cards, and folder trees.
   @override
   Widget build(BuildContext context) {
     final parsed = parseDeliverableAttachments(widget.notes, widget.fileRefs);
@@ -283,6 +318,7 @@ class _DeliverableAttachmentViewerState
     final border = AppColors.cardBorder(context);
     final card = AppColors.card(context);
 
+    // Partition attachments into root folder groups (by relativePath) vs standalone cards.
     final folderGroups = <String, List<DeliverableAttachmentItem>>{};
     final standalone = <DeliverableAttachmentItem>[];
     for (final item in parsed.items) {
@@ -297,11 +333,13 @@ class _DeliverableAttachmentViewerState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        // Cleaned deliverable notes prose (with raw attachment URLs removed).
         if (parsed.summary.isNotEmpty)
           Text(
             parsed.summary,
             style: TextStyle(fontSize: 12.5, color: textMain, height: 1.4),
           ),
+        // Standalone file and link cards (with inline preview for images and play/stop for audio).
         if (standalone.isNotEmpty) ...[
           const SizedBox(height: 8),
           ...standalone.map((item) {
@@ -380,6 +418,7 @@ class _DeliverableAttachmentViewerState
                                     color: textMain,
                                   ),
                                 ),
+                                // Warn visually if the URL is a known placeholder sample link.
                                 Text(
                                   isPlaceholderExternalUrl(item.url)
                                       ? '${item.provider ?? item.kind.toUpperCase()} · Sample placeholder link'
@@ -410,6 +449,7 @@ class _DeliverableAttachmentViewerState
             );
           }),
         ],
+        // Expandable folder groups for multi-file directory uploads.
         if (folderGroups.isNotEmpty) ...[
           const SizedBox(height: 6),
           ...folderGroups.entries.map((entry) {

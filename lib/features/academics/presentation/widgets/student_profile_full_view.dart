@@ -1,3 +1,13 @@
+// ============================================================================
+// student_profile_full_view.dart
+// Purpose: Renders and edits the student's 10-section university identity,
+//          ID verification, skills, portfolio, experience, awards, social
+//          links, resume/career preferences, and privacy settings.
+// Role in app: Reusable widget in the Academics feature backed by
+//              `AcademicsService`, supporting view, edit, and public-preview
+//              modes across mobile and desktop layouts.
+// ============================================================================
+
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
@@ -10,8 +20,13 @@ import '../../../auth/data/models/user_model.dart';
 import '../../data/models/academics_models.dart';
 import '../../data/services/academics_service.dart';
 
-/// Complete 10-Section University Student Identity & Portfolio View (Mobile & Desktop)
+/// Complete 10-Section University Student Identity & Portfolio View (Mobile & Desktop).
+///
+/// Hydrates from `AcademicsService` (or an optional `fallbackUser`), lets the
+/// student switch between View, Edit Info, and Public Preview modes, and
+/// handles media/document uploads for avatars, banners, student IDs, and resumes.
 class StudentProfileFullView extends StatefulWidget {
+  /// Creates a `StudentProfileFullView` connected to `service`.
   const StudentProfileFullView({
     super.key,
     required this.service,
@@ -19,31 +34,52 @@ class StudentProfileFullView extends StatefulWidget {
     this.onAvatarSynced,
     this.customFilePicker,
   });
+
+  /// Service used to fetch/update the student profile, upload assets, and resolve file URLs.
   final AcademicsService service;
+
+  /// Optional auth user data used to pre-populate fields before the profile fetch finishes.
   final UserModel? fallbackUser;
+
+  /// Optional callback invoked when the student's avatar URL is updated or loaded.
   final void Function(String? avatarUrl)? onAvatarSynced;
+
+  /// Optional custom file picker override accepting asset `kind` and `pdfOnly` (useful in tests).
   final Future<PickedDeviceFile?> Function(String kind, bool pdfOnly)?
       customFilePicker;
 
+  /// Creates the mutable state holding form controllers, section index, and async upload flags.
   @override
   State<StudentProfileFullView> createState() => _StudentProfileFullViewState();
 }
 
+/// Renders an image from a base64 `data:` URI, a public HTTP/HTTPS URL, or a
+/// protected campus asset path resolved asynchronously through `AcademicsService`.
 class _CampusAuthImage extends StatelessWidget {
+  /// Creates an authenticated campus image widget with a `fallback` display.
   const _CampusAuthImage({
     required this.service,
     required this.rawUrl,
     required this.fallback,
   });
 
+  /// Service used to generate authorized URLs for protected campus files.
   final AcademicsService service;
+
+  /// Raw image URL, relative campus file path, or inline `data:` URI.
   final String rawUrl;
+
+  /// Widget rendered when `rawUrl` is blank, still resolving, or fails to load.
   final Widget fallback;
 
+  /// Chooses memory decoding, direct network loading, or authorized URL resolution for `rawUrl`.
   @override
   Widget build(BuildContext context) {
+    // Strip whitespace and return the fallback immediately if no URL is set.
     final clean = rawUrl.trim();
     if (clean.isEmpty) return fallback;
+
+    // Decode inline base64 data URIs directly in memory (falling back on invalid payloads).
     if (clean.startsWith('data:')) {
       final comma = clean.indexOf(',');
       if (comma > 0) {
@@ -63,6 +99,7 @@ class _CampusAuthImage extends StatelessWidget {
       return fallback;
     }
 
+    // Load public HTTP/HTTPS URLs directly, except protected campus file/proxy routes.
     final lower = clean.toLowerCase();
     final isPublicDirectUrl =
         (lower.startsWith('https://') || lower.startsWith('http://')) &&
@@ -79,6 +116,7 @@ class _CampusAuthImage extends StatelessWidget {
       );
     }
 
+    // Resolve protected/relative campus asset paths into an authorized URL before fetching.
     return FutureBuilder<String>(
       future: service.buildAuthorizedFileUrl(clean),
       builder: (context, snap) {
@@ -96,7 +134,10 @@ class _CampusAuthImage extends StatelessWidget {
   }
 }
 
+/// State for `StudentProfileFullView` managing form controllers, asset uploads,
+/// privacy flags, structured portfolio lists, and section navigation.
 class _StudentProfileFullViewState extends State<StudentProfileFullView> {
+  // Loaded profile model and async request / UI mode flags.
   StudentProfileFullModel? _profile;
   bool _loading = true;
   bool _saving = false;
@@ -107,6 +148,7 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
   bool _publicPreview = false;
   int _sectionIdx = 0;
 
+  /// Ordered metadata for the 10 profile sections shown in the horizontal chip bar.
   static const _sections = [
     (label: 'Personal', icon: Icons.person_outline_rounded),
     (label: 'Academics', icon: Icons.school_outlined),
@@ -120,7 +162,7 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
     (label: 'Privacy', icon: Icons.lock_outline_rounded),
   ];
 
-  // Form Controllers synced cleanly with loaded StudentProfileFullModel
+  // Form Controllers synced cleanly with loaded StudentProfileFullModel (personal, academic, and social links)
   final _fullNameCtrl = TextEditingController();
   final _headlineCtrl = TextEditingController();
   final _bioCtrl = TextEditingController();
@@ -144,6 +186,7 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
   final _instagramCtrl = TextEditingController();
   final _websiteCtrl = TextEditingController();
 
+  // Career/privacy toggles and uploaded asset URLs (avatar, banner, ID cards, resume).
   int _semester = 1;
   String _availability = 'OPEN_TO_OPPORTUNITIES';
   String _profileVisibility = 'CAMPUS_ONLY';
@@ -160,6 +203,7 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
   String? _resumeUrl;
   String? _resumeFileName;
 
+  // Structured multi-item profile sections edited via chips and modal dialogs.
   List<String> _languages = ['English'];
   List<String> _careerInterests = [];
   Map<String, List<Map<String, dynamic>>> _skills = {
@@ -172,15 +216,18 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
   List<Map<String, dynamic>> _experience = [];
   List<Map<String, dynamic>> _achievements = [];
 
+  /// Seeds the form immediately from cached or fallback user data, then refreshes from the API outside tests.
   @override
   void initState() {
     super.initState();
+    // Avoid firing live network fetches when running inside Flutter widget tests.
     final isTestBinding = WidgetsBinding.instance.runtimeType
         .toString()
         .contains('TestWidgetsFlutterBinding');
     final cached = widget.service.studentProfile;
     final initial = cached ?? _fromFallbackUser(widget.fallbackUser);
     if (initial != null) {
+      // Populate UI immediately from cached/fallback data and refresh silently if live.
       _hydrateFrom(initial);
       _loading = false;
       if (!isTestBinding) {
@@ -193,6 +240,7 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
     }
   }
 
+  /// Creates a minimal `StudentProfileFullModel` from `user` when no cached profile is loaded yet.
   StudentProfileFullModel? _fromFallbackUser(UserModel? user) {
     if (user == null) return null;
     return StudentProfileFullModel(
@@ -215,6 +263,7 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
     );
   }
 
+  /// Disposes all text editing controllers to prevent memory leaks.
   @override
   void dispose() {
     for (final c in [
@@ -246,7 +295,9 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
     super.dispose();
   }
 
+  /// Syncs all text controllers, toggles, asset URLs, and structured lists from `p`.
   void _hydrateFrom(StudentProfileFullModel p) {
+    // Populate text fields from the loaded profile model.
     _profile = p;
     _fullNameCtrl.text = p.fullName;
     _headlineCtrl.text = p.headline ?? '';
@@ -272,6 +323,7 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
     _instagramCtrl.text = (p.socialLinksJson['instagram'] ?? '').toString();
     _websiteCtrl.text = (p.socialLinksJson['website'] ?? '').toString();
 
+    // Sync visibility/privacy toggles, uploaded media URLs, and defensive list copies.
     _availability = p.availability;
     _profileVisibility = p.profileVisibility;
     _showContactDetails = p.showContactDetails;
@@ -294,6 +346,7 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
     _experience = List<Map<String, dynamic>>.from(p.experienceJson);
     _achievements = List<Map<String, dynamic>>.from(p.achievementsJson);
 
+    // Normalize skills into the four fixed categories, keeping only valid map entries.
     final nextSkills = <String, List<Map<String, dynamic>>>{
       'programming': [],
       'frameworks': [],
@@ -309,9 +362,14 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
     _skills = nextSkills;
   }
 
+  /// Fetches the student profile from `widget.service` and updates local state.
+  ///
+  /// When `silent` is `true`, skips the full-screen loading spinner and updates
+  /// in place once the response arrives.
   Future<void> _load({bool silent = false}) async {
     if (!silent) setState(() => _loading = true);
     final loaded = await widget.service.fetchMyStudentProfile();
+    // Guard against calling setState after the widget has been disposed.
     if (!mounted) return;
     if (loaded != null) {
       _hydrateFrom(loaded);
@@ -323,6 +381,7 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
     }
   }
 
+  /// Maps common image and PDF extensions on `fileName` to an upload MIME type.
   String _inferUploadMimeType(String fileName, {bool defaultImageJpeg = true}) {
     final lower = fileName.toLowerCase();
     if (lower.endsWith('.pdf')) return 'application/pdf';
@@ -333,11 +392,16 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
     return defaultImageJpeg ? 'image/jpeg' : 'image/png';
   }
 
+  /// Prompts the user to choose an image or PDF file for `kind`.
+  ///
+  /// Uses `widget.customFilePicker` when supplied, prefers the gallery
+  /// `ImagePicker` for photo assets, and falls back to `pickDeviceFile`.
   Future<PickedDeviceFile?> _pickAssetFile(String kind, bool pdfOnly) async {
     if (widget.customFilePicker != null) {
       return widget.customFilePicker!(kind, pdfOnly);
     }
 
+    // Prefer the compressed gallery picker for photo assets before falling back to a file dialog.
     final preferGalleryImage =
         !pdfOnly &&
         (kind == 'student_avatar' ||
@@ -374,6 +438,7 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
       }
     }
 
+    // Cross-platform document picker fallback (also used for PDFs and ID cards).
     return pickDeviceFile(
       dialogTitle: 'Select file',
       extensions:
@@ -381,12 +446,16 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
     );
   }
 
+  /// Validates, base64-encodes, uploads, and saves a file asset identified by `kind`.
   Future<void> _uploadAsset(String kind, {bool pdfOnly = false}) async {
+    // Prevent concurrent uploads while another asset is already in flight.
     if (_uploadingKind != null) return;
     setState(() => _uploadingKind = kind);
     try {
       final picked = await _pickAssetFile(kind, pdfOnly);
       if (picked == null) return;
+
+      // Reject empty files and enforce the 10 MB upload ceiling before encoding.
       if (picked.sizeBytes == 0) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
@@ -402,6 +471,7 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
         return;
       }
 
+      // Infer MIME type and guarantee a file extension before sending base64 data.
       final mimeType = _inferUploadMimeType(
         picked.name,
         defaultImageJpeg: !pdfOnly,
@@ -425,6 +495,8 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
         );
         return;
       }
+
+      // Bind the returned URL into the matching local state field.
       final url = res['fileUrl'].toString();
       setState(() {
         if (kind == 'student_avatar') _avatarUrl = url;
@@ -437,6 +509,7 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
         }
       });
 
+      // Immediately persist avatar/banner changes so header updates survive without tapping Save.
       String? saveErr;
       if (kind == 'student_avatar') {
         saveErr = await widget.service.updateMyStudentProfile({'avatarUrl': url});
@@ -466,14 +539,18 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
         ),
       );
     } finally {
+      // Always clear the active upload lock even if picking/uploading throws or exits early.
       if (mounted) {
         setState(() => _uploadingKind = null);
       }
     }
   }
 
+  /// Validates CGPA (`0.0` to `10.0`), persists all editable profile fields via `widget.service`,
+  /// refreshes local state, and exits edit mode on success.
   Future<void> _save() async {
     setState(() => _saving = true);
+    // Parse optional CGPA and include it only when within the valid 0-10 range.
     final parsedCgpa = double.tryParse(_cgpaCtrl.text.trim());
     final err = await widget.service.updateMyStudentProfile({
       'fullName': _fullNameCtrl.text.trim(),
@@ -524,12 +601,14 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
       'allowPublicPreview': _allowPublicPreview,
     });
     if (!mounted) return;
+    // Re-hydrate from the server snapshot when available and notify parent avatar listeners.
     if (widget.service.studentProfile != null) {
       _hydrateFrom(widget.service.studentProfile!);
       widget.onAvatarSynced?.call(widget.service.studentProfile!.avatarUrl);
     } else {
       widget.onAvatarSynced?.call(_avatarUrl);
     }
+    // Exit edit mode only if the update succeeded with no error message.
     setState(() {
       _saving = false;
       if (err == null) _isEdit = false;
@@ -539,7 +618,9 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
     );
   }
 
+  /// Submits uploaded student ID card images and identity fields for OCR and Campus Admin approval.
   Future<void> _submitIdVerification() async {
+    // Require a front ID card image before initiating server verification.
     if ((_idFrontUrl ?? '').isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -562,6 +643,7 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
     } catch (e) {
       err = e.toString();
     } finally {
+      // Refresh hydrated state and show persistent inline confirmation if submission succeeded.
       if (mounted) {
         if (widget.service.studentProfile != null) {
           _hydrateFrom(widget.service.studentProfile!);
@@ -579,6 +661,7 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
       }
     }
     if (!mounted) return;
+    // Float the confirmation snackbar above the bottom navigation clearance.
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         behavior: SnackBarBehavior.floating,
@@ -590,6 +673,7 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
     );
   }
 
+  /// Builds a rounded form input that is editable only in edit mode outside public preview.
   Widget _field(
     TextEditingController ctrl,
     String label, {
@@ -612,8 +696,11 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
     );
   }
 
+  /// Renders either a loading indicator or the responsive profile header, banner,
+  /// completeness bar, 10-section chip bar, and active section panel.
   @override
   Widget build(BuildContext context) {
+    // Wait for initial profile hydration/fetch before building the form tree.
     if (_loading) {
       return const Padding(
         padding: EdgeInsets.all(28),
@@ -621,6 +708,7 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
       );
     }
 
+    // Resolve theme-aware surface/text colors along with verification and completion metrics.
     final card = AppColors.card(context);
     final border = AppColors.cardBorder(context);
     final textMain = AppColors.textMain(context);
@@ -631,7 +719,7 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Top Action Bar
+        // Top Action Bar (uses Wrap so controls reflow smoothly across mobile and desktop widths)
         Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -688,6 +776,7 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
                 ),
                 child: Stack(
                   children: [
+                    // Optional cover banner overlaid semi-transparently on top of the teal gradient.
                     if ((_bannerUrl ?? '').isNotEmpty)
                       Positioned.fill(
                         child: Opacity(
@@ -704,6 +793,7 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                    // Verification status pill and quick avatar/banner upload triggers (hidden in preview).
                     SizedBox(
                       width: double.infinity,
                       child: Wrap(
@@ -794,6 +884,7 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
                       ),
                     ),
                     const SizedBox(height: 12),
+                    // Avatar circle (tap to upload outside preview) + name, headline, and academic pills.
                     Row(
                       children: [
                         InkWell(
@@ -938,6 +1029,7 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
                   ],
                 ),
               ),
+              // Profile Strength progress bar visualizing completeness score (0-100%).
               Padding(
                 padding: const EdgeInsets.all(14),
                 child: Column(
@@ -978,6 +1070,7 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
           scrollDirection: Axis.horizontal,
           child: Row(
             children: List.generate(_sections.length, (idx) {
+              // Hide the Privacy tab (index 9) when simulating what external viewers see.
               if (_publicPreview && idx == 9) return const SizedBox.shrink();
               final s = _sections[idx];
               return Padding(
@@ -1008,6 +1101,8 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
     );
   }
 
+  /// Builds the widget tree for the active `_sectionIdx` (`0` to `9`), adapting
+  /// editable inputs and private data to `_isEdit` and `_publicPreview`.
   Widget _buildSectionBody(
     BuildContext context,
     String status,
@@ -1022,6 +1117,7 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
             _field(_fullNameCtrl, 'Full Name'),
             _field(_headlineCtrl, 'Headline'),
             _field(_bioCtrl, 'Bio', maxLines: 3),
+            // Enforce contact and address privacy switches when Public Preview is enabled.
             if (!_publicPreview || _showContactDetails) ...[
               _field(_phoneCtrl, 'Phone'),
               _field(_personalEmailCtrl, 'Personal Email'),
@@ -1037,6 +1133,7 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
         );
 
       case 1: // 2. Academic Details
+        // Hide the entire academics panel in Public Preview when _showAcademicDetails is off.
         if (_publicPreview && !_showAcademicDetails) {
           return Text('Hidden by student privacy settings.',
               style: TextStyle(color: textMuted));
@@ -1048,6 +1145,7 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
             _field(_deptCtrl, 'Department'),
             _field(_degreeCtrl, 'Degree'),
             _field(_branchCtrl, 'Branch'),
+            // Enrollment number is strictly private; CGPA follows the _showCgpa privacy toggle.
             if (!_publicPreview) _field(_enrollmentCtrl, 'Enrollment No (Always Private)'),
             if (!_publicPreview || _showCgpa) _field(_cgpaCtrl, 'CGPA'),
             _field(_mentorCtrl, 'Faculty Mentor'),
@@ -1055,12 +1153,14 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
         );
 
       case 2: // 3. Student ID Card Verification
+        // ID documents and OCR details are never displayed during Public Preview.
         if (_publicPreview) {
           return Text(
             'University ID documents, OCR records, and enrollment numbers are strictly private and never exposed publicly.',
             style: TextStyle(color: textMuted, fontSize: 12.5),
           );
         }
+        // Compare OCR-detected full name against the profile name to warn about mismatches.
         final ocrJson = _profile?.ocrExtractedJson;
         final ocrName = (ocrJson?['fullName'] ?? '').toString().trim();
         final currentName = _fullNameCtrl.text.trim();
@@ -1081,6 +1181,7 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
                     : (status == 'PENDING' ? const Color(0xFFF59E0B) : textMain),
               ),
             ),
+            // Explain pending review so students avoid duplicate ID submissions.
             if (status == 'PENDING') ...[
               const SizedBox(height: 8),
               Container(
@@ -1099,6 +1200,7 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
               ),
             ],
             const SizedBox(height: 10),
+            // Front (required) and optional Back student ID card upload buttons.
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -1123,6 +1225,7 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
                 ),
               ],
             ),
+            // Display OCR-extracted fields returned from the verification backend if available.
             if (ocrJson != null) ...[
               const SizedBox(height: 10),
               Container(
@@ -1157,6 +1260,7 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
                 ),
               ),
             ],
+            // Provide a one-tap shortcut to align the profile name with the ID card name.
             if (hasNameMismatch) ...[
               const SizedBox(height: 10),
               Container(
@@ -1206,6 +1310,7 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
               ),
             ],
             const SizedBox(height: 12),
+            // Submit uploaded ID images for server OCR and Campus Admin approval.
             FilledButton.icon(
               onPressed: _submittingId ? null : _submitIdVerification,
               icon: _submittingId
@@ -1221,6 +1326,7 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
                     : 'Submit ID for Admin Approval',
               ),
             ),
+            // Persistent inline confirmation shown right after a successful ID submission.
             if (_lastSubmittedFeedback != null) ...[
               const SizedBox(height: 10),
               Container(
@@ -1250,6 +1356,7 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // In edit mode, open a modal dialog to append a categorized skill + proficiency.
             if (_isEdit && !_publicPreview)
               OutlinedButton.icon(
                 onPressed: () async {
@@ -1328,6 +1435,7 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
                 label: const Text('Add Skill'),
               ),
             const SizedBox(height: 8),
+            // Render each skill category as deletable (in edit mode) or read-only InputChips.
             for (final entry in _skills.entries) ...[
               Text(entry.key.toUpperCase(),
                   style: TextStyle(
@@ -1367,6 +1475,7 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // In edit mode, open a modal dialog to add a project (splitting comma-separated tech tags).
             if (_isEdit && !_publicPreview)
               OutlinedButton.icon(
                 onPressed: () async {
@@ -1425,6 +1534,7 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
                 icon: const Icon(Icons.add_rounded, size: 17),
                 label: const Text('Add Project'),
               ),
+            // List portfolio projects with optional external link launcher and edit-mode removal.
             if (_portfolio.isEmpty)
               Text('No portfolio projects yet.', style: TextStyle(color: textMuted))
             else
@@ -1469,6 +1579,7 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // In edit mode, open a modal dialog to add an internship, research, club, or freelance role.
             if (_isEdit && !_publicPreview)
               OutlinedButton.icon(
                 onPressed: () async {
@@ -1537,6 +1648,7 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
                 icon: const Icon(Icons.add_rounded, size: 17),
                 label: const Text('Add Experience'),
               ),
+            // Render experience timeline items with delete controls when editing.
             if (_experience.isEmpty)
               Text('No experience entries yet.', style: TextStyle(color: textMuted))
             else
@@ -1563,6 +1675,7 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // In edit mode, open a modal dialog to add a categorized award or certification.
             if (_isEdit && !_publicPreview)
               OutlinedButton.icon(
                 onPressed: () async {
@@ -1625,6 +1738,7 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
                 icon: const Icon(Icons.add_rounded, size: 17),
                 label: const Text('Add Achievement'),
               ),
+            // Display achievements with category, issuer, date, and edit-mode delete action.
             if (_achievements.isEmpty)
               Text('No achievements added yet.', style: TextStyle(color: textMuted))
             else
@@ -1648,6 +1762,7 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
         );
 
       case 7: // 8. Social Links (Opens safely in system browser)
+        // Render editable URL inputs when editing, or tappable tiles launching external links.
         final entries = [
           ('LinkedIn', _linkedinCtrl),
           ('GitHub', _githubCtrl),
@@ -1688,6 +1803,7 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // Resume PDF controls: view/download (gated by _allowResumeDownload in preview) and PDF upload.
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -1738,6 +1854,7 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
               ],
             ),
             const SizedBox(height: 14),
+            // Allow selecting career availability in edit mode; otherwise show read-only status.
             if (_isEdit && !_publicPreview)
               DropdownButtonFormField<String>(
                 initialValue: const [
@@ -1770,6 +1887,7 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
               Text('Availability: $_availability',
                   style: TextStyle(fontSize: 12.5, color: textMuted)),
             const SizedBox(height: 12),
+            // Career interests header with an "Add Interest" modal trigger in edit mode.
             Row(
               children: [
                 Text(
@@ -1818,6 +1936,7 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
                   ),
               ],
             ),
+            // Render career interest tags as InputChips (removable while editing).
             Wrap(
               spacing: 6,
               runSpacing: 6,
@@ -1843,6 +1962,7 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // Controls who can discover the profile and which sections show in Public Preview.
             DropdownButtonFormField<String>(
               initialValue: _profileVisibility,
               decoration:
@@ -1887,6 +2007,7 @@ class _StudentProfileFullViewState extends State<StudentProfileFullView> {
               onChanged: (v) => setState(() => _allowResumeDownload = v),
             ),
             const SizedBox(height: 8),
+            // Save privacy toggles directly from this tab without requiring top-bar edit mode.
             FilledButton.icon(
               onPressed: _saving ? null : _save,
               icon: const Icon(Icons.save_outlined, size: 16),

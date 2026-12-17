@@ -1,3 +1,14 @@
+// ============================================================================
+// northstar_circle_panels.dart
+// Purpose: Standalone Northstar Circle workspace panels, presence indicators,
+//   peer discovery, global search, profile/privacy controls, saved bookmarks,
+//   shared files, Gmail/GitHub MCP event sync, quiet-hours alerts, and calls hub.
+// Role in app: Presentation panel suite in the chat feature; connects to
+//   `ChatService`, `calls_and_status_widgets.dart`, and `rich_media_sheets.dart`,
+//   invoking parent callbacks (`onNavigateSection`, `onOpenChannelId`,
+//   `onOpenedConversation`) to switch sections or open chat conversations.
+// ============================================================================
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -9,6 +20,9 @@ import '../../data/services/chat_service.dart';
 import 'calls_and_status_widgets.dart';
 import 'rich_media_sheets.dart';
 
+/// Maps a Circle presence status code (case-insensitive) to its indicator `Color`.
+///
+/// Defaults to `AppColors.textSecondary` for `OFFLINE`, `INVISIBLE`, or unknown states.
 Color circleStatusColor(String status) {
   switch (status.toUpperCase()) {
     case 'ONLINE':
@@ -26,6 +40,9 @@ Color circleStatusColor(String status) {
   }
 }
 
+/// Converts a raw Circle presence status code into a human-readable label.
+///
+/// Falls back to `'Offline'` for unrecognized or offline statuses.
 String circleStatusLabel(String status) {
   switch (status.toUpperCase()) {
     case 'ONLINE':
@@ -43,11 +60,20 @@ String circleStatusLabel(String status) {
   }
 }
 
+/// Tappable status pill displaying the user's colored presence dot and status text.
+///
+/// Prefers `customText` when non-empty and falls back to `circleStatusLabel`.
 class CirclePresenceChip extends StatelessWidget {
+  /// Raw presence status string (for example `'ONLINE'` or `'DND'`).
   final String status;
+
+  /// Optional custom status message set by the user.
   final String? customText;
+
+  /// Callback invoked when the user taps the chip to edit status/presence.
   final VoidCallback onTap;
 
+  /// Creates a presence status pill widget.
   const CirclePresenceChip({
     super.key,
     required this.status,
@@ -55,13 +81,16 @@ class CirclePresenceChip extends StatelessWidget {
     required this.onTap,
   });
 
+  /// Builds an accessible rounded pill with a status dot and truncated label.
   @override
   Widget build(BuildContext context) {
     final dotColor = circleStatusColor(status);
+    // Show custom status note if provided; otherwise use the standard status label.
     final label = (customText != null && customText!.trim().isNotEmpty)
         ? customText!.trim()
         : circleStatusLabel(status);
 
+    // Expose combined status label to screen readers as a single button control.
     return Semantics(
       button: true,
       label: 'Presence status: $label',
@@ -108,36 +137,51 @@ class CirclePresenceChip extends StatelessWidget {
   }
 }
 
+/// Directory panel for discovering campus peers and starting direct chats.
+///
+/// Supports searching by name or `@username`, sharing a location pin,
+/// blocking users, and opening direct conversations.
 class CircleDiscoverPanel extends StatefulWidget {
+  /// Active `ChatService` backing user search, blocking, and DM creation.
   final ChatService chat;
+
+  /// Callback triggered after successfully opening or creating a direct chat.
   final VoidCallback onOpenedConversation;
 
+  /// Creates a peer discovery panel.
   const CircleDiscoverPanel({
     super.key,
     required this.chat,
     required this.onOpenedConversation,
   });
 
+  /// Creates mutable state for directory queries and loading indicator.
   @override
   State<CircleDiscoverPanel> createState() => _CircleDiscoverPanelState();
 }
 
+/// State for `CircleDiscoverPanel` managing query input and search progress.
 class _CircleDiscoverPanelState extends State<CircleDiscoverPanel> {
+  // Controller for the peer search box.
   final _queryCtrl = TextEditingController();
+  // True while awaiting a user directory API response.
   bool _loading = false;
 
+  /// Triggers an initial directory load after the first frame renders.
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) => _runSearch(''));
   }
 
+  /// Disposes the directory search controller.
   @override
   void dispose() {
     _queryCtrl.dispose();
     super.dispose();
   }
 
+  /// Queries `ChatService.searchUsers` while safely managing `_loading` state.
   Future<void> _runSearch(String query) async {
     if (!mounted) return;
     setState(() => _loading = true);
@@ -147,12 +191,14 @@ class _CircleDiscoverPanelState extends State<CircleDiscoverPanel> {
     }
   }
 
+  /// Builds the directory header, search input, and loading/empty/peer card list.
   @override
   Widget build(BuildContext context) {
     final users = widget.chat.directoryUsers;
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        // Panel heading and subtitle.
         const Text(
           'Discover Peers',
           style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
@@ -163,6 +209,7 @@ class _CircleDiscoverPanelState extends State<CircleDiscoverPanel> {
           style: TextStyle(fontSize: 12.5, color: AppColors.textMuted(context)),
         ),
         const SizedBox(height: 12),
+        // Directory search box (submits on keyboard done or arrow button tap).
         TextField(
           controller: _queryCtrl,
           onSubmitted: _runSearch,
@@ -183,6 +230,7 @@ class _CircleDiscoverPanelState extends State<CircleDiscoverPanel> {
           ),
         ),
         const SizedBox(height: 14),
+        // Render loading spinner, empty state, or matching campus peer cards.
         if (_loading)
           const Padding(
             padding: EdgeInsets.all(24),
@@ -214,6 +262,7 @@ class _CircleDiscoverPanelState extends State<CircleDiscoverPanel> {
               ),
               child: Row(
                 children: [
+                  // Initials avatar with overlaid live presence status dot.
                   Stack(
                     children: [
                       CircleAvatar(
@@ -247,6 +296,7 @@ class _CircleDiscoverPanelState extends State<CircleDiscoverPanel> {
                     ],
                   ),
                   const SizedBox(width: 12),
+                  // Peer name and `@username` handle.
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -272,6 +322,7 @@ class _CircleDiscoverPanelState extends State<CircleDiscoverPanel> {
                     ),
                   ),
                   const SizedBox(width: 8),
+                  // Quick actions: share location pin, block peer, or open DM.
                   IconButton(
                     tooltip: 'Send location to ${peer.fullName}',
                     onPressed: () {
@@ -311,6 +362,7 @@ class _CircleDiscoverPanelState extends State<CircleDiscoverPanel> {
                       if (err == null) {
                         widget.onOpenedConversation();
                       } else {
+                        // Surface server errors via snackbar when DM creation fails.
                         ScaffoldMessenger.of(context)
                             .showSnackBar(SnackBar(content: Text(err)));
                       }
@@ -326,11 +378,21 @@ class _CircleDiscoverPanelState extends State<CircleDiscoverPanel> {
   }
 }
 
+/// Global Circle search panel covering accessible messages and active members.
+///
+/// Debounces live typing (`260ms`) and queries message search and the user
+/// directory concurrently.
 class CircleSearchPanel extends StatefulWidget {
+  /// Active `ChatService` handling message and peer search requests.
   final ChatService chat;
+
+  /// Callback invoked when the user taps a message hit to jump to its channel.
   final ValueChanged<String> onOpenChannelId;
+
+  /// Optional callback invoked after starting a direct chat from a user hit.
   final VoidCallback? onOpenedConversation;
 
+  /// Creates the global Circle search panel.
   const CircleSearchPanel({
     super.key,
     required this.chat,
@@ -338,16 +400,21 @@ class CircleSearchPanel extends StatefulWidget {
     this.onOpenedConversation,
   });
 
+  /// Creates mutable state for debounced search input and loading flags.
   @override
   State<CircleSearchPanel> createState() => _CircleSearchPanelState();
 }
 
+/// State for `CircleSearchPanel` managing query debounce and result rendering.
 class _CircleSearchPanelState extends State<CircleSearchPanel> {
+  // Search input controller and optional 260ms typing debounce timer.
   final _ctrl = TextEditingController();
   Timer? _debounce;
   bool _loading = false;
+  // Tracks last executed query so blank searches suppress stale peer hits.
   String _lastQuery = '';
 
+  /// Cancels any active debounce timer and disposes the search controller.
   @override
   void dispose() {
     _debounce?.cancel();
@@ -355,6 +422,7 @@ class _CircleSearchPanelState extends State<CircleSearchPanel> {
     super.dispose();
   }
 
+  /// Runs message and user searches in parallel for the trimmed `query`.
   Future<void> _search(String query) async {
     _debounce?.cancel();
     final trimmed = query.trim();
@@ -372,6 +440,7 @@ class _CircleSearchPanelState extends State<CircleSearchPanel> {
     }
   }
 
+  /// Debounces text changes by 260ms so typing does not spam search endpoints.
   void _onChangedDebounced(String val) {
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 260), () {
@@ -379,12 +448,15 @@ class _CircleSearchPanelState extends State<CircleSearchPanel> {
     });
   }
 
+  /// Builds the reactive search bar, error banner, message hits, and people hits.
   @override
   Widget build(BuildContext context) {
+    // Rebuild whenever `ChatService` updates search results or error state.
     return ListenableBuilder(
       listenable: widget.chat,
       builder: (context, _) {
         final hits = widget.chat.circleSearchHits;
+        // Hide directory results until the user enters a non-empty query.
         final users = _lastQuery.isEmpty ? const <CircleSearchUserModel>[] : widget.chat.directoryUsers;
         final err = widget.chat.circleSearchError;
 
@@ -401,6 +473,7 @@ class _CircleSearchPanelState extends State<CircleSearchPanel> {
               style: TextStyle(fontSize: 12.5, color: AppColors.textMuted(context)),
             ),
             const SizedBox(height: 12),
+            // Search box with inline clear and manual submit buttons.
             TextField(
               controller: _ctrl,
               onChanged: _onChangedDebounced,
@@ -436,12 +509,14 @@ class _CircleSearchPanelState extends State<CircleSearchPanel> {
               ),
             ),
             const SizedBox(height: 14),
+            // Show spinner while querying, or render error/empty/results sections.
             if (_loading)
               const Padding(
                 padding: EdgeInsets.all(24),
                 child: Center(child: CircularProgressIndicator()),
               )
             else ...[
+              // Error banner fallback if backend search returned a failure message.
               if (err != null)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 10),
@@ -468,6 +543,7 @@ class _CircleSearchPanelState extends State<CircleSearchPanel> {
                   ),
                 )
               else ...[
+              // Matching message hits section; tapping opens the source conversation.
               Text(
                 'MESSAGES (${hits.length})',
                 style: TextStyle(
@@ -522,6 +598,7 @@ class _CircleSearchPanelState extends State<CircleSearchPanel> {
                   );
                 }),
               const SizedBox(height: 12),
+              // Matching people section with one-tap DM launcher.
               Text(
                 'PEOPLE (${users.length})',
                 style: TextStyle(
@@ -581,28 +658,37 @@ class _CircleSearchPanelState extends State<CircleSearchPanel> {
   }
 }
 
+/// Settings panel for Circle profile details, availability presence, privacy
+/// toggles, registered devices, blocked accounts, and DP/status updates.
 class CircleProfilePrivacyPanel extends StatefulWidget {
+  /// Active `ChatService` backing profile, preferences, devices, and blocks.
   final ChatService chat;
 
+  /// Creates the profile, presence, and privacy management panel.
   const CircleProfilePrivacyPanel({super.key, required this.chat});
 
+  /// Creates mutable state for editable profile fields and save progress.
   @override
   State<CircleProfilePrivacyPanel> createState() =>
       _CircleProfilePrivacyPanelState();
 }
 
+/// State for `CircleProfilePrivacyPanel` syncing text inputs with `circleMe`.
 class _CircleProfilePrivacyPanelState extends State<CircleProfilePrivacyPanel> {
+  // Controllers for editable profile fields synced from `ChatService.circleMe`.
   final _nameCtrl = TextEditingController();
   final _bioCtrl = TextEditingController();
   final _statusCtrl = TextEditingController();
   bool _saving = false;
 
+  /// Populates profile input fields from the cached user model on mount.
   @override
   void initState() {
     super.initState();
     _syncFromModel();
   }
 
+  /// Hydrates profile fields if `circleMe` finishes loading after initial mount.
   @override
   void didUpdateWidget(covariant CircleProfilePrivacyPanel oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -611,6 +697,7 @@ class _CircleProfilePrivacyPanelState extends State<CircleProfilePrivacyPanel> {
     }
   }
 
+  /// Copies `circleMe` profile fields into the text controllers when available.
   void _syncFromModel() {
     final me = widget.chat.circleMe;
     if (me != null) {
@@ -620,6 +707,7 @@ class _CircleProfilePrivacyPanelState extends State<CircleProfilePrivacyPanel> {
     }
   }
 
+  /// Disposes all profile text editing controllers.
   @override
   void dispose() {
     _nameCtrl.dispose();
@@ -628,6 +716,8 @@ class _CircleProfilePrivacyPanelState extends State<CircleProfilePrivacyPanel> {
     super.dispose();
   }
 
+  /// Builds the presence/profile editor, privacy switches, device list, blocklist,
+  /// avatar card, and 24-hour status updates section.
   @override
   Widget build(BuildContext context) {
     final me = widget.chat.circleMe;
@@ -643,6 +733,7 @@ class _CircleProfilePrivacyPanelState extends State<CircleProfilePrivacyPanel> {
           style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
         ),
         const SizedBox(height: 12),
+        // Availability chips, live socket reconnect trigger, and profile text editor.
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
@@ -664,6 +755,7 @@ class _CircleProfilePrivacyPanelState extends State<CircleProfilePrivacyPanel> {
                       ),
                     ),
                   ),
+                  // Offer one-tap reconnect when realtime presence socket is offline.
                   if (!widget.chat.isConnected)
                     TextButton.icon(
                       onPressed: () => widget.chat.reconnectPresence(),
@@ -673,6 +765,7 @@ class _CircleProfilePrivacyPanelState extends State<CircleProfilePrivacyPanel> {
                 ],
               ),
               const SizedBox(height: 8),
+              // Presence preset selector chips (`ONLINE`, `IDLE`, `DND`, `INVISIBLE`, `FOCUS`).
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
@@ -739,6 +832,7 @@ class _CircleProfilePrivacyPanelState extends State<CircleProfilePrivacyPanel> {
           ),
         ),
         const SizedBox(height: 14),
+        // Privacy and opt-in AI switches persisted to Circle preferences.
         Material(
           color: AppColors.card(context),
           shape: RoundedRectangleBorder(
@@ -807,6 +901,7 @@ class _CircleProfilePrivacyPanelState extends State<CircleProfilePrivacyPanel> {
           ),
         ),
         const SizedBox(height: 14),
+        // Registered devices section with platform icon and revocation button.
         Material(
           color: AppColors.card(context),
           shape: RoundedRectangleBorder(
@@ -837,6 +932,7 @@ class _CircleProfilePrivacyPanelState extends State<CircleProfilePrivacyPanel> {
                   )
                 else
                   ...widget.chat.devices.map((dev) {
+                    // Highlight the device matching the local installation key.
                     final isCurrent = dev.deviceKey == currentKey;
                     return ListTile(
                       key: ValueKey('dev-${dev.id}'),
@@ -874,6 +970,7 @@ class _CircleProfilePrivacyPanelState extends State<CircleProfilePrivacyPanel> {
           ),
         ),
         const SizedBox(height: 14),
+        // Blocked users list with instant unblock action.
         Material(
           color: AppColors.card(context),
           shape: RoundedRectangleBorder(
@@ -922,6 +1019,7 @@ class _CircleProfilePrivacyPanelState extends State<CircleProfilePrivacyPanel> {
           ),
         ),
         const SizedBox(height: 14),
+        // Profile display picture uploader and 24-hour status updates widgets.
         FlutterAvatarDpCard(chat: widget.chat),
         FlutterStatusUpdatesSection(chat: widget.chat),
       ],
@@ -929,21 +1027,29 @@ class _CircleProfilePrivacyPanelState extends State<CircleProfilePrivacyPanel> {
   }
 }
 
+/// Panel listing messages bookmarked across channels and direct conversations.
 class CircleSavedPanel extends StatefulWidget {
+  /// Active `ChatService` providing bookmark retrieval and toggle actions.
   final ChatService chat;
+
+  /// Callback invoked when tapping `Jump` to open the bookmark's source chat.
   final ValueChanged<String> onOpenChannelId;
 
+  /// Creates the saved bookmarks panel.
   const CircleSavedPanel({
     super.key,
     required this.chat,
     required this.onOpenChannelId,
   });
 
+  /// Creates state that loads saved messages on mount.
   @override
   State<CircleSavedPanel> createState() => _CircleSavedPanelState();
 }
 
+/// State for `CircleSavedPanel` that fetches bookmarks after the initial frame.
 class _CircleSavedPanelState extends State<CircleSavedPanel> {
+  /// Requests the latest saved bookmarks once the first widget frame settles.
   @override
   void initState() {
     super.initState();
@@ -952,12 +1058,14 @@ class _CircleSavedPanelState extends State<CircleSavedPanel> {
     });
   }
 
+  /// Builds the header bar and loading, empty, or bookmarked message cards.
   @override
   Widget build(BuildContext context) {
     final items = widget.chat.savedItems;
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        // Header with manual refresh action.
         Row(
           children: [
             const Expanded(
@@ -987,6 +1095,7 @@ class _CircleSavedPanelState extends State<CircleSavedPanel> {
           ],
         ),
         const SizedBox(height: 14),
+        // Loading state, empty bookmark hint, or saved message cards.
         if (widget.chat.isLoadingSaved)
           const Padding(
             padding: EdgeInsets.all(24),
@@ -1022,6 +1131,7 @@ class _CircleSavedPanelState extends State<CircleSavedPanel> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      // Sender name paired with channel jump and bookmark removal buttons.
                       Row(
                         children: [
                           Text(
@@ -1049,6 +1159,7 @@ class _CircleSavedPanelState extends State<CircleSavedPanel> {
                         ],
                       ),
                       const SizedBox(height: 4),
+                      // Show message body, falling back to attachment name if text is empty.
                       Text(
                         item.message.content.isNotEmpty
                             ? item.message.content
@@ -1077,11 +1188,19 @@ class _CircleSavedPanelState extends State<CircleSavedPanel> {
   }
 }
 
+/// Overview home panel for Northstar Circle with summary stats, quick section
+/// shortcuts, and previews of active channels and direct messages.
 class CircleHomePanel extends StatelessWidget {
+  /// Active `ChatService` supplying channels, DMs, and live connection metrics.
   final ChatService chat;
+
+  /// Callback invoked when tapping a shortcut pill (`messages`, `updates`, `events`, `files`).
   final void Function(String targetSection) onNavigateSection;
+
+  /// Callback invoked when tapping a channel or DM preview tile.
   final ValueChanged<String> onOpenChannelId;
 
+  /// Creates the Northstar Circle overview home panel.
   const CircleHomePanel({
     super.key,
     required this.chat,
@@ -1089,15 +1208,18 @@ class CircleHomePanel extends StatelessWidget {
     required this.onOpenChannelId,
   });
 
+  /// Builds the welcome gradient hero, shortcut pills, and channel/DM previews.
   @override
   Widget build(BuildContext context) {
     final me = chat.circleMe;
+    // Sum unread message counts across both group channels and direct chats.
     final unreadTotal = [...chat.channels, ...chat.directChats]
         .fold<int>(0, (sum, c) => sum + c.unreadCount);
 
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        // Welcome banner with live status summary and quick section navigation buttons.
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
@@ -1153,6 +1275,7 @@ class CircleHomePanel extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 16),
+        // Top 6 campus channels preview with unread count pills.
         const Text(
           'Campus Channels',
           style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
@@ -1179,6 +1302,7 @@ class CircleHomePanel extends StatelessWidget {
               ),
             ),
         const SizedBox(height: 14),
+        // Top 6 recent direct messages preview.
         const Text(
           'Recent Direct Messages',
           style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
@@ -1206,11 +1330,15 @@ class CircleHomePanel extends StatelessWidget {
   }
 }
 
+/// Panel hosting 24-hour expiring text and photo status updates.
 class CircleUpdatesPanel extends StatelessWidget {
+  /// Active `ChatService` powering status updates feed and publishing.
   final ChatService chat;
 
+  /// Creates the 24-hour status updates panel.
   const CircleUpdatesPanel({super.key, required this.chat});
 
+  /// Builds the section heading and delegates update list/composer to `FlutterStatusUpdatesSection`.
   @override
   Widget build(BuildContext context) {
     return ListView(
@@ -1232,35 +1360,48 @@ class CircleUpdatesPanel extends StatelessWidget {
   }
 }
 
+/// Panel browsing files and media shared across all chats or the active channel.
+///
+/// Supports scope (`All Chats` vs. `This Chat`) and media type filters,
+/// resolving authenticated download URLs before opening files externally.
 class CircleFilesPanel extends StatefulWidget {
+  /// Active `ChatService` providing file queries and tokenized media URLs.
   final ChatService chat;
 
+  /// Creates the shared files and media panel.
   const CircleFilesPanel({super.key, required this.chat});
 
+  /// Creates state tracking scope and media-type filter chips.
   @override
   State<CircleFilesPanel> createState() => _CircleFilesPanelState();
 }
 
+/// State for `CircleFilesPanel` managing active scope and file-type filters.
 class _CircleFilesPanelState extends State<CircleFilesPanel> {
+  // Scope (`'all'` or `'channel'`) and active file category filter.
   String _scope = 'all';
   String _typeFilter = 'ALL';
 
+  /// Fetches the initial unfiltered list of shared files after first frame.
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) => _reload());
   }
 
+  /// Queries `ChatService.fetchCircleFiles` with the current scope and type filter.
   void _reload() {
     if (!mounted) return;
     unawaited(
       widget.chat.fetchCircleFiles(
+        // Only pass `channelId` when filtering to the currently selected channel.
         channelId: _scope == 'channel' ? widget.chat.currentChannel?.id : null,
         fileType: _typeFilter,
       ),
     );
   }
 
+  /// Builds the filter bar and reactive list of shared media/document cards.
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -1270,6 +1411,7 @@ class _CircleFilesPanelState extends State<CircleFilesPanel> {
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            // Header row with manual refresh trigger.
             Row(
               children: [
                 const Expanded(
@@ -1295,6 +1437,7 @@ class _CircleFilesPanelState extends State<CircleFilesPanel> {
               ],
             ),
             const SizedBox(height: 10),
+            // Conversation scope filter chips (`This Chat` is shown when a channel is open).
             Wrap(
               spacing: 8,
               runSpacing: 6,
@@ -1319,6 +1462,7 @@ class _CircleFilesPanelState extends State<CircleFilesPanel> {
               ],
             ),
             const SizedBox(height: 8),
+            // Horizontal media-type filter strip.
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Row(
@@ -1339,6 +1483,7 @@ class _CircleFilesPanelState extends State<CircleFilesPanel> {
               ),
             ),
             const SizedBox(height: 12),
+            // Loading spinner, empty state, or openable shared file cards.
             if (widget.chat.isLoadingFiles)
               const Padding(
                 padding: EdgeInsets.all(24),
@@ -1359,6 +1504,7 @@ class _CircleFilesPanelState extends State<CircleFilesPanel> {
               )
             else
               ...files.map((f) {
+                // Attach auth token if needed before launching the file externally.
                 final resolved = widget.chat.resolveMediaUrlWithToken(f.fileUrl) ?? f.fileUrl;
                 return Card(
                   margin: const EdgeInsets.only(bottom: 8),
@@ -1388,23 +1534,33 @@ class _CircleFilesPanelState extends State<CircleFilesPanel> {
   }
 }
 
+/// Panel unifying Gmail event sync, GitHub MCP token/repo integration, Circle
+/// chat events, and campus-wide event listings.
 class CircleEventsAndMcpPanel extends StatefulWidget {
+  /// Active `ChatService` handling Gmail OAuth, GitHub MCP, and event feeds.
   final ChatService chat;
+
+  /// Callback invoked when opening a Circle chat event's source channel.
   final ValueChanged<String> onOpenChannelId;
 
+  /// Creates the events and MCP connectors panel.
   const CircleEventsAndMcpPanel({
     super.key,
     required this.chat,
     required this.onOpenChannelId,
   });
 
+  /// Creates state tracking Gmail sync progress and GitHub token dialog flow.
   @override
   State<CircleEventsAndMcpPanel> createState() => _CircleEventsAndMcpPanelState();
 }
 
+/// State for `CircleEventsAndMcpPanel` coordinating OAuth/sync and MCP dialogs.
 class _CircleEventsAndMcpPanelState extends State<CircleEventsAndMcpPanel> {
+  // Prevents duplicate Gmail OAuth/sync requests while an operation is active.
   bool _syncing = false;
 
+  /// Fetches the unified Gmail, chat, and campus events feed after first frame.
   @override
   void initState() {
     super.initState();
@@ -1413,6 +1569,10 @@ class _CircleEventsAndMcpPanelState extends State<CircleEventsAndMcpPanel> {
     });
   }
 
+  /// Launches Gmail OAuth in the browser when disconnected or re-syncs events.
+  ///
+  /// Falls back to re-opening Gmail OAuth if the sync endpoint returns
+  /// `'AUTH_REQUIRED'`, and always clears `_syncing` in `finally`.
   Future<void> _connectOrSyncGmail() async {
     setState(() => _syncing = true);
     try {
@@ -1431,6 +1591,7 @@ class _CircleEventsAndMcpPanelState extends State<CircleEventsAndMcpPanel> {
         }
       }
       final msg = await widget.chat.runGmailEventSync();
+      // Backend returns `'AUTH_REQUIRED'` when existing Gmail credentials expired.
       if (msg == 'AUTH_REQUIRED') {
         final url = await widget.chat.getGmailConnectUrl(returnTo: 'mobile');
         if (url != null && mounted) {
@@ -1444,6 +1605,7 @@ class _CircleEventsAndMcpPanelState extends State<CircleEventsAndMcpPanel> {
     }
   }
 
+  /// Opens a modal dialog to submit and verify a GitHub Personal Access Token.
   Future<void> _openGithubTokenDialog() async {
     final ctrl = TextEditingController();
     String? errMsg;
@@ -1493,6 +1655,7 @@ class _CircleEventsAndMcpPanelState extends State<CircleEventsAndMcpPanel> {
                       final err = await widget.chat.connectGithubToken(ctrl.text);
                       if (!ctx.mounted) return;
                       if (err != null) {
+                        // Keep dialog open and show validation/API error inline.
                         setDialogState(() {
                           saving = false;
                           errMsg = err;
@@ -1510,8 +1673,10 @@ class _CircleEventsAndMcpPanelState extends State<CircleEventsAndMcpPanel> {
     ctrl.dispose();
   }
 
+  /// Builds the Gmail/GitHub connector cards and synced event lists.
   @override
   Widget build(BuildContext context) {
+    // Listen to `ChatService` so connector status and synced feeds update live.
     return ListenableBuilder(
       listenable: widget.chat,
       builder: (context, _) {
@@ -1519,6 +1684,7 @@ class _CircleEventsAndMcpPanelState extends State<CircleEventsAndMcpPanel> {
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            // Header row with manual unified events refresh.
             Row(
               children: [
                 const Expanded(
@@ -1595,7 +1761,7 @@ class _CircleEventsAndMcpPanelState extends State<CircleEventsAndMcpPanel> {
               ),
             ),
 
-            // GitHub MCP Card
+            // GitHub MCP Card (token connection, repo counter, and top 5 repositories)
             Card(
               margin: const EdgeInsets.only(top: 10),
               child: Padding(
@@ -1662,6 +1828,7 @@ class _CircleEventsAndMcpPanelState extends State<CircleEventsAndMcpPanel> {
               ),
             ),
 
+            // Synced Gmail calendar/event entries with external email link.
             if (chat.gmailEvents.isNotEmpty) ...[
               const SizedBox(height: 16),
               Text(
@@ -1690,6 +1857,7 @@ class _CircleEventsAndMcpPanelState extends State<CircleEventsAndMcpPanel> {
               ),
             ],
 
+            // Event cards posted inside Circle channels with jump-to-chat button.
             if (chat.unifiedChatEvents.isNotEmpty) ...[
               const SizedBox(height: 16),
               Text(
@@ -1715,6 +1883,7 @@ class _CircleEventsAndMcpPanelState extends State<CircleEventsAndMcpPanel> {
               }),
             ],
 
+            // University-wide campus event announcements.
             if (chat.unifiedCampusEvents.isNotEmpty) ...[
               const SizedBox(height: 16),
               Text(
@@ -1739,19 +1908,27 @@ class _CircleEventsAndMcpPanelState extends State<CircleEventsAndMcpPanel> {
   }
 }
 
+/// Panel for configuring notification privacy previews, quiet hours, and
+/// viewing realtime socket health.
 class CircleAlertsPanel extends StatefulWidget {
+  /// Active `ChatService` holding notification preferences and socket state.
   final ChatService chat;
 
+  /// Creates the notifications and quiet-hours panel.
   const CircleAlertsPanel({super.key, required this.chat});
 
+  /// Creates state holding the quiet-hours `HH:MM` text controllers.
   @override
   State<CircleAlertsPanel> createState() => _CircleAlertsPanelState();
 }
 
+/// State for `CircleAlertsPanel` managing quiet-hours start and end fields.
 class _CircleAlertsPanelState extends State<CircleAlertsPanel> {
+  // `HH:MM` input controllers for quiet-hours schedule boundaries.
   final _quietStartCtrl = TextEditingController();
   final _quietEndCtrl = TextEditingController();
 
+  /// Disposes quiet-hours text editing controllers.
   @override
   void dispose() {
     _quietStartCtrl.dispose();
@@ -1759,12 +1936,14 @@ class _CircleAlertsPanelState extends State<CircleAlertsPanel> {
     super.dispose();
   }
 
+  /// Builds notification preview switch, quiet-hours editor, and socket status row.
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: widget.chat,
       builder: (context, _) {
         final prefs = widget.chat.circleMe?.preferences;
+        // Hydrate controllers once when empty so live rebuilds do not overwrite unsaved input.
         if (_quietStartCtrl.text.isEmpty && (prefs?.quietHoursStart ?? '').isNotEmpty) {
           _quietStartCtrl.text = prefs!.quietHoursStart!;
         }
@@ -1785,6 +1964,7 @@ class _CircleAlertsPanelState extends State<CircleAlertsPanel> {
               style: TextStyle(fontSize: 12.5, color: AppColors.textMuted(context)),
             ),
             const SizedBox(height: 14),
+            // Card grouping notification preview toggle, quiet hours form, and socket indicator.
             Card(
               child: Column(
                 children: [
@@ -1841,6 +2021,7 @@ class _CircleAlertsPanelState extends State<CircleAlertsPanel> {
                           onPressed: () {
                             final start = _quietStartCtrl.text.trim();
                             final end = _quietEndCtrl.text.trim();
+                            // Send `null` when cleared so the backend disables quiet hours.
                             widget.chat.updateCirclePreferences({
                               'quietHoursStart': start.isEmpty ? null : start,
                               'quietHoursEnd': end.isEmpty ? null : end,
@@ -1855,6 +2036,7 @@ class _CircleAlertsPanelState extends State<CircleAlertsPanel> {
                     ),
                   ),
                   const Divider(height: 1),
+                  // Live WebSocket connection health status indicator.
                   ListTile(
                     leading: Icon(
                       Icons.circle,
@@ -1876,14 +2058,24 @@ class _CircleAlertsPanelState extends State<CircleAlertsPanel> {
   }
 }
 
+/// Cross-device voice and video calls hub panel.
+///
+/// Lets users configure default network bandwidth profiles, manage active/held
+/// calls, join or transfer calls running on other signed-in devices, and start
+/// new audio or video calls in any direct chat or channel.
 class CircleCallsHubPanel extends StatelessWidget {
+  /// Active `ChatService` managing call sessions, profiles, and handoffs.
   final ChatService chat;
 
+  /// Creates the cross-device voice and video calls hub panel.
   const CircleCallsHubPanel({super.key, required this.chat});
 
+  /// Builds network profile chips, active/remote call cards, and callable room directory.
   @override
   Widget build(BuildContext context) {
+    // Combine DMs and group channels as callable destinations.
     final rooms = [...chat.directChats, ...chat.channels];
+    // Filter out sessions already joined on this device so only remote sessions appear below.
     final remoteOnly = chat.availableRemoteCalls.where((remote) {
       return !chat.activeCalls.any(
         (local) =>
@@ -1939,8 +2131,10 @@ class CircleCallsHubPanel extends StatelessWidget {
             ),
           ),
         ),
+        // Recent call history and shareable call-link controls.
         FlutterCallsHistoryAndLinksSection(chat: chat),
 
+        // Calls currently active or held on this device (supports focus, hold, and leave).
         if (chat.activeCalls.isNotEmpty) ...[
           const SizedBox(height: 14),
           Text(
@@ -2018,6 +2212,7 @@ class CircleCallsHubPanel extends StatelessWidget {
           }),
         ],
 
+        // Ongoing calls on other signed-in devices that can be joined or transferred here.
         if (remoteOnly.isNotEmpty) ...[
           const SizedBox(height: 14),
           Text(
@@ -2097,6 +2292,7 @@ class CircleCallsHubPanel extends StatelessWidget {
         ],
 
         const SizedBox(height: 14),
+        // Directory of DMs and group channels for launching new audio or video calls.
         const Text(
           'Start a Voice or Video Call',
           style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800),

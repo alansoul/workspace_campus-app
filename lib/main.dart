@@ -1,3 +1,12 @@
+// ============================================================================
+// main.dart
+// Purpose: Application entrypoint, optional Sentry initialization, and root
+//   `MaterialApp` theme & authentication gate.
+// Role in app: Wraps the app in Riverpod `ProviderScope`, applies light/dark
+//   themes from `appThemeProvider`, and switches between `LoginScreen`, the
+//   branded Northstar loader, and `DashboardShell` via `authControllerProvider`.
+// ============================================================================
+
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,11 +19,16 @@ import 'package:campus_mobile/features/auth/presentation/screens/login_screen.da
 import 'package:campus_mobile/features/dashboard/presentation/screens/dashboard_shell.dart';
 import 'package:campus_mobile/shared/widgets/northstar_logo.dart';
 
+/// Optional Sentry DSN supplied at build time via `--dart-define=SENTRY_DSN`.
 const String _sentryDsn = String.fromEnvironment('SENTRY_DSN');
 
+/// Initializes Flutter bindings, enables Sentry when `SENTRY_DSN` is set,
+/// and mounts `CampusWorkspaceApp` inside a Riverpod `ProviderScope`.
 Future<void> main() async {
+  // Ensure platform channels and plugins are ready before running async setup.
   WidgetsFlutterBinding.ensureInitialized();
 
+  // Initialize Sentry crash/performance reporting only when a DSN is provided.
   if (_sentryDsn.isNotEmpty) {
     await SentryFlutter.init(
       (options) {
@@ -27,14 +41,19 @@ Future<void> main() async {
     return;
   }
 
+  // Launch directly without Sentry when running locally or unconfigured.
   runApp(const ProviderScope(child: CampusWorkspaceApp()));
 }
 
+/// Root application widget configuring Material 3 themes and auth routing.
 class CampusWorkspaceApp extends ConsumerWidget {
+  /// Creates the root `CampusWorkspaceApp`.
   const CampusWorkspaceApp({super.key});
 
+  /// Builds the `MaterialApp` reacting to auth session and theme changes.
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Watch authentication state and persisted dark/light theme settings.
     final authState = ref.watch(authControllerProvider);
     final themeCfg = ref.watch(appThemeProvider);
 
@@ -42,6 +61,7 @@ class CampusWorkspaceApp extends ConsumerWidget {
       title: 'Northstar Campus',
       debugShowCheckedModeBanner: false,
       themeMode: themeCfg.isDark ? ThemeMode.dark : ThemeMode.light,
+      // Light pastel theme using Plus Jakarta Sans typography.
       theme: ThemeData(
         useMaterial3: true,
         brightness: Brightness.light,
@@ -52,6 +72,7 @@ class CampusWorkspaceApp extends ConsumerWidget {
         ),
         textTheme: GoogleFonts.plusJakartaSansTextTheme(),
       ),
+      // Dark obsidian theme matching AppColors dark palette tokens.
       darkTheme: ThemeData(
         useMaterial3: true,
         brightness: Brightness.dark,
@@ -66,13 +87,16 @@ class CampusWorkspaceApp extends ConsumerWidget {
           ThemeData.dark().textTheme,
         ),
       ),
+      // Smoothly crossfade between splash loader, login, and main workspace.
       home: AnimatedSwitcher(
         duration: const Duration(milliseconds: 180),
         child: authState.when(
           data: (user) {
+            // Unauthenticated users land on LoginScreen; signed-in users enter DashboardShell.
             if (user == null) return const LoginScreen(key: ValueKey('login'));
             return const DashboardShell(key: ValueKey('dashboard'));
           },
+          // Branded Northstar loading screen while restoring stored session state.
           loading: () => const Scaffold(
             key: ValueKey('loading'),
             backgroundColor: Color(0xFFF6F9FF),
@@ -112,6 +136,7 @@ class CampusWorkspaceApp extends ConsumerWidget {
               ),
             ),
           ),
+          // Fall back safely to LoginScreen if initial session restoration fails.
           error: (error, stack) => const LoginScreen(key: ValueKey('error-login')),
         ),
       ),

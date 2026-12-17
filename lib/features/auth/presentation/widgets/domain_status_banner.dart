@@ -1,3 +1,11 @@
+// ============================================================================
+// domain_status_banner.dart
+// Purpose: Live feedback pill showing whether an entered email belongs to a
+//          registered university, an admin account, Gmail, or an invalid domain.
+// Role in app: Displayed inside `LoginScreen` Page 1 and Page 2 directly
+//              below the email field/chip based on `DomainResolution` state.
+// ============================================================================
+
 import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../data/models/auth_models.dart';
@@ -7,14 +15,17 @@ class DomainStatusBanner extends StatelessWidget {
   final DomainResolution? resolution;
   final bool isResolving;
 
+  /// Creates a `DomainStatusBanner` reflecting current `resolution` and loading state.
   const DomainStatusBanner({
     super.key,
     required this.resolution,
     required this.isResolving,
   });
 
+  /// Renders the resolving spinner, verified university/Gmail badge, or warning box.
   @override
   Widget build(BuildContext context) {
+    // State 1: Domain lookup HTTP call is currently in flight.
     if (isResolving) {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
@@ -47,9 +58,11 @@ class DomainStatusBanner extends StatelessWidget {
       );
     }
 
+    // State 2: Nothing resolved yet (email incomplete or cleared).
     final res = resolution;
     if (res == null) return const SizedBox.shrink();
 
+    // State 3: Allowed registered university domain (with Admin vs Campus Verified pill).
     if (res.allowed && res.isUniversity && res.universityName != null) {
       return _BadgeBox(
         background: const Color(0xFFE8F0FE),
@@ -66,6 +79,7 @@ class DomainStatusBanner extends StatelessWidget {
       );
     }
 
+    // State 4: Allowed personal `@gmail.com` account.
     if (res.allowed && res.isGmail) {
       return _BadgeBox(
         background: const Color(0xFFF8FAFC),
@@ -79,6 +93,7 @@ class DomainStatusBanner extends StatelessWidget {
       );
     }
 
+    // State 5: Disallowed domain or transient server connectivity error.
     if (!res.allowed && (res.errorMessage?.isNotEmpty ?? false)) {
       return Container(
         padding: const EdgeInsets.all(11),
@@ -129,6 +144,7 @@ class DomainStatusBanner extends StatelessWidget {
     return const SizedBox.shrink();
   }
 
+  /// Summarizes safe account existence/password status (`null` when not returned by backend).
   static String? _buildAccountStatusText(DomainResolution res) {
     if (res.accountExists == null) return null;
     if (res.isUniversity && res.isUniversityAdmin) {
@@ -143,6 +159,7 @@ class DomainStatusBanner extends StatelessWidget {
   }
 }
 
+/// Reusable compact status card showing an icon, title, optional subtitle, and pill badge.
 class _BadgeBox extends StatelessWidget {
   final Color background;
   final Color borderColor;
@@ -153,6 +170,7 @@ class _BadgeBox extends StatelessWidget {
   final String badgeText;
   final Color badgeColor;
 
+  /// Creates a `_BadgeBox` for displaying resolved campus or personal account status.
   const _BadgeBox({
     required this.background,
     required this.borderColor,
@@ -164,6 +182,7 @@ class _BadgeBox extends StatelessWidget {
     this.subtitle,
   });
 
+  /// Builds the bordered horizontal status row with trailing role/verification badge.
   @override
   Widget build(BuildContext context) {
     return Container(

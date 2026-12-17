@@ -1,7 +1,17 @@
+// ============================================================================
+// interactive_spline_chart.dart
+// Purpose: Interactive smooth Bezier spline area and bar chart card with
+//   pointer hover, tap, and horizontal touch-drag scrubbing.
+// Role in app: Reusable visualization widget in `shared/widgets/` used by
+//   analytics, attendance, and performance dashboards on mobile and desktop.
+// ============================================================================
+
 import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
 
+/// Immutable data point plotted by `InteractiveSplineChart`.
 class SplineDataPoint {
+  /// Creates a chart data point with raw numeric `value` and formatted label.
   const SplineDataPoint({
     required this.label,
     required this.value,
@@ -9,15 +19,23 @@ class SplineDataPoint {
     this.meta,
   });
 
+  /// Short X-axis tick label (for example, `'Mon'` or `'Wk 3'`).
   final String label;
+
+  /// Numeric Y-axis magnitude used to scale the curve or bar height.
   final double value;
+
+  /// Formatted readout shown in the active value chip when scrubbed.
   final String displayValue;
+
+  /// Optional secondary detail appended to the active chip (for example, `'8/10'`).
   final String? meta;
 }
 
 /// GPU-accelerated 60/120fps Interactive Smooth Bezier Area + Pillar Bar Chart.
 /// Wrapped in RepaintBoundary with pointer hover + touch drag scrubbing.
 class InteractiveSplineChart extends StatefulWidget {
+  /// Creates an `InteractiveSplineChart` card.
   const InteractiveSplineChart({
     super.key,
     required this.title,
@@ -30,29 +48,48 @@ class InteractiveSplineChart extends StatefulWidget {
     this.height = 172,
   });
 
+  /// Primary heading displayed in the card header.
   final String title;
+
+  /// Optional muted caption displayed below `title`.
   final String? subtitle;
+
+  /// Ordered series of points plotted left-to-right across the X-axis.
   final List<SplineDataPoint> points;
+
+  /// Theme accent color applied to the spline stroke, fill, bars, and active pill.
   final Color accentColor;
+
+  /// Optional horizontal dashed reference line value (for example, 75% target).
   final double? thresholdValue;
+
+  /// Optional label rendered above the right end of the threshold line.
   final String? thresholdLabel;
+
+  /// Optional fixed Y-axis ceiling overriding auto-scaling from `points`.
   final double? maxValueOverride;
+
+  /// Height of the inner chart plot canvas in logical pixels.
   final double height;
 
+  /// Creates the mutable chart state managing mode toggle and active scrub index.
   @override
   State<InteractiveSplineChart> createState() => _InteractiveSplineChartState();
 }
 
+/// State managing bar-vs-spline toggle and currently scrubbed data point index.
 class _InteractiveSplineChartState extends State<InteractiveSplineChart> {
   bool _barMode = false;
   late int _activeIdx;
 
+  /// Defaults the highlighted point to the rightmost (most recent) entry.
   @override
   void initState() {
     super.initState();
     _activeIdx = widget.points.isEmpty ? 0 : widget.points.length - 1;
   }
 
+  /// Clamps `_activeIdx` when a shorter `points` list arrives from parent state.
   @override
   void didUpdateWidget(covariant InteractiveSplineChart oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -61,8 +98,11 @@ class _InteractiveSplineChartState extends State<InteractiveSplineChart> {
     }
   }
 
+  /// Maps a local horizontal pointer coordinate `dx` inside `width` to the
+  /// nearest point index and updates the highlighted readout if it changed.
   void _updateIndexFromDx(double dx, double width) {
     if (widget.points.length <= 1 || width <= 0) return;
+    // Match the horizontal padding used by _SplineChartPainter so hit targets align.
     const padX = 20.0;
     final usable = (width - padX * 2).clamp(1.0, double.infinity);
     final ratio = ((dx - padX) / usable).clamp(0.0, 1.0);
@@ -72,8 +112,10 @@ class _InteractiveSplineChartState extends State<InteractiveSplineChart> {
     }
   }
 
+  /// Builds the chart card, mode switcher, active readout pill, and scrub canvas.
   @override
   Widget build(BuildContext context) {
+    // Resolve light/dark surface and typography colors.
     final isDark = AppColors.isDark(context);
     final card = isDark ? const Color(0xFF111827) : Colors.white;
     final border =
@@ -81,6 +123,7 @@ class _InteractiveSplineChartState extends State<InteractiveSplineChart> {
     final textMain = AppColors.textMain(context);
     final textMuted = AppColors.textMuted(context);
 
+    // Substitute a single zero point when empty so the canvas always renders cleanly.
     final pts = widget.points.isNotEmpty
         ? widget.points
         : const [SplineDataPoint(label: 'Now', value: 0, displayValue: '0')];
@@ -97,6 +140,7 @@ class _InteractiveSplineChartState extends State<InteractiveSplineChart> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Header row: chart title/subtitle on left, spline/bar mode toggle on right.
           Row(
             children: [
               Expanded(
@@ -124,6 +168,7 @@ class _InteractiveSplineChartState extends State<InteractiveSplineChart> {
                 ),
               ),
               const SizedBox(width: 8),
+              // Segmented pill toggle switching between smooth spline and bar chart.
               Container(
                 padding: const EdgeInsets.all(2),
                 decoration: BoxDecoration(
@@ -151,6 +196,7 @@ class _InteractiveSplineChartState extends State<InteractiveSplineChart> {
             ],
           ),
           const SizedBox(height: 8),
+          // Active scrubbed point summary pill.
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
             decoration: BoxDecoration(
@@ -172,6 +218,7 @@ class _InteractiveSplineChartState extends State<InteractiveSplineChart> {
             ),
           ),
           const SizedBox(height: 10),
+          // Interactive plot area isolated inside RepaintBoundary for smooth scrubbing.
           LayoutBuilder(
             builder: (ctx, constraints) {
               final w = constraints.maxWidth;
@@ -209,6 +256,7 @@ class _InteractiveSplineChartState extends State<InteractiveSplineChart> {
     );
   }
 
+  /// Renders a circular icon button inside the spline/bar segmented toggle.
   Widget _modeBtn({
     required bool selected,
     required IconData icon,
@@ -233,7 +281,10 @@ class _InteractiveSplineChartState extends State<InteractiveSplineChart> {
   }
 }
 
+/// CustomPainter drawing grid lines, optional threshold, bars or Catmull-Rom
+/// spline area, active scrub crosshair, and clamped X-axis labels.
 class _SplineChartPainter extends CustomPainter {
+  /// Creates a `_SplineChartPainter` for the current chart state.
   const _SplineChartPainter({
     required this.points,
     required this.activeIndex,
@@ -254,8 +305,10 @@ class _SplineChartPainter extends CustomPainter {
   final String? thresholdLabel;
   final double? maxValueOverride;
 
+  /// Paints the chart grid, threshold line, bars or spline curve, and axis labels.
   @override
   void paint(Canvas canvas, Size size) {
+    // Compute inner plot box margins and auto-scaled Y-axis maximum.
     const padX = 20.0;
     const padTop = 14.0;
     const padBottom = 24.0;
@@ -270,6 +323,7 @@ class _SplineChartPainter extends CustomPainter {
     for (final p in points) {
       if (p.value > maxVal) maxVal = p.value;
     }
+    // Prevent division by zero when all values are 0.
     if (maxVal <= 0) maxVal = 1;
 
     // Grid lines
@@ -314,6 +368,7 @@ class _SplineChartPainter extends CustomPainter {
       }
     }
 
+    // Convert each data point into canvas pixel coordinates (centered if single point).
     final offsets = <Offset>[];
     for (int i = 0; i < points.length; i++) {
       final x = points.length == 1
@@ -324,6 +379,7 @@ class _SplineChartPainter extends CustomPainter {
     }
 
     if (barMode) {
+      // Bar mode: draw rounded vertical pillars, emphasizing the active index.
       final barW = (plotW / points.length - 10).clamp(12.0, 30.0);
       for (int i = 0; i < offsets.length; i++) {
         final active = i == activeIndex;
@@ -340,6 +396,7 @@ class _SplineChartPainter extends CustomPainter {
         canvas.drawRRect(rrect, paint);
       }
     } else if (offsets.isNotEmpty) {
+      // Spline mode: build a smooth Catmull-Rom cubic Bezier path across points.
       final linePath = Path()..moveTo(offsets.first.dx, offsets.first.dy);
       for (int i = 0; i < offsets.length - 1; i++) {
         final p0 = offsets[i > 0 ? i - 1 : 0];
@@ -357,6 +414,7 @@ class _SplineChartPainter extends CustomPainter {
         linePath.cubicTo(cp1.dx, cp1.dy, cp2.dx, cp2.dy, p2.dx, p2.dy);
       }
 
+      // Close curve down to baseline to paint a soft vertical gradient area fill.
       final areaPath = Path.from(linePath)
         ..lineTo(offsets.last.dx, baseY)
         ..lineTo(offsets.first.dx, baseY)
@@ -431,6 +489,7 @@ class _SplineChartPainter extends CustomPainter {
         ),
         textDirection: TextDirection.ltr,
       )..layout();
+      // Clamp label horizontally so edge ticks stay inside the canvas bounds.
       tp.paint(
         canvas,
         Offset(
@@ -441,6 +500,7 @@ class _SplineChartPainter extends CustomPainter {
     }
   }
 
+  /// Repaints only when the active point, chart mode, theme, or data changes.
   @override
   bool shouldRepaint(covariant _SplineChartPainter oldDelegate) {
     return oldDelegate.activeIndex != activeIndex ||

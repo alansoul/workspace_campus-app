@@ -1,3 +1,11 @@
+// ============================================================================
+// auth_api_service.dart
+// Purpose: Pure HTTP client wrapper for authentication, proof-of-work OTP
+//          challenges, university onboarding, campus linking, and error parsing.
+// Role in app: Network layer inside `features/auth/data`; consumed by
+//              `AuthRepository` and `AuthController` via `authApiServiceProvider`.
+// ============================================================================
+
 import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
@@ -6,6 +14,7 @@ import '../../../../core/constants/api_endpoints.dart';
 import '../../../../core/network/api_client.dart';
 import '../models/auth_models.dart';
 
+/// Riverpod provider supplying the `AuthApiService` wired to the shared `Dio` client.
 final authApiServiceProvider = Provider<AuthApiService>((ref) {
   return AuthApiService(ref.watch(apiClientProvider));
 });
@@ -14,10 +23,14 @@ final authApiServiceProvider = Provider<AuthApiService>((ref) {
 class AuthApiService {
   final Dio _dio;
 
+  /// Creates an `AuthApiService` using the configured `Dio` HTTP client.
   AuthApiService(this._dio);
 
+  /// Queries `/auth/resolve-domain` to check if an email/domain belongs to Gmail
+  /// or a registered campus tenant and returns safe account status flags.
   Future<Map<String, dynamic>> resolveDomain(String emailOrDomain) async {
     final normalized = emailOrDomain.trim().toLowerCase();
+    // Extract the domain portion when a full email is provided, or pass raw domain text.
     final domain =
         normalized.contains('@') ? normalized.split('@').last : normalized;
     final response = await _dio.get<Map<String, dynamic>>(
@@ -27,6 +40,7 @@ class AuthApiService {
     return response.data ?? <String, dynamic>{};
   }
 
+  /// Authenticates an existing user via email and password.
   Future<Map<String, dynamic>> login({
     required String email,
     required String password,
@@ -41,6 +55,8 @@ class AuthApiService {
     return response.data ?? <String, dynamic>{};
   }
 
+  /// Requests a 6-digit OTP code for `email` and `purpose`, solving a lightweight
+  /// proof-of-work challenge automatically when no web `turnstileToken` is supplied.
   Future<Map<String, dynamic>> requestOtp({
     required String email,
     required OtpPurpose purpose,
@@ -49,6 +65,8 @@ class AuthApiService {
     String? challengeToken;
     String? challengeSolution;
 
+    // Native mobile/desktop apps don't run Cloudflare Turnstile widgets, so we
+    // request a short SHA-256 proof-of-work challenge from the server instead.
     if (turnstileToken == null || turnstileToken.isEmpty) {
       final challengeResp =
           await _dio.get<Map<String, dynamic>>(ApiEndpoints.otpChallenge);
@@ -61,6 +79,7 @@ class AuthApiService {
       }
     }
 
+    // Send the OTP request with either the Turnstile token or the solved native challenge.
     final response = await _dio.post<Map<String, dynamic>>(
       ApiEndpoints.requestOtp,
       data: {
@@ -75,6 +94,8 @@ class AuthApiService {
     return response.data ?? <String, dynamic>{};
   }
 
+  /// Brute-forces a counter such that `sha256("$nonce:$counter")` starts with
+  /// `difficulty` leading zeroes (clamped 1..5 to bound mobile CPU work).
   static String _solveChallenge(String nonce, int difficulty) {
     final prefix = '0' * difficulty.clamp(1, 5);
     var counter = 0;
@@ -88,6 +109,7 @@ class AuthApiService {
     }
   }
 
+  /// Verifies a 6-digit `otp` code for `email` (optionally setting `fullName` on signup).
   Future<Map<String, dynamic>> verifyOtp({
     required String email,
     required String otp,
@@ -105,6 +127,7 @@ class AuthApiService {
     return response.data ?? <String, dynamic>{};
   }
 
+  /// Sets the initial account password after first-time OTP verification.
   Future<Map<String, dynamic>> setPassword({
     required String email,
     required String password,
@@ -122,6 +145,7 @@ class AuthApiService {
     return response.data ?? <String, dynamic>{};
   }
 
+  /// Completes a password reset using the verified `otp` and `newPassword`.
   Future<Map<String, dynamic>> resetPassword({
     required String email,
     required String otp,
@@ -138,6 +162,7 @@ class AuthApiService {
     return response.data ?? <String, dynamic>{};
   }
 
+  /// Requests a domain-verification OTP sent to a prospective university admin email.
   Future<Map<String, dynamic>> requestUniversityOtp({
     required String email,
     required String domain,
@@ -152,6 +177,7 @@ class AuthApiService {
     return response.data ?? <String, dynamic>{};
   }
 
+  /// Creates and claims a new university organisation workspace using `request`.
   Future<Map<String, dynamic>> claimUniversity(
     UniversityClaimRequest request,
   ) async {
@@ -162,11 +188,13 @@ class AuthApiService {
     return response.data ?? <String, dynamic>{};
   }
 
+  /// Fetches the authenticated user's profile from `/auth/me`.
   Future<Map<String, dynamic>?> getProfile() async {
     final response = await _dio.get<Map<String, dynamic>>(ApiEndpoints.me);
     return response.data;
   }
 
+  /// Updates editable profile fields (`fullName`, `bio`, `skills`, etc.) on `/auth/me`.
   Future<Map<String, dynamic>?> updateProfile(
     Map<String, dynamic> payload,
   ) async {
@@ -177,6 +205,7 @@ class AuthApiService {
     return response.data;
   }
 
+  /// Persists the user's active workspace mode (`FREELANCER`, `CLIENT`, etc.).
   Future<Map<String, dynamic>?> switchWorkspaceMode(String mode) async {
     final response = await _dio.post<Map<String, dynamic>>(
       ApiEndpoints.switchWorkspaceMode,
@@ -185,10 +214,12 @@ class AuthApiService {
     return response.data;
   }
 
+  /// Invalidates the current session on the server.
   Future<void> logout() async {
     await _dio.post<void>(ApiEndpoints.logout);
   }
 
+  /// Sends a verification OTP to link an institutional email to an existing account.
   Future<Map<String, dynamic>> requestLinkCampus(
     String institutionalEmail,
   ) async {
@@ -199,6 +230,7 @@ class AuthApiService {
     return response.data ?? <String, dynamic>{};
   }
 
+  /// Verifies the OTP and links `institutionalEmail` to the signed-in user.
   Future<Map<String, dynamic>> verifyLinkCampus({
     required String institutionalEmail,
     required String otp,
@@ -213,6 +245,7 @@ class AuthApiService {
     return response.data ?? <String, dynamic>{};
   }
 
+  /// Unlinks the user's secondary institutional campus email from their account.
   Future<Map<String, dynamic>> unlinkCampus() async {
     final response = await _dio.post<Map<String, dynamic>>(
       ApiEndpoints.campusUnlink,
@@ -220,6 +253,7 @@ class AuthApiService {
     return response.data ?? <String, dynamic>{};
   }
 
+  /// Returns all secondary email addresses linked to the current account.
   Future<Map<String, dynamic>> listLinkedEmails() async {
     final response = await _dio.get<Map<String, dynamic>>(
       ApiEndpoints.linkedEmails,
@@ -227,6 +261,7 @@ class AuthApiService {
     return response.data ?? <String, dynamic>{};
   }
 
+  /// Sends an OTP to attach an additional linked email address.
   Future<Map<String, dynamic>> requestAddLinkedEmail(String email) async {
     final response = await _dio.post<Map<String, dynamic>>(
       ApiEndpoints.linkedEmailsRequest,
@@ -235,6 +270,7 @@ class AuthApiService {
     return response.data ?? <String, dynamic>{};
   }
 
+  /// Confirms adding a linked email address using its 6-digit `otp`.
   Future<Map<String, dynamic>> verifyAddLinkedEmail({
     required String email,
     required String otp,
@@ -246,6 +282,7 @@ class AuthApiService {
     return response.data ?? <String, dynamic>{};
   }
 
+  /// Removes a previously linked email entry by its `emailId`.
   Future<Map<String, dynamic>> removeLinkedEmail(String emailId) async {
     final response = await _dio.delete<Map<String, dynamic>>(
       ApiEndpoints.removeLinkedEmail(emailId),
@@ -259,6 +296,7 @@ class AuthApiService {
     String fallback = 'Something went wrong. Please try again.',
   }) {
     if (error is DioException) {
+      // NestJS validation pipes may return `message` as either a List<String> or a String.
       final data = error.response?.data;
       if (data is Map<String, dynamic>) {
         final message = data['message'];
@@ -269,6 +307,7 @@ class AuthApiService {
           return message;
         }
       }
+      // Translate low-level timeout and offline Dio errors into user-friendly guidance.
       if (error.type == DioExceptionType.connectionTimeout ||
           error.type == DioExceptionType.receiveTimeout) {
         return 'Server is waking up or timed out. Please try again.';
@@ -277,6 +316,7 @@ class AuthApiService {
         return 'Unable to reach server. Check your internet connection.';
       }
     }
+    // Strip the redundant "Exception: " prefix from standard Dart exceptions.
     final text = error.toString().replaceFirst(RegExp(r'^Exception:\s*'), '');
     return text.trim().isEmpty ? fallback : text;
   }

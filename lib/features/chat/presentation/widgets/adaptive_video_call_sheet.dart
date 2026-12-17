@@ -1,3 +1,12 @@
+// ============================================================================
+// adaptive_video_call_sheet.dart
+// Purpose: Full-screen adaptive WebRTC/LiveKit call overlay and floating dock
+//          for 1-on-1, group video, audio-only, and screen-sharing calls.
+// Role in app: Connects to `ChatService` active call state and `RtcProviderAdapter`
+//              to manage LiveKit rooms, adaptive bandwidth profiles, hardware
+//              toggles (mobile camera flip/speakerphone), and responsive grids.
+// ============================================================================
+
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -9,14 +18,21 @@ import '../../data/models/chat_models.dart';
 import '../../data/services/chat_service.dart';
 import '../../data/services/rtc_provider_adapter.dart';
 
+/// Default microphone DSP settings shared across all adaptive call quality profiles.
 const _defaultAudioCapture = lk.AudioCaptureOptions(
   echoCancellation: true,
   noiseSuppression: true,
   autoGainControl: true,
 );
 
+/// Builds LiveKit `RoomOptions` tuned for the selected `CallNetworkProfile`.
+///
+/// Adjusts camera resolution, frame rate, max video bitrate, simulcast, and
+/// audio coding (`DTX`/`RED`) to match high-HD, balanced, low-bandwidth, or
+/// audio-only network conditions.
 lk.RoomOptions buildAdaptiveRoomOptions(CallNetworkProfile profile) {
   switch (profile) {
+    // High-HD preset: 1080p@30fps simulcast prioritizing resolution and stereo music audio.
     case CallNetworkProfile.highHd:
       return const lk.RoomOptions(
         adaptiveStream: true,
@@ -40,6 +56,7 @@ lk.RoomOptions buildAdaptiveRoomOptions(CallNetworkProfile profile) {
           encoding: lk.AudioEncoding.presetMusicStereo,
         ),
       );
+    // Low-bandwidth safe preset: 216p@15fps capped at 220 kbps, favoring steady framerate and speech audio.
     case CallNetworkProfile.lowBandwidth:
       return const lk.RoomOptions(
         adaptiveStream: true,
@@ -60,6 +77,7 @@ lk.RoomOptions buildAdaptiveRoomOptions(CallNetworkProfile profile) {
           encoding: lk.AudioEncoding.presetSpeech,
         ),
       );
+    // Audio-only preset: disables simulcast and limits fallback video bitrate while keeping speech RED/DTX active.
     case CallNetworkProfile.audioOnly:
       return const lk.RoomOptions(
         adaptiveStream: true,
@@ -80,6 +98,7 @@ lk.RoomOptions buildAdaptiveRoomOptions(CallNetworkProfile profile) {
           encoding: lk.AudioEncoding.presetSpeech,
         ),
       );
+    // Balanced / Auto default preset: 720p@24fps simulcast up to 1.2 Mbps with balanced degradation.
     case CallNetworkProfile.balanced:
     case CallNetworkProfile.auto:
       return const lk.RoomOptions(
@@ -107,36 +126,80 @@ lk.RoomOptions buildAdaptiveRoomOptions(CallNetworkProfile profile) {
   }
 }
 
+/// Full-screen overlay that connects to active LiveKit calls and renders adaptive
+/// video/audio stages, screen shares, participant rosters, and call controls.
 class AdaptiveCallOverlay extends StatefulWidget {
+  /// Chat service holding active call sessions, hold states, and network profiles.
   final ChatService chat;
 
+  /// Creates an `AdaptiveCallOverlay` bound to `chat`.
   const AdaptiveCallOverlay({super.key, required this.chat});
 
+  /// Creates the mutable state managing LiveKit room connections and UI layout.
   @override
   State<AdaptiveCallOverlay> createState() => _AdaptiveCallOverlayState();
 }
 
+/// State managing per-session LiveKit rooms, event listeners, media states, and stage layouts.
 class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
+  /// Active LiveKit `Room` instances keyed by call `sessionId`.
   final Map<String, lk.Room> _rooms = {};
+
+  /// LiveKit event listeners keyed by call `sessionId`, disposed on leave.
   final Map<String, lk.EventsListener<lk.RoomEvent>> _listeners = {};
+
+  /// Call session IDs currently in the middle of establishing a LiveKit connection.
   final Set<String> _connectingSessions = {};
+
+  /// Call session IDs currently attempting automatic WebRTC reconnection.
   final Set<String> _reconnectingSessions = {};
+
+  /// Fatal connection error messages keyed by `sessionId`.
   final Map<String, String> _sessionErrors = {};
+
+  /// Non-fatal hardware or permission warnings (e.g. mic blocked) keyed by `sessionId`.
   final Map<String, String> _sessionWarnings = {};
+
+  /// Latest measured local `ConnectionQuality` keyed by `sessionId`.
   final Map<String, lk.ConnectionQuality> _sessionQualities = {};
+
+  /// Consecutive poor-quality sample counters used to trigger auto-downgrade per `sessionId`.
   final Map<String, int> _poorSamplesBySession = {};
+
+  /// Tracks prior hold state per `sessionId` to detect resume transitions.
   final Map<String, bool> _wasHeldBySession = {};
+
+  /// Local microphone mute state tracked per `sessionId`.
   final Map<String, bool> _micMutedBySession = {};
+
+  /// Local camera off state tracked per `sessionId`.
   final Map<String, bool> _camOffBySession = {};
+
+  /// Local screen-sharing toggle state tracked per `sessionId`.
   final Map<String, bool> _screenShareBySession = {};
+
+  /// Whether the user forced multi-tile grid layout for each `sessionId`.
   final Map<String, bool> _forceGridBySession = {};
+
+  /// Feed ID manually pinned to the main spotlight stage per `sessionId`.
   final Map<String, String?> _pinnedFeedIdBySession = {};
+
+  /// Whether the 1-on-1 corner picture-in-picture feed is swapped with the main stage.
   final Map<String, bool> _swappedPipBySession = {};
+
+  /// Platform RTC adapter exposing capability and audio-processing diagnostics.
   final RtcProviderAdapter _rtcAdapter = createRtcProviderAdapter();
+
+  /// Tracks whether the front-facing camera is currently active on mobile devices.
   bool _frontCamera = true;
+
+  /// Tracks whether audio output is routed to speakerphone vs earpiece on mobile.
   bool _speakerphoneOn = true;
+
+  /// Whether the live WebRTC diagnostics bar is expanded at the top of the call.
   bool _showDiagnostics = false;
 
+  /// Detects Flutter widget test bindings so tests do not open real WebRTC sockets.
   bool get _isWidgetTest {
     try {
       return WidgetsBinding.instance.runtimeType.toString().contains('Test');
@@ -145,18 +208,22 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
     }
   }
 
+  /// Syncs LiveKit rooms with `widget.chat.activeCalls` when the overlay mounts.
   @override
   void initState() {
     super.initState();
     _syncRooms();
   }
 
+  /// Re-syncs LiveKit rooms whenever parent widget updates reflect call state changes.
   @override
   void didUpdateWidget(covariant AdaptiveCallOverlay oldWidget) {
     super.didUpdateWidget(oldWidget);
     _syncRooms();
   }
 
+  /// Reconciles live `Room` connections with `widget.chat.activeCalls`, connecting new
+  /// sessions, updating hold/audio-only state, and disposing ended calls.
   Future<void> _syncRooms() async {
     final activeEntries = widget.chat.activeCalls;
     final activeIds = activeEntries.map((c) => c.sessionId).toSet();
@@ -172,12 +239,14 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
     // Connect newly joined calls and sync hold / quality state across every live room
     for (final entry in activeEntries) {
       final sid = entry.sessionId;
+      // Sync hold/audio-only rules for sessions that already have a connected Room.
       final existingRoom = _rooms[sid];
       if (existingRoom != null) {
         _applyHoldAndAudioOnlyState(entry, existingRoom);
         continue;
       }
 
+      // Skip sessions already connecting, and bypass live room joins in tests or when credentials are absent.
       if (_connectingSessions.contains(sid)) continue;
       if (_isWidgetTest || entry.token == null || entry.serverUrl == null) {
         _camOffBySession.putIfAbsent(
@@ -189,6 +258,7 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
         continue;
       }
 
+      // Initialize local control defaults before opening the LiveKit room connection.
       _connectingSessions.add(sid);
       _sessionErrors.remove(sid);
       _camOffBySession[sid] =
@@ -197,6 +267,7 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
       _micMutedBySession[sid] = entry.isOnHold;
       if (mounted) setState(() {});
 
+      // Create the LiveKit Room with adaptive options and attach connection/track listeners.
       final room = lk.Room(
         roomOptions: buildAdaptiveRoomOptions(entry.networkProfile),
       );
@@ -248,6 +319,7 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
         ..on<lk.TrackUnmutedEvent>((_) {
           if (mounted) setState(() {});
         })
+        // Auto-downgrade from `auto` to `lowBandwidth` after 3 consecutive poor local quality samples.
         ..on<lk.ParticipantConnectionQualityUpdatedEvent>((ev) {
           if (ev.participant is lk.LocalParticipant && mounted) {
             setState(() => _sessionQualities[sid] = ev.connectionQuality);
@@ -271,9 +343,11 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
       _rooms[sid] = room;
       _listeners[sid] = listener;
 
+      // Connect to the LiveKit room and attempt to publish local mic/camera tracks.
       try {
         await room.connect(entry.serverUrl!, entry.token!);
         _connectingSessions.remove(sid);
+        // Re-read the latest entry in case hold/profile state changed while connecting.
         final latestEntry =
             widget.chat.activeCalls
                 .where((c) => c.sessionId == sid)
@@ -289,6 +363,7 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
         bool camEnabled = false;
         String? mediaWarning;
 
+        // Enable mic and camera independently so a blocked permission falls back to listen-only.
         if (shouldMic) {
           try {
             await room.localParticipant?.setMicrophoneEnabled(true);
@@ -319,6 +394,7 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
         _applyRemoteHoldAudio(latestEntry, room);
         if (mounted) setState(() {});
       } catch (e) {
+        // Record room connection error so the stage renders a clear failure message.
         _connectingSessions.remove(sid);
         if (mounted) {
           setState(() {
@@ -329,6 +405,7 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
     }
   }
 
+  /// Mutes or unmutes all remote participants' incoming audio tracks when `entry.isOnHold` changes.
   void _applyRemoteHoldAudio(ActiveLocalCallEntry entry, lk.Room room) {
     for (final remote in room.remoteParticipants.values) {
       for (final pub in remote.audioTrackPublications) {
@@ -341,6 +418,7 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
     }
   }
 
+  /// Enforces local mic/camera state when a call enters hold, resumes from hold, or switches to audio-only.
   void _applyHoldAndAudioOnlyState(ActiveLocalCallEntry entry, lk.Room room) {
     final lp = room.localParticipant;
     if (lp == null) return;
@@ -350,12 +428,14 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
 
     _applyRemoteHoldAudio(entry, room);
 
+    // Pause both local mic and camera while the session is placed on hold.
     if (entry.isOnHold) {
       unawaited(lp.setMicrophoneEnabled(false));
       unawaited(lp.setCameraEnabled(false));
       return;
     }
 
+    // When resuming from hold, restore the user's previous mic/cam preferences (unless audioOnly).
     if (wasHeld && !entry.isOnHold) {
       final restoreMic = !(_micMutedBySession[sid] ?? false);
       final restoreCam =
@@ -365,10 +445,12 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
       unawaited(lp.setMicrophoneEnabled(restoreMic));
       unawaited(lp.setCameraEnabled(restoreCam));
     } else if (entry.networkProfile == CallNetworkProfile.audioOnly) {
+      // Ensure camera stays off whenever the active network profile is audio-only.
       unawaited(lp.setCameraEnabled(false));
     }
   }
 
+  /// Cleans up all tracked state, event listeners, and LiveKit resources for `sessionId`.
   Future<void> _disposeSingleRoom(String sessionId) async {
     _connectingSessions.remove(sessionId);
     _sessionErrors.remove(sessionId);
@@ -389,6 +471,7 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
     }
   }
 
+  /// Disconnects and disposes every active LiveKit room held by this overlay.
   Future<void> _disposeAllRooms() async {
     final keys = _rooms.keys.toList();
     for (final sid in keys) {
@@ -396,12 +479,14 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
     }
   }
 
+  /// Releases all LiveKit rooms and listeners when the overlay leaves the widget tree.
   @override
   void dispose() {
     unawaited(_disposeAllRooms());
     super.dispose();
   }
 
+  /// Toggles the local microphone for `sessionId` and surfaces permission errors as warnings.
   Future<void> _toggleMic(String sessionId) async {
     final nextMuted = !(_micMutedBySession[sessionId] ?? false);
     try {
@@ -418,6 +503,7 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
     if (mounted) setState(() {});
   }
 
+  /// Toggles the local camera for `sessionId` and falls back to audio/listen mode if blocked.
   Future<void> _toggleCam(String sessionId) async {
     final nextOff = !(_camOffBySession[sessionId] ?? false);
     try {
@@ -432,6 +518,7 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
     if (mounted) setState(() {});
   }
 
+  /// Re-requests microphone (and camera if `wantsVideo` is true) after a permission warning.
   Future<void> _retryMediaPermissions(String sessionId, bool wantsVideo) async {
     final room = _rooms[sessionId];
     if (room?.localParticipant == null) return;
@@ -455,6 +542,7 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
     if (mounted) setState(() {});
   }
 
+  /// Optimistically toggles local screen sharing for `sessionId`, rolling back on failure/cancel.
   Future<void> _toggleScreenShare(String sessionId) async {
     final prev = _screenShareBySession[sessionId] ?? false;
     final next = !prev;
@@ -465,6 +553,7 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
         _sessionWarnings.remove(sessionId);
       }
     } catch (e) {
+      // Revert toggle if the OS/browser prompt was cancelled or screen capture is unsupported.
       if (mounted) {
         setState(() {
           _screenShareBySession[sessionId] = prev;
@@ -475,9 +564,11 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
     }
   }
 
+  /// Switches the active mobile camera track between front and back lenses.
   Future<void> _switchCamera(String sessionId) async {
     final lp = _rooms[sessionId]?.localParticipant;
     if (lp == null) return;
+    // Locate the published camera video track while ignoring any active screen-share track.
     final camPub =
         lp.videoTrackPublications
             .where((p) => p.source == lk.TrackSource.camera)
@@ -495,11 +586,14 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
     }
   }
 
+  /// Builds the full-screen call overlay whenever a call session is focused.
   @override
   Widget build(BuildContext context) {
     final focused = widget.chat.focusedCall;
+    // Render nothing when no active call is currently focused.
     if (focused == null) return const SizedBox.shrink();
 
+    // Pull live LiveKit room state and per-session UI flags for the focused call.
     final room = _rooms[focused.sessionId];
     final connecting = _connectingSessions.contains(focused.sessionId);
     final connectionError = _sessionErrors[focused.sessionId];
@@ -516,6 +610,7 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
     final remoteParticipants =
         room?.remoteParticipants.values.toList() ?? const [];
     final localParticipant = room?.localParticipant;
+    // Fall back to signaling metadata participant count until the LiveKit room connects.
     final sessionMeta = widget.chat.availableRemoteCalls
         .where((s) => s.id == focused.sessionId || s.roomName == focused.roomName)
         .firstOrNull;
@@ -524,6 +619,7 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
         : (sessionMeta != null && sessionMeta.activeParticipantCount > 1
               ? sessionMeta.activeParticipantCount
               : 1);
+    // Collect active screen shares and camera tiles into a unified feed list.
     final feeds = _collectRoomFeeds(
       entry: focused,
       local: localParticipant,
@@ -743,6 +839,7 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
                 ),
               ),
 
+              // Reconnecting banner shown while LiveKit negotiates ICE recovery.
               if (_reconnectingSessions.contains(focused.sessionId))
                 Container(
                   width: double.infinity,
@@ -776,6 +873,7 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
                   ),
                 ),
 
+              // Expandable RTC diagnostics strip (adapter kind, quality, profile, audio DSP flags).
               if (_showDiagnostics)
                 Container(
                   width: double.infinity,
@@ -889,6 +987,7 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
                   ),
                 ),
 
+              // On-hold notice banner with quick resume action.
               if (focused.isOnHold)
                 Container(
                   width: double.infinity,
@@ -924,6 +1023,7 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
                   ),
                 ),
 
+              // Non-fatal mic/camera permission warning banner with a one-tap retry action.
               if (mediaWarning != null)
                 Container(
                   width: double.infinity,
@@ -1030,6 +1130,7 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
                       active: !camOff,
                       onPressed: () => _toggleCam(focused.sessionId),
                     ),
+                    // Mobile-only hardware controls: camera flip and speakerphone/earpiece routing.
                     if (!kIsWeb &&
                         (defaultTargetPlatform == TargetPlatform.android ||
                             defaultTargetPlatform == TargetPlatform.iOS)) ...[
@@ -1100,9 +1201,11 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
     );
   }
 
+  /// Returns a stable key identifying `p` across rebuilds even before SID assignment.
   String _participantKey(lk.Participant p) =>
       p.sid.isNotEmpty ? p.sid : '${p.identity}_${p.hashCode}';
 
+  /// Resolves a user-friendly display name for `p`, falling back to `'You'` or `fallbackTitle`.
   String _participantDisplayName(
     lk.Participant p, {
     required String fallbackTitle,
@@ -1113,6 +1216,8 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
     return fallbackTitle.isNotEmpty ? fallbackTitle : 'Campus Peer';
   }
 
+  /// Collects all screen-share and camera feeds for local and remote participants, ordered
+  /// with screen shares first so presenters automatically take priority.
   List<_CallVideoFeed> _collectRoomFeeds({
     required ActiveLocalCallEntry entry,
     required lk.LocalParticipant? local,
@@ -1205,18 +1310,24 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
     ];
   }
 
+  /// Chooses which `_CallVideoFeed` occupies the main spotlight stage for `sessionId`.
+  ///
+  /// Honors manual pins first, then 1-on-1 PiP swap state, and otherwise falls back
+  /// to screen shares before remote/local cameras.
   _CallVideoFeed? _resolveSpotlightFeed({
     required String sessionId,
     required List<_CallVideoFeed> feeds,
     required bool swappedDirect,
   }) {
     if (feeds.isEmpty) return null;
+    // Prefer a feed explicitly pinned by the user if it is still active.
     final pinnedId = _pinnedFeedIdBySession[sessionId];
     if (pinnedId != null) {
       final pinned = feeds.where((f) => f.id == pinnedId).firstOrNull;
       if (pinned != null) return pinned;
     }
 
+    // In 1-on-1 calls without screen sharing, allow swapping local camera into main stage.
     final hasAnyScreenShare = feeds.any((f) => f.isScreenShare);
     if (!hasAnyScreenShare && swappedDirect && feeds.length <= 2) {
       final localCam = feeds.where((f) => f.isLocal).firstOrNull;
@@ -1231,12 +1342,15 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
         feeds.firstOrNull;
   }
 
+  /// Builds the main call layout: waiting avatar, responsive multi-tile grid,
+  /// 1-on-1 cinema stage with swappable PiP, or spotlight + horizontal filmstrip.
   Widget _buildAdaptiveStage({
     required ActiveLocalCallEntry entry,
     required List<_CallVideoFeed> feeds,
     required List<lk.RemoteParticipant> remotes,
     required bool forceGrid,
   }) {
+    // Empty waiting state shown before local or remote participant tracks are ready.
     if (feeds.isEmpty) {
       return Center(
         child: Padding(
@@ -1274,6 +1388,7 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
       );
     }
 
+    // Switch to grid view when explicitly toggled or for multi-person group calls without screen share.
     final hasScreenShare = feeds.any((f) => f.isScreenShare);
     final showGrid =
         forceGrid || (!entry.isDirect && !hasScreenShare && feeds.length > 1);
@@ -1632,6 +1747,8 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
     );
   }
 
+  /// Renders a live LiveKit video track (`contain` for screen shares, `cover` for cameras)
+  /// or an avatar initial placeholder with `emptyHint` when video is unavailable.
   Widget _buildFeedCanvas(_CallVideoFeed feed, {required String emptyHint}) {
     if (feed.track != null) {
       return lk.VideoTrackRenderer(
@@ -1674,9 +1791,11 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
     );
   }
 
+  /// Builds a responsive grid of participant camera/screen-share tiles that pin to stage on tap.
   Widget _buildFeedsGrid(String sessionId, List<_CallVideoFeed> feeds) {
     return LayoutBuilder(
       builder: (context, constraints) {
+        // Responsive column breakpoints: 3 cols on wide desktop (>= 900), 2 on tablet/phone (>= 320), 1 if narrower.
         final cols = constraints.maxWidth >= 900
             ? 3
             : (constraints.maxWidth >= 320 ? 2 : 1);
@@ -1686,6 +1805,7 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
             crossAxisCount: cols,
             crossAxisSpacing: 10,
             mainAxisSpacing: 10,
+            // Use slightly taller tiles on narrow mobile screens (< 500px) and 4:3 elsewhere.
             childAspectRatio: constraints.maxWidth < 500 ? 0.95 : 4 / 3,
           ),
           itemCount: feeds.length,
@@ -1828,6 +1948,8 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
     );
   }
 
+  /// Opens a modal bottom sheet listing active call participants, mic/cam/screen states,
+  /// and quick actions to pin any participant's camera or shared screen onto the spotlight stage.
   Future<void> _openParticipantsSheet(
     BuildContext context, {
     required ActiveLocalCallEntry entry,
@@ -1838,6 +1960,7 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
   }) async {
     final screenFeeds = feeds.where((f) => f.isScreenShare).toList();
     final participants = <lk.Participant>[?local, ...remotes];
+    // Cap sheet height at 72% of viewport so the stage remains partially hinted behind it.
     final maxH = MediaQuery.of(context).size.height * 0.72;
 
     await showModalBottomSheet<void>(
@@ -2144,19 +2267,42 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
   }
 }
 
+/// Immutable view-model describing a single renderable video or screen-share tile in a call.
 class _CallVideoFeed {
+  /// Unique feed identifier (`participantKey::cam` or `participantKey::screen::sid`).
   final String id;
+
+  /// Stable participant key linking camera and screen feeds for the same participant.
   final String participantId;
+
+  /// Underlying LiveKit participant reference.
   final lk.Participant participant;
+
+  /// Live video track to render, or `null` when camera is muted/off.
   final lk.VideoTrack? track;
+
+  /// Whether this feed represents a screen-share publication rather than a camera.
   final bool isScreenShare;
+
+  /// Whether this feed belongs to the local device user.
   final bool isLocal;
+
+  /// Display name used for avatar fallback initials and labels.
   final String displayName;
+
+  /// Formatted pill label (e.g. `"Your Screen"` or `"Alice (You)"`).
   final String label;
+
+  /// Whether the participant's microphone is currently unmuted.
   final bool isMicEnabled;
+
+  /// Whether the participant's camera is currently active.
   final bool isCamEnabled;
+
+  /// Whether LiveKit currently detects active speech from this participant.
   final bool isSpeaking;
 
+  /// Creates a `_CallVideoFeed` descriptor for stage, filmstrip, and grid rendering.
   const _CallVideoFeed({
     required this.id,
     required this.participantId,
@@ -2172,17 +2318,25 @@ class _CallVideoFeed {
   });
 }
 
+/// Compact icon-plus-label badge showing mic, camera, or screen-share status in the roster sheet.
 class _RosterStatusBadge extends StatelessWidget {
+  /// Status icon displayed at the leading edge of the badge.
   final IconData icon;
+
+  /// Short status text (e.g. `'Mic On'`, `'Muted'`, `'Sharing Screen'`).
   final String label;
+
+  /// Foreground tint color applied to both `icon` and `label`.
   final Color color;
 
+  /// Creates a `_RosterStatusBadge` indicator.
   const _RosterStatusBadge({
     required this.icon,
     required this.label,
     required this.color,
   });
 
+  /// Builds the horizontal status icon and label row.
   @override
   Widget build(BuildContext context) {
     return Row(
@@ -2203,14 +2357,19 @@ class _RosterStatusBadge extends StatelessWidget {
   }
 }
 
+/// Compact floating pill shown in the bottom-right corner when the active call overlay is minimized.
 class FloatingCallDock extends StatelessWidget {
+  /// Chat service providing focused call state, active call count, and restore/leave actions.
   final ChatService chat;
 
+  /// Creates a `FloatingCallDock` bound to `chat`.
   const FloatingCallDock({super.key, required this.chat});
 
+  /// Builds the floating call pill when a call is active and `chat.isCallMinimized` is true.
   @override
   Widget build(BuildContext context) {
     final focused = chat.focusedCall;
+    // Hide the dock unless an active call exists and the full-screen overlay is minimized.
     if (focused == null || !chat.isCallMinimized) {
       return const SizedBox.shrink();
     }
@@ -2231,6 +2390,7 @@ class FloatingCallDock extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
+              // Status dot: amber while held, green when live.
               Container(
                 width: 9,
                 height: 9,
@@ -2248,6 +2408,7 @@ class FloatingCallDock extends StatelessWidget {
                   fontSize: 12.5,
                 ),
               ),
+              // Show a `+N` counter pill when additional background calls are also active.
               if (chat.activeCalls.length > 1) ...[
                 const SizedBox(width: 6),
                 Container(
@@ -2293,14 +2454,27 @@ class FloatingCallDock extends StatelessWidget {
   }
 }
 
+/// Pill-shaped control button used in the call overlay's bottom control deck.
 class _CallActionButton extends StatelessWidget {
+  /// Icon representing the call action (mute, camera, share, hold, leave, etc.).
   final IconData icon;
+
+  /// Short label displayed next to `icon`.
   final String label;
+
+  /// Whether the toggle control is currently in its active/enabled state.
   final bool active;
+
+  /// Whether the button should stand out with accent emerald highlight (e.g. active screen share).
   final bool highlight;
+
+  /// Whether the action ends/leaves the call and should use destructive error styling.
   final bool destructive;
+
+  /// Callback invoked when the user taps this control button.
   final VoidCallback onPressed;
 
+  /// Creates a `_CallActionButton` for the call control deck.
   const _CallActionButton({
     required this.icon,
     required this.label,
@@ -2310,8 +2484,10 @@ class _CallActionButton extends StatelessWidget {
     required this.onPressed,
   });
 
+  /// Builds the pill-styled action button with state-based background color priority.
   @override
   Widget build(BuildContext context) {
+    // Background color priority: destructive > highlighted > active > muted/inactive.
     final bg = destructive
         ? AppColors.error
         : (highlight

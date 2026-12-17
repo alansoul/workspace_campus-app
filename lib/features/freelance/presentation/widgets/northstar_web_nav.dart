@@ -1,7 +1,18 @@
+// ============================================================================
+// northstar_web_nav.dart
+// Purpose: Defines the navigation data models and role-aware sidebar builder
+//   for the desktop/web layout of the Northstar freelance workspace.
+// Role in app: Consumed by the freelance hub's wide-screen sidebar navigation
+//   to mirror the web app's grouped menu structure across Marketplace,
+//   Client, Agency, Admin, and Freelancer modes.
+// ============================================================================
+
 import 'package:flutter/material.dart';
 import '../../data/services/freelance_service.dart';
 
+/// Represents a single clickable entry in the wide-screen Northstar sidebar.
 class NorthstarSidebarItem {
+  /// Creates a `NorthstarSidebarItem` describing a target tab and optional sub-route flags.
   const NorthstarSidebarItem({
     required this.id,
     required this.label,
@@ -16,34 +27,66 @@ class NorthstarSidebarItem {
     this.isMarketplaceView = false,
   });
 
+  /// Unique identifier used to track the active/selected sidebar item.
   final String id;
+
+  /// Display text shown beside `icon` in the sidebar.
   final String label;
+
+  /// Leading icon rendered for this navigation item.
   final IconData icon;
+
+  /// Optional pill badge text (for example live counts or `'3-TIER'`).
   final String? badge;
+
+  /// Primary tab index in the freelance hub scaffold.
   final int tab;
+
+  /// Optional sub-tab index when routing into the v2 Services/Studio view (`tab == 9`).
   final int? v2SubTab;
+
+  /// Optional sub-tab index when routing into the Wallet & Billing view (`tab == 3`).
   final int? walletSubTab;
+
+  /// Optional filter flag forwarded to job/saved-item views (`true` = saved only).
   final bool? savedOnly;
+
+  /// Whether selecting this item should focus the contract messages/workroom view.
   final bool isMessages;
+
+  /// Whether selecting this item should open the "Post a Project" modal/flow.
   final bool isPostProject;
+
+  /// Whether this item belongs to the public Marketplace Discovery view.
   final bool isMarketplaceView;
 }
 
+/// Groups related `NorthstarSidebarItem` entries under an uppercase section `heading`.
 class NorthstarSidebarGroup {
+  /// Creates a `NorthstarSidebarGroup` with a section `heading` and `items` list.
   const NorthstarSidebarGroup({
     required this.heading,
     required this.items,
   });
 
+  /// Section title displayed above the group's items.
   final String heading;
+
+  /// Ordered navigation entries belonging to this section.
   final List<NorthstarSidebarItem> items;
 }
 
+/// Builds the sidebar navigation groups for the current workspace mode.
+///
+/// When `isMarketplaceView` is `true`, returns the public Marketplace Discovery
+/// menu regardless of role; otherwise switches on `service.activeWorkspaceMode`
+/// (`CLIENT`, `AGENCY`, `ADMIN`, or the default Freelancer workspace).
 List<NorthstarSidebarGroup> buildWebParitySidebarGroups({
   required FreelanceService service,
   required bool isMarketplaceView,
   required bool isAdmin,
 }) {
+  // Public marketplace browsing view overrides role-specific workspace menus.
   if (isMarketplaceView) {
     return [
       NorthstarSidebarGroup(
@@ -91,6 +134,7 @@ List<NorthstarSidebarGroup> buildWebParitySidebarGroups({
             id: 'mkt_saved',
             label: 'Saved Items',
             icon: Icons.bookmark_border_rounded,
+            // Show live saved-job count badge only when at least one job is saved.
             badge: service.savedJobIds.isNotEmpty
                 ? '${service.savedJobIds.length}'
                 : null,
@@ -103,7 +147,9 @@ List<NorthstarSidebarGroup> buildWebParitySidebarGroups({
     ];
   }
 
+  // Build role-specific sidebar sections based on the active workspace persona.
   switch (service.activeWorkspaceMode) {
+    // Client mode: hiring, managing posted briefs, purchases, contracts, and billing.
     case 'CLIENT':
       return [
         const NorthstarSidebarGroup(
@@ -267,6 +313,7 @@ List<NorthstarSidebarGroup> buildWebParitySidebarGroups({
         ),
       ];
 
+    // Agency mode: multi-member studio overview, contracts, revenue splits, and chat.
     case 'AGENCY':
       return [
         NorthstarSidebarGroup(
@@ -305,6 +352,7 @@ List<NorthstarSidebarGroup> buildWebParitySidebarGroups({
         ),
       ];
 
+    // Admin mode: platform governance & moderation console.
     case 'ADMIN':
       return [
         const NorthstarSidebarGroup(
@@ -320,6 +368,7 @@ List<NorthstarSidebarGroup> buildWebParitySidebarGroups({
         ),
       ];
 
+    // Default (Freelancer mode): job discovery, seller studio, active work, payouts, and profile.
     default:
       return [
         const NorthstarSidebarGroup(

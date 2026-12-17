@@ -1,8 +1,20 @@
+// ============================================================================
+// admin_marketplace_work_tab.dart
+// Purpose: Manages marketplace moderation (jobs, services, reviews, portfolios),
+//          skill categories, contract milestone inspection, support tickets,
+//          and content abuse reports.
+// Role in app: Rendered by `AdminConsoleView` for section 5 (`Marketplace & Work`),
+//              invoking catalog and support mutations on `AdminService`.
+// ============================================================================
+
 import 'package:flutter/material.dart';
 import '../../data/services/admin_service.dart';
 import 'admin_ui_kit.dart';
 
+/// Tab widget for moderating marketplace catalog entities, inspecting
+/// contracts, and resolving support tickets or abuse reports.
 class AdminMarketplaceWorkTab extends StatefulWidget {
+  /// Creates an `AdminMarketplaceWorkTab`.
   const AdminMarketplaceWorkTab({
     super.key,
     required this.admin,
@@ -10,18 +22,27 @@ class AdminMarketplaceWorkTab extends StatefulWidget {
     required this.onNotify,
   });
 
+  /// Shared admin service storing marketplace, contract, and support lists.
   final AdminService admin;
+
+  /// Signed-in administrator role used to gate category creation/editing.
   final String actorRole;
+
+  /// Callback to display status or error feedback in the parent snackbar.
   final ValueChanged<String> onNotify;
 
+  /// Creates the state holding the active sub-tab index and modal helpers.
   @override
   State<AdminMarketplaceWorkTab> createState() => _AdminMarketplaceWorkTabState();
 }
 
+/// Manages sub-tab navigation, moderation prompts, and category/contract dialogs.
 class _AdminMarketplaceWorkTabState extends State<AdminMarketplaceWorkTab> {
   int _subTab = 0; // 0: Jobs/Services, 1: Reviews/Portfolios, 2: Categories, 3: Contracts, 4: Tickets/Reports
 
+  /// Prompts for an audit reason and toggles moderation state for an entity.
   Future<void> _moderate(String type, String id, bool currentlyModerated) async {
+    // Flip between hiding (`MODERATE`) and un-hiding (`RESTORE`) the item.
     final action = currentlyModerated ? 'RESTORE' : 'MODERATE';
     final reason = await showAdminReasonPrompt(
       context,
@@ -39,6 +60,7 @@ class _AdminMarketplaceWorkTabState extends State<AdminMarketplaceWorkTab> {
     widget.onNotify(err ?? '$type $action completed.');
   }
 
+  /// Opens a modal form to create or update a marketplace skill category.
   Future<void> _openCreateCategoryDialog() async {
     final nameCtrl = TextEditingController();
     final descCtrl = TextEditingController();
@@ -83,6 +105,7 @@ class _AdminMarketplaceWorkTabState extends State<AdminMarketplaceWorkTab> {
           FilledButton(
             onPressed: () async {
               if (nameCtrl.text.trim().isEmpty) return;
+              // Parse comma-separated skill tags into a cleaned non-empty list.
               final skills = skillsCtrl.text
                   .split(',')
                   .map((s) => s.trim())
@@ -101,11 +124,13 @@ class _AdminMarketplaceWorkTabState extends State<AdminMarketplaceWorkTab> {
         ],
       ),
     );
+    // Dispose dialog text controllers once the modal closes.
     nameCtrl.dispose();
     descCtrl.dispose();
     skillsCtrl.dispose();
   }
 
+  /// Builds the sub-tab chips and the active moderation/work queue view.
   @override
   Widget build(BuildContext context) {
     final admin = widget.admin;
@@ -115,6 +140,7 @@ class _AdminMarketplaceWorkTabState extends State<AdminMarketplaceWorkTab> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        // Sub-tab selector chips that trigger a refresh for the chosen view.
         Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -168,6 +194,7 @@ class _AdminMarketplaceWorkTabState extends State<AdminMarketplaceWorkTab> {
           ],
         ),
         const SizedBox(height: 12),
+        // Sub-tab 0: Project Jobs and Service Packages with moderate/restore buttons.
         if (_subTab == 0) ...[
           Text('Project Jobs (${admin.adminJobs.length})',
               style: TextStyle(fontWeight: FontWeight.w800, color: ink)),
@@ -238,6 +265,7 @@ class _AdminMarketplaceWorkTabState extends State<AdminMarketplaceWorkTab> {
                 ),
               );
             }),
+        // Sub-tab 1: Freelancer Reviews and Portfolio Showcase items moderation.
         ] else if (_subTab == 1) ...[
           Text('Reviews (${admin.adminReviews.length})',
               style: TextStyle(fontWeight: FontWeight.w800, color: ink)),
@@ -291,6 +319,7 @@ class _AdminMarketplaceWorkTabState extends State<AdminMarketplaceWorkTab> {
               ),
             );
           }),
+        // Sub-tab 2: Marketplace categories list with staff-only upsert button.
         ] else if (_subTab == 2) ...[
           if (AdminService.canManageStaff(widget.actorRole))
             Padding(
@@ -314,6 +343,7 @@ class _AdminMarketplaceWorkTabState extends State<AdminMarketplaceWorkTab> {
                   ],
                 ),
               )),
+        // Sub-tab 3: Active/historical contracts with modal milestone inspection.
         ] else if (_subTab == 3) ...[
           if (admin.adminContracts.isEmpty)
             AdminCard(
@@ -346,6 +376,7 @@ class _AdminMarketplaceWorkTabState extends State<AdminMarketplaceWorkTab> {
                     const SizedBox(width: 8),
                     TextButton(
                       onPressed: () async {
+                        // Fetch full contract details and verify context before opening dialog.
                         final detail = await admin
                             .fetchContractDetail((c['id'] ?? '').toString());
                         if (!context.mounted || detail == null) return;
@@ -392,6 +423,7 @@ class _AdminMarketplaceWorkTabState extends State<AdminMarketplaceWorkTab> {
                 ),
               );
             }),
+        // Sub-tab 4: Support Tickets triage and Content Abuse Report resolution.
         ] else ...[
           Text('Support Tickets (${admin.supportTickets.length})',
               style: TextStyle(fontWeight: FontWeight.w800, color: ink)),

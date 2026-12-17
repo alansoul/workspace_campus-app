@@ -1,3 +1,13 @@
+// ============================================================================
+// freelance_service.dart
+// Purpose: Central Riverpod `ChangeNotifier` state store and REST API client
+//   for the Freelance Hub (campus gigs, marketplace jobs, proposals, escrow
+//   contracts, milestones, payouts, talent discovery, profiles, and agencies).
+// Role in app: Exposed via `freelanceServiceProvider` and consumed across
+//   dashboard mode switchers and freelance/client/agency UI screens, using
+//   `apiClientProvider` (`Dio`) to sync with `ApiEndpoints`.
+// ============================================================================
+
 import 'package:dio/dio.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,12 +16,16 @@ import '../../../../core/constants/api_endpoints.dart';
 import '../../../../core/network/api_client.dart';
 import '../models/freelance_models.dart';
 
+/// Riverpod provider exposing the shared `FreelanceService` instance backed
+/// by `apiClientProvider`.
 final freelanceServiceProvider = ChangeNotifierProvider<FreelanceService>((
   ref,
 ) {
   return FreelanceService(dio: ref.watch(apiClientProvider));
 });
 
+/// Holds client-side freelance marketplace state and dispatches authenticated
+/// REST calls for gigs, jobs, proposals, milestones, escrow, payouts, and orgs.
 class FreelanceService extends ChangeNotifier {
   final Dio dio;
   bool _disposed = false;
@@ -47,12 +61,16 @@ class FreelanceService extends ChangeNotifier {
   bool isLoadingGigs = false;
   String? errorMessage;
 
+  /// Creates the service and triggers an initial data load when `autoInit` is
+  /// true outside widget test bindings.
   FreelanceService({required this.dio, bool autoInit = true}) {
     if (autoInit && !_isWidgetTestEnvironment()) {
       fetchGigs();
     }
   }
 
+  /// Returns true when running inside `flutter_test` so constructors do not
+  /// fire live network requests during widget tests.
   static bool _isWidgetTestEnvironment() {
     try {
       return WidgetsBinding.instance.runtimeType.toString().contains('Test');
@@ -61,8 +79,13 @@ class FreelanceService extends ChangeNotifier {
     }
   }
 
+  /// Reloads all freelance marketplace data without toggling loading indicators.
   Future<void> refreshSilently() => fetchGigs(silent: true);
 
+  /// Fetches gigs, contracts, jobs, proposals, finance balances, agencies,
+  /// talent lists, analytics, reviews, and profile metadata in parallel.
+  ///
+  /// When `silent` is false, sets `isLoadingGigs` and clears `errorMessage`.
   Future<void> fetchGigs({bool silent = false}) async {
     if (!silent) {
       isLoadingGigs = true;
@@ -71,8 +94,10 @@ class FreelanceService extends ChangeNotifier {
     }
 
     try {
+      // Fallback empty response so one failing endpoint does not abort the batch.
       Response<dynamic> safeResponse() =>
           Response<dynamic>(requestOptions: RequestOptions());
+      // Execute all dashboard reads concurrently to minimize load latency.
       final results = await Future.wait([
         dio.get<dynamic>(ApiEndpoints.gigs).catchError((_) => safeResponse()),
         dio
@@ -114,6 +139,7 @@ class FreelanceService extends ChangeNotifier {
             .catchError((_) => safeResponse()),
       ]);
 
+      // Parse each parallel response slot defensively before updating state.
       final gigsData = results[0].data;
       if (gigsData is List) {
         gigs = gigsData
@@ -172,6 +198,7 @@ class FreelanceService extends ChangeNotifier {
         organizations = orgData.whereType<Map<String, dynamic>>().toList();
       }
 
+      // Preselect the first posted job so client proposal tabs stay populated.
       final myJobsData = results[6].data;
       if (myJobsData is Map<String, dynamic> && myJobsData['items'] is List) {
         myJobs = (myJobsData['items'] as List)
@@ -248,22 +275,29 @@ class FreelanceService extends ChangeNotifier {
         }
       }
 
+      // Load proposals for whichever job is currently selected in the console.
       if (selectedJobId != null) {
         await fetchJobProposals(selectedJobId!);
       }
     } catch (_) {
       errorMessage = 'Could not load live marketplace data right now.';
     } finally {
+      // Always clear loading spinner and notify listeners even on failure.
       isLoadingGigs = false;
       _safeNotify();
     }
   }
 
+  /// Switches the active workspace role (`FREELANCER`, `CLIENT`, `AGENCY`, or
+  /// `ADMIN`) on the server and updates `activeWorkspaceMode`.
+  ///
+  /// Returns `null` on success or a user-facing error message on failure.
   Future<String?> switchWorkspaceMode(
     String mode, {
     String? organizationId,
   }) async {
     try {
+      // Default to the user's first agency when switching to AGENCY without an ID.
       final resolvedOrgId =
           organizationId ??
           (mode == 'AGENCY' && organizations.isNotEmpty
@@ -286,6 +320,10 @@ class FreelanceService extends ChangeNotifier {
     }
   }
 
+  /// Submits a freelancer proposal for marketplace job `jobId`.
+  ///
+  /// Converts `bidRupees` (clamped to at least 10) into minor currency units
+  /// (paise) and refreshes marketplace state on success.
   Future<String?> submitJobProposal({
     required String jobId,
     required int bidRupees,
@@ -313,6 +351,9 @@ class FreelanceService extends ChangeNotifier {
     }
   }
 
+  /// Publishes a new client milestone project brief to the marketplace.
+  ///
+  /// Converts rupee min/max budgets to minor currency units (`* 100`).
   Future<String?> publishMarketplaceJob({
     required String title,
     required String description,
@@ -347,16 +388,20 @@ class FreelanceService extends ChangeNotifier {
     }
   }
 
+  /// Funds `milestoneId` escrow via a two-step sandbox flow: creates a payment
+  /// order with `provider` and immediately triggers sandbox capture if present.
   Future<String?> fundMilestoneSandbox(
     String milestoneId,
     String provider,
   ) async {
     try {
+      // Step 1: Create the escrow funding order on the backend.
       final orderRes = await dio.post<dynamic>(
         ApiEndpoints.milestoneFundOrder(milestoneId),
         data: {'provider': provider},
       );
       final data = orderRes.data;
+      // Step 2: Auto-capture the sandbox payment when an order payment ID exists.
       if (data is Map<String, dynamic> &&
           data['payment'] is Map<String, dynamic>) {
         final paymentId =
@@ -374,6 +419,8 @@ class FreelanceService extends ChangeNotifier {
     }
   }
 
+  /// Uploads a deliverable file from `filePath` as multipart form data and
+  /// returns the uploaded file metadata map, or `null` on failure.
   Future<Map<String, dynamic>?> uploadFreelanceFile(
     String filePath,
     String fileName,
@@ -392,6 +439,7 @@ class FreelanceService extends ChangeNotifier {
     }
   }
 
+  /// Submits milestone work `notes` and optional `fileRefs` for `milestoneId`.
   Future<String?> submitMilestoneDeliverable(
     String milestoneId,
     String notes, {
@@ -417,6 +465,8 @@ class FreelanceService extends ChangeNotifier {
     }
   }
 
+  /// Records a client review `decision` (e.g. approve or request changes)
+  /// with optional `feedback` on `milestoneId`.
   Future<String?> reviewMilestoneDeliverable(
     String milestoneId,
     String decision, {
@@ -443,6 +493,7 @@ class FreelanceService extends ChangeNotifier {
     }
   }
 
+  /// Releases funded escrow payout for an approved `milestoneId`.
   Future<String?> releaseMilestonePayout(String milestoneId) async {
     try {
       await dio.post<dynamic>(ApiEndpoints.milestoneRelease(milestoneId));
@@ -453,6 +504,7 @@ class FreelanceService extends ChangeNotifier {
     }
   }
 
+  /// Links a sandbox Razorpay Route beneficiary payout account (`externalAccountId`).
   Future<String?> registerSandboxPayoutAccount(String externalAccountId) async {
     try {
       await dio.post<dynamic>(
@@ -470,7 +522,10 @@ class FreelanceService extends ChangeNotifier {
     }
   }
 
+  /// Requests a payout withdrawal of `amountRupees` to the primary linked
+  /// provider account, converting rupees to minor units (`* 100`).
   Future<String?> requestWithdrawal(int amountRupees) async {
+    // Guard against withdrawing before a payout account has been registered.
     final accId = financeSummary.primaryProviderAccountId;
     if (accId == null) {
       return 'Link a payout account first.';
@@ -496,6 +551,7 @@ class FreelanceService extends ChangeNotifier {
     }
   }
 
+  /// Submits a proposal on a campus gig (`gigId`) with `bidAmount` clamped to >= 50.
   Future<String?> submitProposal({
     required String gigId,
     required int bidAmount,
@@ -523,6 +579,7 @@ class FreelanceService extends ChangeNotifier {
     }
   }
 
+  /// Accepts `proposalId` on campus gig `gigId`, locking funds into escrow.
   Future<String?> acceptProposal(String gigId, String proposalId) async {
     try {
       await dio.post<dynamic>(ApiEndpoints.acceptProposal(gigId, proposalId));
@@ -538,6 +595,8 @@ class FreelanceService extends ChangeNotifier {
     }
   }
 
+  /// Releases a campus gig escrow record (`escrowId`) and refreshes local state
+  /// even if the request fails so the UI stays consistent with the server.
   Future<void> releaseDbEscrow(String escrowId) async {
     try {
       await dio.patch<dynamic>(ApiEndpoints.releaseEscrow(escrowId));
@@ -547,6 +606,7 @@ class FreelanceService extends ChangeNotifier {
     }
   }
 
+  /// Creates a new campus gig (`budget` clamped to >= 50) and prepends it to `gigs`.
   Future<String?> postGig({
     required String title,
     required String description,
@@ -567,6 +627,7 @@ class FreelanceService extends ChangeNotifier {
         final created = CampusGigModel.fromJson(
           res.data as Map<String, dynamic>,
         );
+        // Prepend immediately so the newly posted gig appears at the top.
         gigs = [created, ...gigs];
         _safeNotify();
         return null;
@@ -582,12 +643,15 @@ class FreelanceService extends ChangeNotifier {
     }
   }
 
+  /// Notifies listeners only while this service has not been disposed.
   void _safeNotify() {
     if (!_disposed) {
       notifyListeners();
     }
   }
 
+  /// Extracts a readable backend `message` (string or list of validation
+  /// errors) from a `DioException`, or returns `fallback` if unavailable.
   String _extractDioError(Object e, String fallback) {
     if (e is DioException && e.response?.data is Map) {
       final msg = (e.response!.data as Map)['message'];
@@ -599,6 +663,7 @@ class FreelanceService extends ChangeNotifier {
     return fallback;
   }
 
+  /// Updates the lifecycle `status` of marketplace job `jobId`.
   Future<String?> updateJobStatus(String jobId, String status) async {
     try {
       await dio.patch<dynamic>(
@@ -612,6 +677,7 @@ class FreelanceService extends ChangeNotifier {
     }
   }
 
+  /// Loads all proposals submitted to `jobId` into `selectedJobProposals`.
   Future<void> fetchJobProposals(String jobId) async {
     selectedJobId = jobId;
     try {
@@ -625,11 +691,14 @@ class FreelanceService extends ChangeNotifier {
         selectedJobProposals = const [];
       }
     } catch (_) {
+      // Clear stale proposals if the fetch fails.
       selectedJobProposals = const [];
     }
     _safeNotify();
   }
 
+  /// Updates a proposal's review `status` (e.g. shortlisted/rejected) and
+  /// refreshes `selectedJobProposals`.
   Future<String?> updateProposalStatus(String proposalId, String status) async {
     try {
       await dio.patch<dynamic>(
@@ -645,6 +714,7 @@ class FreelanceService extends ChangeNotifier {
     }
   }
 
+  /// Accepts marketplace proposal `proposalId` and converts it into an active contract.
   Future<String?> acceptJobProposal(String proposalId) async {
     try {
       await dio.post<dynamic>(
@@ -658,6 +728,7 @@ class FreelanceService extends ChangeNotifier {
     }
   }
 
+  /// Toggles bookmark state for marketplace job `jobId` and updates `savedJobIds`.
   Future<String?> toggleSaveJob(String jobId) async {
     final alreadySaved = savedJobIds.contains(jobId);
     try {
@@ -675,6 +746,7 @@ class FreelanceService extends ChangeNotifier {
     }
   }
 
+  /// Adds or removes talent `userId` from the client's saved shortlist with an optional `note`.
   Future<String?> toggleSaveTalent(String userId, {String? note}) async {
     final alreadySaved = savedTalentUserIds.contains(userId);
     try {
@@ -695,6 +767,7 @@ class FreelanceService extends ChangeNotifier {
     }
   }
 
+  /// Searches the public talent directory by optional `search` query and `scope`.
   Future<void> fetchPublicTalent({
     String? search,
     String scope = 'GLOBAL',
@@ -718,6 +791,8 @@ class FreelanceService extends ChangeNotifier {
     _safeNotify();
   }
 
+  /// Convenience wrapper that builds a freelancer profile payload (converting
+  /// `hourlyRateRupees` to minor units) and calls `upsertFullFreelancerProfile`.
   Future<String?> upsertFreelancerProfile({
     required String headline,
     required int hourlyRateRupees,
@@ -736,6 +811,7 @@ class FreelanceService extends ChangeNotifier {
     });
   }
 
+  /// Creates or updates the full freelancer profile with `payload` and silently refreshes state.
   Future<String?> upsertFullFreelancerProfile(
     Map<String, dynamic> payload,
   ) async {
@@ -748,6 +824,7 @@ class FreelanceService extends ChangeNotifier {
     }
   }
 
+  /// Updates whether the freelancer profile is published (`isPublished`) and its `profileVisibility`.
   Future<String?> publishFreelancerProfile({
     bool? isPublished,
     String? profileVisibility,
@@ -767,6 +844,7 @@ class FreelanceService extends ChangeNotifier {
     }
   }
 
+  /// Fetches a public freelancer portfolio by `slugOrUserId`, or `null` if unavailable.
   Future<Map<String, dynamic>?> fetchPublicPortfolioProfile(
     String slugOrUserId,
   ) async {
@@ -781,6 +859,8 @@ class FreelanceService extends ChangeNotifier {
     return null;
   }
 
+  /// Uploads profile image bytes (`bytes`, `fileName`) tagged with `mediaRole`
+  /// and returns the resulting `fileUrl` or `null` on failure.
   Future<String?> uploadProfileMedia({
     required List<int> bytes,
     required String fileName,
@@ -802,6 +882,7 @@ class FreelanceService extends ChangeNotifier {
     return null;
   }
 
+  /// Creates a new portfolio project or patches an existing one when `projectId` is provided.
   Future<String?> savePortfolioProject({
     String? projectId,
     required Map<String, dynamic> payload,
@@ -822,6 +903,7 @@ class FreelanceService extends ChangeNotifier {
     }
   }
 
+  /// Deletes the portfolio project identified by `projectId`.
   Future<String?> deletePortfolioProject(String projectId) async {
     try {
       await dio.delete<dynamic>(ApiEndpoints.portfolioById(projectId));
@@ -832,6 +914,7 @@ class FreelanceService extends ChangeNotifier {
     }
   }
 
+  /// Creates or updates the user's client company profile.
   Future<String?> upsertClientProfile({
     required String companyName,
     String? industry,
@@ -859,6 +942,7 @@ class FreelanceService extends ChangeNotifier {
     }
   }
 
+  /// Marks `milestoneId` as in-progress so the freelancer can begin delivery.
   Future<String?> startMilestoneWork(String milestoneId) async {
     try {
       await dio.post<dynamic>(ApiEndpoints.milestoneStart(milestoneId));
@@ -869,6 +953,7 @@ class FreelanceService extends ChangeNotifier {
     }
   }
 
+  /// Adds a sprint task with `title` and `priority` to `contractId`.
   Future<String?> createContractTask(
     String contractId,
     String title, {
@@ -886,6 +971,7 @@ class FreelanceService extends ChangeNotifier {
     }
   }
 
+  /// Moves sprint `taskId` under `contractId` to a new `status`.
   Future<String?> updateContractTaskStatus(
     String contractId,
     String taskId,
@@ -903,6 +989,8 @@ class FreelanceService extends ChangeNotifier {
     }
   }
 
+  /// Logs a worked duration of `minutes` and optional `note` on `contractId`,
+  /// back-calculating the UTC `startedAt` timestamp from `DateTime.now()`.
   Future<String?> logContractTime(
     String contractId,
     int minutes,
@@ -928,6 +1016,7 @@ class FreelanceService extends ChangeNotifier {
     }
   }
 
+  /// Publishes a `rating` and `comment` review for `contractId`.
   Future<String?> submitContractReview(
     String contractId,
     int rating,
@@ -945,6 +1034,7 @@ class FreelanceService extends ChangeNotifier {
     }
   }
 
+  /// Opens an escrow dispute on `contractId` with `reason` and `evidenceNotes`.
   Future<String?> openContractDispute(
     String contractId,
     String reason,
@@ -962,6 +1052,8 @@ class FreelanceService extends ChangeNotifier {
     }
   }
 
+  /// Creates a new agency organization with `name`, lowercase `slug`, optional
+  /// `description`, and `specializations`.
   Future<String?> createOrganization({
     required String name,
     required String slug,
@@ -986,6 +1078,7 @@ class FreelanceService extends ChangeNotifier {
     }
   }
 
+  /// Fetches detailed roster and metrics for agency `orgId` into `selectedOrgDetail`.
   Future<void> fetchOrganizationOverview(String orgId) async {
     try {
       final res = await dio.get<dynamic>(
@@ -998,6 +1091,7 @@ class FreelanceService extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// Invites a member by `email` with `role` and `revenueShareBps` to agency `orgId`.
   Future<String?> inviteOrganizationMember({
     required String orgId,
     required String email,
@@ -1021,6 +1115,7 @@ class FreelanceService extends ChangeNotifier {
     }
   }
 
+  /// Marks this service disposed so in-flight async calls never notify listeners.
   @override
   void dispose() {
     _disposed = true;

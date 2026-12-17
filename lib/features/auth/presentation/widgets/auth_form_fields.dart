@@ -1,3 +1,11 @@
+// ============================================================================
+// auth_form_fields.dart
+// Purpose: Reusable styled form components (`FluidTextField`,
+//          `FluidPrimaryButton`, and `AuthFeedbackBanner`) used in auth flows.
+// Role in app: Presentation-layer UI primitives shared by `LoginScreen`,
+//              `ForgotPasswordFlow`, and `UniversityOnboardingSheet`.
+// ============================================================================
+
 import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
 
@@ -16,6 +24,7 @@ class FluidTextField extends StatelessWidget {
   final bool enabled;
   final bool hasWarningBorder;
 
+  /// Creates a `FluidTextField` with custom label, hint, icon, and validation state.
   const FluidTextField({
     super.key,
     required this.controller,
@@ -32,13 +41,16 @@ class FluidTextField extends StatelessWidget {
     this.hasWarningBorder = false,
   });
 
+  /// Builds the labeled input field with soft indigo or amber warning borders.
   @override
   Widget build(BuildContext context) {
+    // Highlight border in amber when domain resolution reports an issue.
     final borderColor =
         hasWarningBorder ? const Color(0xFFF59E0B) : const Color(0xFFE0E7FF);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        // Field label rendered cleanly above the rounded input box.
         Padding(
           padding: const EdgeInsets.only(left: 4, bottom: 4),
           child: Text(
@@ -114,6 +126,7 @@ class FluidPrimaryButton extends StatelessWidget {
   final IconData? trailingIcon;
   final bool useDarkPill;
 
+  /// Creates a `FluidPrimaryButton` supporting loading spinners and dark/blue pill themes.
   const FluidPrimaryButton({
     super.key,
     required this.label,
@@ -123,6 +136,7 @@ class FluidPrimaryButton extends StatelessWidget {
     this.useDarkPill = false,
   });
 
+  /// Builds the gradient pill button, dimming smoothly when disabled or loading.
   @override
   Widget build(BuildContext context) {
     final enabled = onPressed != null && !isLoading;
@@ -132,6 +146,7 @@ class FluidPrimaryButton extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(999),
+          // Alternate between dark-ink (sign-up/setup) and primary blue gradients.
           gradient: useDarkPill
               ? const LinearGradient(
                   colors: [Color(0xFF0F172A), Color(0xFF1E293B)],
@@ -165,6 +180,7 @@ class FluidPrimaryButton extends StatelessWidget {
               borderRadius: BorderRadius.circular(999),
             ),
           ),
+          // Show a compact spinner during async requests; otherwise render label + optional icon.
           child: isLoading
               ? const SizedBox(
                   height: 20,
@@ -207,14 +223,17 @@ class AuthFeedbackBanner extends StatelessWidget {
   final String message;
   final bool isError;
 
+  /// Creates an `AuthFeedbackBanner` styled for errors (`isError: true`) or info notices.
   const AuthFeedbackBanner({
     super.key,
     required this.message,
     this.isError = true,
   });
 
+  /// Builds the rounded feedback alert container with semantic colors and icon.
   @override
   Widget build(BuildContext context) {
+    // Select red error palette vs emerald info/success palette.
     final bg = isError ? const Color(0xFFFEF2F2) : const Color(0xFFECFDF5);
     final border = isError ? const Color(0xFFFECACA) : const Color(0xFFA7F3D0);
     final fg = isError ? const Color(0xFFB91C1C) : const Color(0xFF047857);

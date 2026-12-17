@@ -1,3 +1,11 @@
+// ============================================================================
+// academics_sidebar_sections.dart
+// Purpose: Sidebar-linked academic views including the Overview Hub Bento,
+//   Student Profile, Subjects Catalog, Academic Calendar, and MCP Connectors.
+// Role in app: Rendered when the user selects sidebar/drawer views inside the
+//   Academics feature, consuming `AcademicsService` and `authControllerProvider`.
+// ============================================================================
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -13,6 +21,7 @@ import 'student_profile_full_view.dart';
 
 /// Academic Hub Overview Bento — Clean summary + quick-launch tiles
 class AcademicOverviewHubView extends StatelessWidget {
+  /// Creates an `AcademicOverviewHubView` that dispatches tab jumps via `onSelectTab`.
   const AcademicOverviewHubView({
     super.key,
     required this.service,
@@ -24,6 +33,7 @@ class AcademicOverviewHubView extends StatelessWidget {
   final UserModel? user;
   final ValueChanged<int> onSelectTab;
 
+  /// Builds the command overview header, 2x2 KPI bento grid, profile card, quick chips, and AI banner.
   @override
   Widget build(BuildContext context) {
     final isDark = AppColors.isDark(context);
@@ -32,6 +42,7 @@ class AcademicOverviewHubView extends StatelessWidget {
     final textMain = AppColors.textMain(context);
     final textMuted = AppColors.textMuted(context);
 
+    // Pick today's timetable entry (falling back to the first day) and compute live KPI metrics.
     final today = service.timetable.cast<dynamic>().firstWhere(
           (d) => d.isToday == true,
           orElse: () => service.timetable.isNotEmpty ? service.timetable.first : null,
@@ -122,6 +133,7 @@ class AcademicOverviewHubView extends StatelessWidget {
                   : (avgAttendance < 75
                       ? 'Below 75% goal'
                       : '75% safe threshold'),
+              // Highlight attendance in mint when >= 75% (or empty), otherwise warn in apricot.
               bg: service.attendance.isEmpty || avgAttendance >= 75
                   ? AppColors.pastelMint(context)
                   : AppColors.pastelApricot(context),
@@ -313,7 +325,9 @@ class AcademicOverviewHubView extends StatelessWidget {
   }
 }
 
+/// Interactive pastel metric card used inside the 2x2 Academic Hub KPI grid.
 class _HubKpiCard extends StatelessWidget {
+  /// Creates a `_HubKpiCard` with a metric `title`, `value`, `subtitle`, and tap callback.
   const _HubKpiCard({
     required this.title,
     required this.value,
@@ -334,11 +348,13 @@ class _HubKpiCard extends StatelessWidget {
   final Color textMuted;
   final VoidCallback onTap;
 
+  /// Builds the rounded pastel KPI card with header icon, prominent metric value, and subtitle.
   @override
   Widget build(BuildContext context) {
     return InkWell(
       borderRadius: BorderRadius.circular(22),
       onTap: onTap,
+      // Metric surface tinted with the supplied pastel background color.
       child: Container(
         padding: const EdgeInsets.all(13),
         decoration: BoxDecoration(
@@ -392,7 +408,9 @@ class _HubKpiCard extends StatelessWidget {
   }
 }
 
+/// Compact quick-jump pill button used in the Academic Hub navigation matrix.
 class _MiniHubChip extends StatelessWidget {
+  /// Creates a `_MiniHubChip` with `icon`, `label`, and tap handler `onTap`.
   const _MiniHubChip({
     required this.label,
     required this.icon,
@@ -403,11 +421,13 @@ class _MiniHubChip extends StatelessWidget {
   final IconData icon;
   final VoidCallback onTap;
 
+  /// Builds the compact bordered navigation pill.
   @override
   Widget build(BuildContext context) {
     return InkWell(
       borderRadius: BorderRadius.circular(14),
       onTap: onTap,
+      // Outlined chip container for jumping to secondary academic tabs.
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
         decoration: BoxDecoration(
@@ -437,18 +457,23 @@ class _MiniHubChip extends StatelessWidget {
 
 /// Complete Student Info Details & DB-Synced Profile View inside Academics
 class AcademicStudentProfileView extends ConsumerStatefulWidget {
+  /// Creates an `AcademicStudentProfileView` backed by `service`.
   const AcademicStudentProfileView({super.key, required this.service});
   final AcademicsService service;
 
+  /// Creates the Riverpod-aware state linking student profile updates with `authControllerProvider`.
   @override
   ConsumerState<AcademicStudentProfileView> createState() =>
       _AcademicStudentProfileViewState();
 }
 
+/// State for `AcademicStudentProfileView` that reads the signed-in user and syncs avatar changes.
 class _AcademicStudentProfileViewState
     extends ConsumerState<AcademicStudentProfileView> {
+  /// Builds `StudentProfileFullView` while guarding Riverpod reads during widget tests.
   @override
   Widget build(BuildContext context) {
+    // Avoid reading un-overridden Riverpod providers when mounted in isolated widget tests.
     final isTestBinding = WidgetsBinding.instance.runtimeType
         .toString()
         .contains('TestWidgetsFlutterBinding');
@@ -459,6 +484,7 @@ class _AcademicStudentProfileViewState
       service: widget.service,
       fallbackUser: user,
       onAvatarSynced: (avatarUrl) {
+        // Keep the global auth user avatar in sync after a profile upload.
         if (!isTestBinding || ref.exists(authControllerProvider)) {
           ref.read(authControllerProvider.notifier).setAvatarUrl(avatarUrl);
         }
@@ -469,9 +495,11 @@ class _AcademicStudentProfileViewState
 
 /// Subjects Catalog synced dynamically from SubjectCatalog + timetable + attendance
 class AcademicSubjectsView extends StatelessWidget {
+  /// Creates an `AcademicSubjectsView` backed by `service`.
   const AcademicSubjectsView({super.key, required this.service});
   final AcademicsService service;
 
+  /// Shows a modal dialog to create and persist a new subject in the catalog.
   Future<void> _showAddSubjectDialog(BuildContext context) async {
     final codeCtrl = TextEditingController();
     final nameCtrl = TextEditingController();
@@ -481,6 +509,7 @@ class AcademicSubjectsView extends StatelessWidget {
     final hoursCtrl = TextEditingController(text: '4');
     bool saving = false;
 
+    // Present stateful dialog so the Save button disables while saving or when name is empty.
     await showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -567,6 +596,7 @@ class AcademicSubjectsView extends StatelessWidget {
                   ? null
                   : () async {
                       setModalState(() => saving = true);
+                      // Derive a fallback course code from the first word if the user left code blank.
                       final err = await service.createSubject(
                         code: codeCtrl.text.trim().isEmpty
                             ? nameCtrl.text.trim().split(' ').first.toUpperCase()
@@ -577,6 +607,7 @@ class AcademicSubjectsView extends StatelessWidget {
                         credits: int.tryParse(creditsCtrl.text.trim()) ?? 4,
                         weeklyHours: int.tryParse(hoursCtrl.text.trim()) ?? 4,
                       );
+                      // Ensure dialog context is still mounted before closing and showing feedback.
                       if (!ctx.mounted) return;
                       Navigator.of(ctx).pop();
                       ScaffoldMessenger.of(context).showSnackBar(
@@ -597,6 +628,7 @@ class AcademicSubjectsView extends StatelessWidget {
     hoursCtrl.dispose();
   }
 
+  /// Builds the unified subjects catalog view merged from catalog, timetable, and attendance records.
   @override
   Widget build(BuildContext context) {
     final card = AppColors.card(context);
@@ -604,11 +636,13 @@ class AcademicSubjectsView extends StatelessWidget {
     final textMain = AppColors.textMain(context);
     final textMuted = AppColors.textMuted(context);
 
+    // Build a lookup map of attendance percentages keyed by lowercased subject name.
     final attMap = <String, int>{};
     for (final a in service.attendance) {
       attMap[a.subject.toLowerCase()] = a.attendancePct;
     }
 
+    // Unified list merging DB catalog entries, timetable classes, and attendance subjects.
     final merged = <({
       String? id,
       String code,
@@ -621,6 +655,7 @@ class AcademicSubjectsView extends StatelessWidget {
       int assignmentsCount,
     })>[];
 
+    // Step 1: Add explicit SubjectCatalog records first and record seen names to avoid duplicates.
     final seenNames = <String>{};
     for (final cat in service.subjectsCatalog) {
       seenNames.add(cat.name.toLowerCase());
@@ -637,6 +672,7 @@ class AcademicSubjectsView extends StatelessWidget {
       ));
     }
 
+    // Step 2: Aggregate timetable slots for subjects not already in the formal catalog.
     final ttMap = <String, ({String name, int slotsPerWeek, String faculty})>{};
     for (final day in service.timetable) {
       for (final slot in day.slots) {
@@ -672,6 +708,7 @@ class AcademicSubjectsView extends StatelessWidget {
             .length,
       ));
     }
+    // Step 3: Append any remaining attendance-only subjects not covered by catalog or timetable.
     for (final a in service.attendance) {
       if (seenNames.contains(a.subject.toLowerCase())) continue;
       final code = a.subject.split(' ').first.toUpperCase();
@@ -730,6 +767,7 @@ class AcademicSubjectsView extends StatelessWidget {
             ],
           ),
         ),
+        // Show empty prompt or render merged subject cards with credits and attendance badges.
         if (merged.isEmpty)
           Container(
             padding: const EdgeInsets.all(24),
@@ -819,6 +857,7 @@ class AcademicSubjectsView extends StatelessWidget {
                       ],
                     ),
                   ),
+                  // Attendance badge tinted mint (>= 75% safe) or apricot (< 75% warning).
                   if (s.att != null)
                     Container(
                       padding: const EdgeInsets.symmetric(
@@ -840,6 +879,7 @@ class AcademicSubjectsView extends StatelessWidget {
                         ),
                       ),
                     ),
+                  // Delete button is shown only for persisted SubjectCatalog entries (`s.id != null`).
                   if (s.id != null)
                     IconButton(
                       tooltip: 'Remove subject',
@@ -858,9 +898,11 @@ class AcademicSubjectsView extends StatelessWidget {
 
 /// Interactive Academic Calendar combining Timetable + Assignments + Practicals + Exams + Events
 class AcademicCalendarView extends StatelessWidget {
+  /// Creates an `AcademicCalendarView` backed by `service`.
   const AcademicCalendarView({super.key, required this.service});
   final AcademicsService service;
 
+  /// Delegates rendering to `AcademicCalendarBoard`.
   @override
   Widget build(BuildContext context) {
     return AcademicCalendarBoard(service: service);
@@ -869,17 +911,21 @@ class AcademicCalendarView extends StatelessWidget {
 
 /// MCP Connectors — Strictly Institutional Google Workspace (Gmail + Drive) & GitHub Education
 class AcademicMcpSyncView extends StatefulWidget {
+  /// Creates an `AcademicMcpSyncView` backed by `service`.
   const AcademicMcpSyncView({super.key, required this.service});
   final AcademicsService service;
 
+  /// Creates mutable state tracking active Gmail and Drive sync operations.
   @override
   State<AcademicMcpSyncView> createState() => _AcademicMcpSyncViewState();
 }
 
+/// State for `AcademicMcpSyncView` holding loading flags for Gmail and Drive syncs.
 class _AcademicMcpSyncViewState extends State<AcademicMcpSyncView> {
   bool _syncingMail = false;
   bool _syncingDrive = false;
 
+  /// Builds the institutional domain banner and Gmail, Google Drive, and GitHub connector cards.
   @override
   Widget build(BuildContext context) {
     final service = widget.service;
@@ -888,6 +934,7 @@ class _AcademicMcpSyncViewState extends State<AcademicMcpSyncView> {
     final textMain = AppColors.textMain(context);
     final textMuted = AppColors.textMuted(context);
 
+    // Format the allowed institutional email domain banner text.
     final domainLockLabel = service.expectedDomains.isNotEmpty
         ? 'Institutional Domain Match: @${service.expectedDomains.join(', @')}'
         : 'Institutional domain email verification enforced';
@@ -991,11 +1038,13 @@ class _AcademicMcpSyncViewState extends State<AcademicMcpSyncView> {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
+                  // Offer OAuth connection when unlinked; otherwise show manual sync and disconnect actions.
                   if (!service.gmailConnected)
                     FilledButton.icon(
                       onPressed: () async {
                         final url = await service.getGmailConnectUrl();
                         if (!context.mounted) return;
+                        // Surface an error snackbar if OAuth initialization failed.
                         if (url == null || url.isEmpty) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(
@@ -1014,6 +1063,7 @@ class _AcademicMcpSyncViewState extends State<AcademicMcpSyncView> {
                       onPressed: _syncingMail
                           ? null
                           : () async {
+                              // Run 30-day inbox scan with loading spinner and snackbar feedback.
                               setState(() => _syncingMail = true);
                               final msg = await service.runGmailInboxSync();
                               if (mounted) setState(() => _syncingMail = false);
@@ -1103,6 +1153,7 @@ class _AcademicMcpSyncViewState extends State<AcademicMcpSyncView> {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
+                  // Offer Drive OAuth setup when disconnected, or index/disconnect actions when connected.
                   if (!service.driveConnected)
                     FilledButton.icon(
                       onPressed: () async {
@@ -1126,6 +1177,7 @@ class _AcademicMcpSyncViewState extends State<AcademicMcpSyncView> {
                       onPressed: _syncingDrive
                           ? null
                           : () async {
+                              // Trigger Drive indexing with spinner and clear flag only if still mounted.
                               setState(() => _syncingDrive = true);
                               final msg = await service.runDriveSync();
                               if (mounted) setState(() => _syncingDrive = false);
@@ -1203,6 +1255,7 @@ class _AcademicMcpSyncViewState extends State<AcademicMcpSyncView> {
                 ),
               ),
               const SizedBox(width: 8),
+              // Re-fetch all academic and profile data from the backend.
               FilledButton.tonal(
                 onPressed: service.fetchAll,
                 child: const Text('Refresh'),

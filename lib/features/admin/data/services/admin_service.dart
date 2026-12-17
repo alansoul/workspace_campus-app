@@ -1,10 +1,20 @@
+// ============================================================================
+// admin_service.dart
+// Purpose: Manages admin console state and HTTP calls for campus governance,
+//          marketplace moderation, escrow/payouts, security, and platform settings.
+// Role in app: Riverpod `ChangeNotifier` service (`adminServiceProvider`) shared
+//              across `AdminConsoleView` and its specialized control-centre tabs.
+// ============================================================================
+
 import 'package:dio/dio.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/api_endpoints.dart';
 import '../../../../core/network/api_client.dart';
 
+/// Lightweight user summary model returned by the campus admin users endpoint.
 class AdminUserRow {
+  /// Creates an immutable `AdminUserRow` instance.
   const AdminUserRow({
     required this.id,
     required this.fullName,
@@ -23,6 +33,7 @@ class AdminUserRow {
   final String? branch;
   final int? semester;
 
+  /// Parses a user row JSON map with safe defaults for missing fields.
   factory AdminUserRow.fromJson(Map<String, dynamic> json) => AdminUserRow(
         id: (json['id'] as String?) ?? '',
         fullName: (json['fullName'] as String?) ?? 'Member',
@@ -34,14 +45,23 @@ class AdminUserRow {
       );
 }
 
+/// Riverpod provider that exposes the shared `AdminService` instance.
+///
+/// Injects the authenticated `Dio` client from `apiClientProvider`.
 final adminServiceProvider = ChangeNotifierProvider<AdminService>((ref) {
   return AdminService(dio: ref.watch(apiClientProvider));
 });
 
+/// Central state holder and API service for the Institutional Governance
+/// and Northstar Control Centre admin experience.
 class AdminService extends ChangeNotifier {
+  /// Authenticated HTTP client used for all admin API calls.
   final Dio dio;
+
+  // Guards against calling `notifyListeners()` after this service is disposed.
   bool _disposed = false;
 
+  // Campus overview and legacy roster telemetry state.
   String universityName = 'University Workspace';
   List<String> domains = const [];
   int totalStudents = 0;
@@ -52,6 +72,7 @@ class AdminService extends ChangeNotifier {
   int pendingComplaints = 0;
   List<AdminUserRow> users = const [];
 
+  // Marketplace governance, KYC queue, disputes, and settlement state.
   Map<String, dynamic> marketplaceMetrics = const {};
   List<Map<String, dynamic>> pendingKycProfiles = const [];
   List<Map<String, dynamic>> pendingProviderAccounts = const [];
@@ -69,12 +90,14 @@ class AdminService extends ChangeNotifier {
   List<Map<String, dynamic>> controlActivity = const [];
   Map<String, dynamic> systemHealth = const {};
 
+  // Filtered user directory, agencies, and university domain management state.
   List<Map<String, dynamic>> controlUsers = const [];
   int controlUsersTotal = 0;
   Map<String, dynamic>? selectedUserDetail;
   List<Map<String, dynamic>> agencies = const [];
   List<Map<String, dynamic>> universities = const [];
 
+  // Catalog moderation, contracts, support tickets, and content abuse reports.
   List<Map<String, dynamic>> adminJobs = const [];
   List<Map<String, dynamic>> adminServices = const [];
   List<Map<String, dynamic>> adminReviews = const [];
@@ -85,6 +108,7 @@ class AdminService extends ChangeNotifier {
   List<Map<String, dynamic>> supportTickets = const [];
   List<Map<String, dynamic>> contentReports = const [];
 
+  // Finance operations (payments, payouts, refunds, webhooks, invoices) and security state.
   List<Map<String, dynamic>> adminPayments = const [];
   List<Map<String, dynamic>> adminPayouts = const [];
   List<Map<String, dynamic>> adminRefunds = const [];
@@ -94,11 +118,13 @@ class AdminService extends ChangeNotifier {
   List<Map<String, dynamic>> filteredAuditLogs = const [];
   List<Map<String, dynamic>> platformSettings = const [];
 
+  // Loading flags for distinct dashboard sections and user-facing error state.
   bool isLoading = false;
   bool isLoadingGovernance = false;
   bool isLoadingControl = false;
   String? errorMessage;
 
+  /// User roles granted access to the admin governance console.
   static const Set<String> adminRoles = {
     'ADMIN',
     'CAMPUS_ADMIN',
@@ -107,37 +133,48 @@ class AdminService extends ChangeNotifier {
     'SUPPORT_OPERATOR',
   };
 
+  /// Returns `true` when the user has an admin role or explicit capability flag.
   static bool hasAdminRole(String? role, {bool isAdminCapable = false}) =>
       isAdminCapable || (role != null && adminRoles.contains(role));
 
+  /// Returns `true` for roles allowed to review payouts, refunds, and escrow.
   static bool canAdjudicateFinance(String? role) =>
       role == 'ADMIN' || role == 'SUPER_ADMIN' || role == 'FINANCE_OPERATOR';
 
+  /// Returns `true` for top-level admins allowed to manage staff roles and flags.
   static bool canManageStaff(String? role) =>
       role == 'ADMIN' || role == 'SUPER_ADMIN';
 
+  /// Returns `true` when the admin is restricted to a single campus tenant.
   static bool isCampusScoped(String? role) => role == 'CAMPUS_ADMIN';
 
+  /// Creates an `AdminService` and optionally loads initial overview telemetry.
+  ///
+  /// Skips automatic network calls during widget tests unless triggered manually.
   AdminService({required this.dio, bool autoInit = true}) {
     if (autoInit && !_isWidgetTestEnvironment()) {
       fetchOverview();
     }
   }
 
+  /// Detects Flutter test bindings so widget tests avoid unexpected startup HTTP calls.
   static bool _isWidgetTestEnvironment() {
     try {
       return WidgetsBinding.instance.runtimeType.toString().contains('Test');
     } catch (_) {
+      // If `WidgetsBinding` is not initialized yet, treat as a test/headless context.
       return true;
     }
   }
 
+  /// Loads campus overview metrics, member list, and marketplace governance data.
   Future<void> fetchOverview() async {
     isLoading = true;
     errorMessage = null;
     _safeNotify();
 
     try {
+      // Fetch campus metrics and the member roster concurrently.
       final results = await Future.wait([
         dio.get<dynamic>(ApiEndpoints.adminOverview),
         dio.get<dynamic>(ApiEndpoints.adminUsers),
@@ -145,6 +182,7 @@ class AdminService extends ChangeNotifier {
 
       final ov = results[0].data;
       if (ov is Map<String, dynamic>) {
+        // Parse university name and verified campus email domains.
         final uni = ov['university'];
         if (uni is Map<String, dynamic>) {
           universityName = (uni['name'] as String?) ?? universityName;
@@ -157,6 +195,7 @@ class AdminService extends ChangeNotifier {
                 .toList();
           }
         }
+        // Parse high-level campus counts with zero fallbacks.
         final metrics = ov['metrics'];
         if (metrics is Map<String, dynamic>) {
           totalStudents = (metrics['totalStudents'] as num?)?.toInt() ?? 0;
@@ -169,6 +208,7 @@ class AdminService extends ChangeNotifier {
         }
       }
 
+      // Parse quick campus user roster, then follow up with marketplace governance.
       final uData = results[1].data;
       if (uData is List) {
         users = uData
@@ -178,6 +218,7 @@ class AdminService extends ChangeNotifier {
       }
       await fetchMarketplaceGovernance();
     } catch (_) {
+      // Surface a friendly fallback banner message when overview telemetry fails.
       errorMessage = 'Could not load admin telemetry.';
     } finally {
       isLoading = false;
@@ -185,6 +226,7 @@ class AdminService extends ChangeNotifier {
     }
   }
 
+  /// Toggles a member between `ACTIVE` and `SUSPENDED` and updates local state.
   Future<void> toggleUserStatus(AdminUserRow user) async {
     final nextStatus = user.status == 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE';
     try {
@@ -192,6 +234,7 @@ class AdminService extends ChangeNotifier {
         ApiEndpoints.adminUserStatus(user.id),
         data: {'status': nextStatus},
       );
+      // Replace only the modified user row in the local list after server confirmation.
       users = users
           .map((u) => u.id == user.id
               ? AdminUserRow(
@@ -209,10 +252,12 @@ class AdminService extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// Fetches marketplace metrics, pending KYC queues, disputes, and audit logs.
   Future<void> fetchMarketplaceGovernance() async {
     isLoadingGovernance = true;
     _safeNotify();
     try {
+      // Empty response placeholder so one failing endpoint does not abort the batch.
       Response<dynamic> emptyResp() =>
           Response<dynamic>(requestOptions: RequestOptions());
       final res = await Future.wait([
@@ -265,6 +310,9 @@ class AdminService extends ChangeNotifier {
     }
   }
 
+  /// Approves or rejects a pending freelancer or provider-bank KYC submission.
+  ///
+  /// Returns `null` on success, or an error message on failure.
   Future<String?> reviewKyc({
     required String targetType,
     required String targetId,
@@ -286,6 +334,9 @@ class AdminService extends ChangeNotifier {
     }
   }
 
+  /// Resolves an escrow dispute by releasing funds or refunding the client.
+  ///
+  /// Returns `null` on success, or an error message on failure.
   Future<String?> resolveDispute({
     required String disputeId,
     required String decision,
@@ -303,6 +354,9 @@ class AdminService extends ChangeNotifier {
     }
   }
 
+  /// Submits a daily payment gateway settlement total (in minor INR units) for reconciliation.
+  ///
+  /// Returns `null` on success, or an error message on failure.
   Future<String?> reconcileSettlement({
     required String provider,
     required String settlementDateIso,
@@ -327,6 +381,7 @@ class AdminService extends ChangeNotifier {
     }
   }
 
+  /// Moderates or restores a marketplace listing and refreshes governance state.
   Future<String?> moderateEntity({
     required String entityType,
     required String entityId,
@@ -348,6 +403,9 @@ class AdminService extends ChangeNotifier {
     }
   }
 
+  /// Normalizes API responses that return either a raw list or a wrapped object.
+  ///
+  /// Checks `keys` in priority order when `raw` is a `Map`.
   List<Map<String, dynamic>> _extractMapList(dynamic raw, [List<String> keys = const ['items', 'data', 'logs', 'results']]) {
     if (raw is List) {
       return raw.whereType<Map<String, dynamic>>().toList();
@@ -363,6 +421,7 @@ class AdminService extends ChangeNotifier {
     return const [];
   }
 
+  /// Extracts a human-readable backend error message from a `DioException`.
   String _extractDioError(Object e, String fallback) {
     if (e is DioException) {
       final data = e.response?.data;
@@ -375,10 +434,12 @@ class AdminService extends ChangeNotifier {
     return fallback;
   }
 
+  /// Loads Northstar Control Centre overview metrics, financials, and system health.
   Future<void> fetchControlOverview() async {
     isLoadingControl = true;
     _safeNotify();
     try {
+      // Allow overview and health checks to degrade independently without crashing.
       Response<dynamic> emptyResp() =>
           Response<dynamic>(requestOptions: RequestOptions());
       final res = await Future.wait([
@@ -405,6 +466,7 @@ class AdminService extends ChangeNotifier {
     }
   }
 
+  /// Refreshes service dependency health checks for the system health matrix.
   Future<void> fetchSystemHealth() async {
     try {
       final res = await dio.get<dynamic>(ApiEndpoints.adminControlSystemHealth);
@@ -415,6 +477,7 @@ class AdminService extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// Queries the paginated Control Centre user directory with optional filters.
   Future<void> fetchControlUsers({
     String? search,
     String? status,
@@ -439,6 +502,7 @@ class AdminService extends ChangeNotifier {
       );
       final data = res.data;
       controlUsers = _extractMapList(data, const ['users', 'items', 'data']);
+      // Prefer the server-reported total count, falling back to the loaded page size.
       if (data is Map<String, dynamic>) {
         controlUsersTotal = (data['total'] as num?)?.toInt() ?? controlUsers.length;
       } else {
@@ -448,6 +512,7 @@ class AdminService extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// Fetches full profile, restriction flags, and active sessions for user `id`.
   Future<Map<String, dynamic>?> fetchUserDetail(String id) async {
     try {
       final res = await dio.get<dynamic>(ApiEndpoints.adminControlUserDetail(id));
@@ -460,6 +525,9 @@ class AdminService extends ChangeNotifier {
     return null;
   }
 
+  /// Updates user account restrictions or status with a mandatory audit `reason`.
+  ///
+  /// Reloads both the user list and detail view after updating.
   Future<String?> updateUserGovernance(
     String id, {
     String? status,
@@ -488,6 +556,7 @@ class AdminService extends ChangeNotifier {
     }
   }
 
+  /// Approves or revokes campus student verification for user `id`.
   Future<String?> verifyStudent(
     String id, {
     required bool verified,
@@ -508,6 +577,7 @@ class AdminService extends ChangeNotifier {
     }
   }
 
+  /// Revokes a specific `sessionId` or all active login sessions for user `id`.
   Future<String?> revokeUserSessions(String id, {String? sessionId}) async {
     try {
       await dio.post<dynamic>(
@@ -521,6 +591,7 @@ class AdminService extends ChangeNotifier {
     }
   }
 
+  /// Assigns an admin or staff `role` to user `id` with an audit `reason`.
   Future<String?> assignStaffRole(
     String id, {
     required String role,
@@ -543,6 +614,7 @@ class AdminService extends ChangeNotifier {
     }
   }
 
+  /// Loads registered agency accounts, optionally filtered by `search`.
   Future<void> fetchAgencies({String? search}) async {
     try {
       final res = await dio.get<dynamic>(
@@ -556,6 +628,7 @@ class AdminService extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// Sets an agency's verification status and refreshes the agencies list.
   Future<String?> verifyAgency(String id, {required bool verified}) async {
     try {
       await dio.post<dynamic>(
@@ -569,6 +642,7 @@ class AdminService extends ChangeNotifier {
     }
   }
 
+  /// Loads the list of tenant universities and their configured domains.
   Future<void> fetchUniversities() async {
     try {
       final res = await dio.get<dynamic>(ApiEndpoints.adminControlUniversities);
@@ -577,6 +651,7 @@ class AdminService extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// Updates a university tenant's operational `status` with an audit `reason`.
   Future<String?> updateUniversityStatus(
     String id, {
     required String status,
@@ -594,6 +669,7 @@ class AdminService extends ChangeNotifier {
     }
   }
 
+  /// Registers an institutional email `domain` under university `id`.
   Future<String?> addUniversityDomain(
     String id, {
     required String domain,
@@ -611,8 +687,10 @@ class AdminService extends ChangeNotifier {
     }
   }
 
+  /// Loads marketplace jobs, service packages, reviews, portfolios, and categories.
   Future<void> fetchMarketplaceCatalogAdmin({String? search, String? status}) async {
     try {
+      // Per-request fallback prevents one unavailable endpoint from dropping others.
       Response<dynamic> emptyResp() =>
           Response<dynamic>(requestOptions: RequestOptions());
       final qp = {
@@ -649,6 +727,7 @@ class AdminService extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// Executes a Control Centre moderation `action` (`MODERATE` or `RESTORE`) on an entity.
   Future<String?> moderateControlEntity({
     required String entityType,
     required String entityId,
@@ -672,6 +751,7 @@ class AdminService extends ChangeNotifier {
     }
   }
 
+  /// Creates or updates a marketplace category with optional `slug`, `description`, and `skills`.
   Future<String?> upsertCategory({
     String? id,
     required String name,
@@ -698,8 +778,10 @@ class AdminService extends ChangeNotifier {
     }
   }
 
+  /// Loads contracts, support tickets, and content abuse reports in parallel.
   Future<void> fetchWorkAndSupportAdmin({String? status, String? search}) async {
     try {
+      // Allow each work/support endpoint to fail gracefully on its own.
       Response<dynamic> emptyResp() =>
           Response<dynamic>(requestOptions: RequestOptions());
       final res = await Future.wait([
@@ -731,6 +813,7 @@ class AdminService extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// Fetches detailed milestone and status data for contract `id`.
   Future<Map<String, dynamic>?> fetchContractDetail(String id) async {
     try {
       final res = await dio.get<dynamic>(ApiEndpoints.adminControlContractDetail(id));
@@ -743,6 +826,7 @@ class AdminService extends ChangeNotifier {
     return null;
   }
 
+  /// Updates a support ticket's `status`, `priority`, or `resolutionNotes`.
   Future<String?> updateSupportTicket(
     String id, {
     String? status,
@@ -765,6 +849,7 @@ class AdminService extends ChangeNotifier {
     }
   }
 
+  /// Resolves a content abuse report with `status` and an audit `resolutionNote`.
   Future<String?> updateContentReport(
     String id, {
     required String status,
@@ -782,6 +867,7 @@ class AdminService extends ChangeNotifier {
     }
   }
 
+  /// Submits a new support ticket on behalf of the signed-in user.
   Future<String?> submitSupportTicket({
     required String subject,
     required String description,
@@ -804,8 +890,10 @@ class AdminService extends ChangeNotifier {
     }
   }
 
+  /// Loads payments, payouts, refunds, webhooks, and invoices for Finance Ops.
   Future<void> fetchFinanceOperationsAdmin({String? status, String? search}) async {
     try {
+      // Empty fallback ensures partial responses still populate available finance tabs.
       Response<dynamic> emptyResp() =>
           Response<dynamic>(requestOptions: RequestOptions());
       final res = await Future.wait([
@@ -847,6 +935,9 @@ class AdminService extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// Adjudicates a payout (`MARK_SETTLED` or `MARK_FAILED_REVERSE`) with an audit `reason`.
+  ///
+  /// Refreshes both finance operations and marketplace governance summaries afterward.
   Future<String?> reviewPayout(
     String payoutId, {
     required String action,
@@ -870,6 +961,7 @@ class AdminService extends ChangeNotifier {
     }
   }
 
+  /// Issues an escrow refund for a captured `paymentId` with a mandatory `reason`.
   Future<String?> issueEscrowRefund(
     String paymentId, {
     required String reason,
@@ -886,6 +978,7 @@ class AdminService extends ChangeNotifier {
     }
   }
 
+  /// Loads security posture metrics, filtered audit logs, and platform feature flags.
   Future<void> fetchSecurityAndSettingsAdmin({
     String? auditSearch,
     String? auditAction,
@@ -926,6 +1019,7 @@ class AdminService extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// Creates or updates a platform configuration setting or feature flag.
   Future<String?> upsertPlatformSetting({
     required String key,
     required Map<String, dynamic> valueJson,
@@ -949,6 +1043,7 @@ class AdminService extends ChangeNotifier {
     }
   }
 
+  /// Fetches the student ID verification queue filtered by `status` (or `'ALL'`).
   Future<List<Map<String, dynamic>>> fetchStudentVerifications({
     String status = 'PENDING',
   }) async {
@@ -966,6 +1061,7 @@ class AdminService extends ChangeNotifier {
     }
   }
 
+  /// Approves or rejects a student's campus ID verification with optional `notes`.
   Future<String?> reviewStudentVerification({
     required String userId,
     required String status,
@@ -985,12 +1081,14 @@ class AdminService extends ChangeNotifier {
     }
   }
 
+  /// Notifies listeners only while this service remains mounted.
   void _safeNotify() {
     if (!_disposed) {
       notifyListeners();
     }
   }
 
+  /// Marks the service disposed so in-flight requests do not trigger rebuilds.
   @override
   void dispose() {
     if (_disposed) return;

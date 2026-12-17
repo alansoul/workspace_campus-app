@@ -1,4 +1,13 @@
+// ============================================================================
+// academics_models.dart
+// Purpose: Data models, JSON parsers, text cleaners, and credit/attendance
+//          helpers for the Academics workspace.
+// Role in app: Used by `AcademicsService` and Academics UI views across mobile
+//              and desktop to decode backend API payloads consistently.
+// ============================================================================
+
 // Shared institutional HTML entity cleaner & IIIT credit rules across Mobile & Desktop
+/// Lookup table mapping common HTML named entities to readable Unicode text.
 const Map<String, String> _kHtmlNamedEntities = {
   'amp': '&',
   'lt': '<',
@@ -20,12 +29,17 @@ const Map<String, String> _kHtmlNamedEntities = {
   'rupee': '₹',
 };
 
+/// Cleans raw academic notice, email, or syllabus text by decoding HTML
+/// entities, stripping markup tags and invisible characters, and normalizing
+/// line breaks and whitespace.
 String cleanAcademicMessageText(String? raw) {
   if (raw == null || raw.isEmpty) return '';
   var text = raw;
 
+  // Run two passes so double-encoded HTML entities (e.g. `&amp;nbsp;`) decode cleanly.
   for (var pass = 0; pass < 2; pass++) {
     final prev = text;
+    // Decode decimal numeric entities (e.g. `&#160;`) and collapse zero-width spaces.
     text = text.replaceAllMapped(RegExp(r'&#(\d+);'), (m) {
       final code = int.tryParse(m.group(1) ?? '');
       if (code == null || code <= 0 || code > 0x10ffff) return ' ';
@@ -37,6 +51,7 @@ String cleanAcademicMessageText(String? raw) {
         return ' ';
       }
       return String.fromCharCode(code);
+    // Decode hexadecimal entities (e.g. `&#x00A0;`).
     }).replaceAllMapped(RegExp(r'&#x([0-9a-fA-F]+);'), (m) {
       final code = int.tryParse(m.group(1) ?? '', radix: 16);
       if (code == null || code <= 0 || code > 0x10ffff) return ' ';
@@ -47,6 +62,7 @@ String cleanAcademicMessageText(String? raw) {
         return ' ';
       }
       return String.fromCharCode(code);
+    // Decode named HTML entities using `_kHtmlNamedEntities`.
     }).replaceAllMapped(RegExp(r'&([a-zA-Z]+);'), (m) {
       final name = (m.group(1) ?? '').toLowerCase();
       return _kHtmlNamedEntities[name] ?? m.group(0)!;
@@ -54,6 +70,8 @@ String cleanAcademicMessageText(String? raw) {
     if (text == prev) break;
   }
 
+  // Convert `<br>` and block-closing tags into newlines, strip remaining tags
+  // and invisible formatting codepoints, and trim email quote `>` prefixes.
   return text
       .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
       .replaceAll(RegExp(r'</(p|div|li|tr|h[1-6])>', caseSensitive: false), '\n')
@@ -72,45 +90,54 @@ String cleanAcademicMessageText(String? raw) {
       .trim();
 }
 
+/// Estimates IIIT course credits (`0` to `4`) from `subjectName` and `code`,
+/// falling back to `weeklyHours` when no curriculum pattern matches.
 int computeIiitSubjectCredits(
   String subjectName, {
   String code = '',
   int weeklyHours = 4,
 }) {
   final n = '$subjectName $code'.toLowerCase();
+  // 0-credit non-graded/co-curricular activities and audit courses.
   if (RegExp(r'\b(music|yoga|sports|nss|ncc|audit|club|co-?curricular)\b|\b(ms101|yg101|cl101|cl102)\b',
           caseSensitive: false)
       .hasMatch(n)) {
     return 0;
   }
+  // 1-credit seminar, ethics, environmental, and entrepreneurship courses.
   if (RegExp(r'\b(entrepreneurship|seminar|colloquium|ethics|environmental|en101|hs102)\b',
           caseSensitive: false)
       .hasMatch(n)) {
     return 1;
   }
+  // 2-credit workshops, IoT, international languages, and communication skills.
   if (RegExp(
           r'\b(workshop|internet of things|iot|international language|ilc|communication skill|cs102|cs103|it101|it102|il101|hs101)\b',
           caseSensitive: false)
       .hasMatch(n)) {
     return 2;
   }
+  // 3-credit electronics, management, and economics courses.
   if (RegExp(r'\b(digital electronics|verilog|de101|ec101|management|economics)\b',
           caseSensitive: false)
       .hasMatch(n)) {
     return 3;
   }
+  // 4-credit core mathematics, computer science, data science, and AI courses.
   if (RegExp(
           r'\b(linear algebra|calcul[au]s|programming with c|data structure|operating system|dbms|database|algorithm|computer network|discrete|probability|ma101|ma102|cs101|cs2\d\d|ds\d\d\d|ai\d\d\d)\b',
           caseSensitive: false)
       .hasMatch(n)) {
     return 4;
   }
+  // Fallback: map weekly contact hours into the 1-4 credit range.
   if (weeklyHours <= 1) return 1;
   if (weeklyHours == 2) return 2;
   if (weeklyHours == 3) return 3;
   return 4;
 }
 
+/// Returns `true` if `dayName` matches today's local weekday name.
 bool _matchesCurrentWeekday(String dayName) {
   const weekdays = [
     'monday',
@@ -121,11 +148,13 @@ bool _matchesCurrentWeekday(String dayName) {
     'saturday',
     'sunday',
   ];
+  // `DateTime.weekday` is 1-based (1 = Monday .. 7 = Sunday).
   final nowIdx = DateTime.now().weekday - 1;
   if (nowIdx < 0 || nowIdx >= weekdays.length) return false;
   return dayName.trim().toLowerCase() == weekdays[nowIdx];
 }
 
+/// Represents a single class, lab, or tutorial period in a day's timetable.
 class TimetableSlotModel {
   final String id;
   final String subjectName;
@@ -136,6 +165,7 @@ class TimetableSlotModel {
   final String room;
   final String faculty;
 
+  /// Creates an immutable timetable slot entry.
   const TimetableSlotModel({
     required this.id,
     required this.subjectName,
@@ -147,6 +177,7 @@ class TimetableSlotModel {
     this.faculty = 'Faculty',
   });
 
+  /// Parses a timetable slot from JSON, generating a fallback `id` if omitted.
   factory TimetableSlotModel.fromJson(Map<String, dynamic> json) {
     return TimetableSlotModel(
       id: (json['id'] as String?) ??
@@ -164,12 +195,14 @@ class TimetableSlotModel {
   }
 }
 
+/// Represents one weekday's ordered list of timetable slots.
 class TimetableDayModel {
   final String day;
   final String dateStr;
   final bool isToday;
   final List<TimetableSlotModel> slots;
 
+  /// Creates an immutable day schedule model.
   const TimetableDayModel({
     required this.day,
     this.dateStr = '',
@@ -177,6 +210,8 @@ class TimetableDayModel {
     this.slots = const [],
   });
 
+  /// Parses a weekday schedule from JSON, filtering out non-teaching breaks,
+  /// deduplicating overlapping slots, sorting chronologically, and marking today.
   factory TimetableDayModel.fromJson(Map<String, dynamic> json) {
     final rawSlots = json['slots'];
     final seen = <String>{};
@@ -185,10 +220,12 @@ class TimetableDayModel {
             .whereType<Map<String, dynamic>>()
             .map(TimetableSlotModel.fromJson)
             .where((s) {
+              // Exclude non-academic break periods (lunch, recess, tea break).
               if (RegExp(r'\b(lunch|recess|tea break|break)\b', caseSensitive: false)
                   .hasMatch(s.subjectName)) {
                 return false;
               }
+              // Deduplicate slots that share the same start time and subject name.
               final key =
                   '${s.startTime.trim().toLowerCase()}::${s.subjectName.trim().toLowerCase()}';
               if (seen.contains(key)) return false;
@@ -197,6 +234,7 @@ class TimetableDayModel {
             })
             .toList()
         : <TimetableSlotModel>[];
+    // Sort chronologically and cap to 8 periods per day for clean rendering.
     filtered.sort((a, b) => a.startTime.compareTo(b.startTime));
     final cappedSlots = filtered.take(8).toList(growable: false);
     final dayLabel = (json['day'] as String?) ?? 'Day';
@@ -209,6 +247,7 @@ class TimetableDayModel {
   }
 }
 
+/// Tracks attendance counts and statutory 75% threshold status for one subject.
 class AttendanceSubjectModel {
   final String subject;
   final int attended;
@@ -216,6 +255,7 @@ class AttendanceSubjectModel {
   final int attendancePct;
   final String statusText;
 
+  /// Creates an attendance record for a single subject.
   const AttendanceSubjectModel({
     required this.subject,
     required this.attended,
@@ -224,15 +264,18 @@ class AttendanceSubjectModel {
     this.statusText = '',
   });
 
+  /// Whether attendance is strictly below the 75% statutory minimum.
   bool get isBelowStatutory75 => attendancePct < 75;
 
   /// Number of consecutive attended classes needed to reach >= 75%.
   int get classesNeededFor75 {
     if (!isBelowStatutory75 || totalClasses <= 0) return 0;
+    // Solving `(attended + x) / (totalClasses + x) >= 3/4` yields `x >= 3*total - 4*attended`.
     final raw = (3 * totalClasses - 4 * attended);
     return raw <= 0 ? 0 : raw;
   }
 
+  /// Returns a copy of this attendance record with updated counters.
   AttendanceSubjectModel copyWith({
     int? attended,
     int? totalClasses,
@@ -248,6 +291,8 @@ class AttendanceSubjectModel {
     );
   }
 
+  /// Parses a subject attendance entry from JSON, computing a fallback percentage
+  /// when `attendancePct` is omitted (defaulting to 100% if no classes held).
   factory AttendanceSubjectModel.fromJson(Map<String, dynamic> json) {
     final attended = (json['attended'] as num?)?.toInt() ?? 0;
     final total = (json['totalClasses'] as num?)?.toInt() ??
@@ -267,17 +312,20 @@ class AttendanceSubjectModel {
   }
 }
 
+/// Represents a downloadable file attachment on a campus notice or circular.
 class NoticeAttachmentModel {
   final String name;
   final String url;
   final String? mimeType;
 
+  /// Creates an attachment descriptor.
   const NoticeAttachmentModel({
     required this.name,
     required this.url,
     this.mimeType,
   });
 
+  /// Parses an attachment descriptor from JSON.
   factory NoticeAttachmentModel.fromJson(Map<String, dynamic> json) =>
       NoticeAttachmentModel(
         name: (json['name'] as String?) ?? 'Document.pdf',
@@ -286,6 +334,7 @@ class NoticeAttachmentModel {
       );
 }
 
+/// Represents a campus announcement, bulletin, or synced institutional notice.
 class CampusNoticeModel {
   final String id;
   final String title;
@@ -299,6 +348,7 @@ class CampusNoticeModel {
   final String? attachmentUrl;
   final List<NoticeAttachmentModel> attachmentsJson;
 
+  /// Creates a campus notice model.
   const CampusNoticeModel({
     required this.id,
     required this.title,
@@ -313,8 +363,10 @@ class CampusNoticeModel {
     this.attachmentsJson = const [],
   });
 
+  /// Parses a notice from JSON, cleaning HTML entities and ignoring empty attachment URLs.
   factory CampusNoticeModel.fromJson(Map<String, dynamic> json) {
     final rawAtts = json['attachmentsJson'];
+    // Keep only attachment objects that have a non-empty download URL.
     final atts = rawAtts is List
         ? rawAtts
             .whereType<Map<String, dynamic>>()
@@ -341,6 +393,7 @@ class CampusNoticeModel {
   }
 }
 
+/// Represents a coursework assignment with submission status, priority, and due date.
 class AssignmentModel {
   final String id;
   final String title;
@@ -353,6 +406,7 @@ class AssignmentModel {
   final String? attachmentUrl;
   final List<String> attachments;
 
+  /// Creates an assignment model.
   const AssignmentModel({
     required this.id,
     required this.title,
@@ -366,6 +420,7 @@ class AssignmentModel {
     this.attachments = const [],
   });
 
+  /// Returns a copy of this assignment with an updated `status`.
   AssignmentModel copyWith({String? status}) => AssignmentModel(
         id: id,
         title: title,
@@ -379,6 +434,7 @@ class AssignmentModel {
         attachments: attachments,
       );
 
+  /// Parses an assignment from JSON and cleans HTML entities in text fields.
   factory AssignmentModel.fromJson(Map<String, dynamic> json) {
     final rawAtt = json['attachments'];
     return AssignmentModel(
@@ -398,6 +454,7 @@ class AssignmentModel {
   }
 }
 
+/// Represents a laboratory practical/experiment entry and its completion status.
 class PracticalModel {
   final String id;
   final String title;
@@ -411,6 +468,7 @@ class PracticalModel {
   final String? attachmentName;
   final String? attachmentUrl;
 
+  /// Creates a practical experiment model.
   const PracticalModel({
     required this.id,
     required this.title,
@@ -425,6 +483,7 @@ class PracticalModel {
     this.attachmentUrl,
   });
 
+  /// Returns a copy of this practical with an updated `completed` flag.
   PracticalModel copyWith({bool? completed}) => PracticalModel(
         id: id,
         title: title,
@@ -439,6 +498,7 @@ class PracticalModel {
         attachmentUrl: attachmentUrl,
       );
 
+  /// Parses a practical entry from JSON.
   factory PracticalModel.fromJson(Map<String, dynamic> json) {
     final rawTags = json['tags'];
     return PracticalModel(
@@ -457,6 +517,7 @@ class PracticalModel {
   }
 }
 
+/// Represents a scheduled examination (Mid-Sem, End-Sem, quiz, or viva).
 class ExamModel {
   final String id;
   final String title;
@@ -471,6 +532,7 @@ class ExamModel {
   final String? attachmentUrl;
   final String? source;
 
+  /// Creates an examination schedule entry.
   const ExamModel({
     required this.id,
     required this.title,
@@ -486,6 +548,7 @@ class ExamModel {
     this.source,
   });
 
+  /// Parses an exam record from JSON and sanitizes `title` and `syllabus`.
   factory ExamModel.fromJson(Map<String, dynamic> json) => ExamModel(
         id: (json['id'] as String?) ?? '',
         title: cleanAcademicMessageText(json['title'] as String?)
@@ -503,6 +566,7 @@ class ExamModel {
       );
 }
 
+/// Represents a shared study note, slide deck, PYQ, or Drive document link.
 class DriveNoteModel {
   final String id;
   final String title;
@@ -514,6 +578,7 @@ class DriveNoteModel {
   final String authorName;
   final String category;
 
+  /// Creates a shared study resource model.
   const DriveNoteModel({
     required this.id,
     required this.title,
@@ -526,6 +591,7 @@ class DriveNoteModel {
     this.category = 'Notes',
   });
 
+  /// Returns a copy of this note with an updated `downloads` count.
   DriveNoteModel copyWith({int? downloads}) => DriveNoteModel(
         id: id,
         title: title,
@@ -538,6 +604,8 @@ class DriveNoteModel {
         category: category,
       );
 
+  /// Parses a note from JSON, unpacking the author name and inferring a resource
+  /// category from the title when the server omits `category`.
   factory DriveNoteModel.fromJson(Map<String, dynamic> json) {
     final author = json['author'];
     final authorName = author is Map<String, dynamic>
@@ -546,6 +614,7 @@ class DriveNoteModel {
     final rawTitle = (json['title'] as String?) ?? 'Study Note';
     final explicitCat = (json['category'] as String?)?.trim() ?? '';
     String resolvedCat = explicitCat;
+    // Infer a friendly bucket from title keywords when no explicit category exists.
     if (resolvedCat.isEmpty) {
       final lower = rawTitle.toLowerCase();
       if (lower.contains('pyq') || lower.contains('question') || lower.contains('exam')) {
@@ -574,6 +643,7 @@ class DriveNoteModel {
   }
 }
 
+/// Represents a personal student to-do item in the Academic Planner.
 class AcademicTaskModel {
   final String id;
   final String title;
@@ -582,6 +652,7 @@ class AcademicTaskModel {
   final bool isCompleted;
   final String priority;
 
+  /// Creates an academic task model.
   const AcademicTaskModel({
     required this.id,
     required this.title,
@@ -591,6 +662,7 @@ class AcademicTaskModel {
     this.priority = 'NORMAL',
   });
 
+  /// Returns a copy of this task with an updated `isCompleted` flag.
   AcademicTaskModel copyWith({bool? isCompleted}) => AcademicTaskModel(
         id: id,
         title: title,
@@ -600,6 +672,7 @@ class AcademicTaskModel {
         priority: priority,
       );
 
+  /// Parses a personal task from JSON.
   factory AcademicTaskModel.fromJson(Map<String, dynamic> json) =>
       AcademicTaskModel(
         id: (json['id'] as String?) ?? '',
@@ -611,6 +684,7 @@ class AcademicTaskModel {
       );
 }
 
+/// Represents a peer Q&A discussion question in the Academics forum.
 class QuestionForumModel {
   final String id;
   final String title;
@@ -618,6 +692,7 @@ class QuestionForumModel {
   final String description;
   final String authorName;
 
+  /// Creates a forum question model.
   const QuestionForumModel({
     required this.id,
     required this.title,
@@ -626,6 +701,7 @@ class QuestionForumModel {
     this.authorName = 'Student',
   });
 
+  /// Parses a forum question from JSON, extracting the nested author's full name.
   factory QuestionForumModel.fromJson(Map<String, dynamic> json) {
     final author = json['author'];
     final authorName = author is Map<String, dynamic>
@@ -641,6 +717,7 @@ class QuestionForumModel {
   }
 }
 
+/// Represents a campus seminar, club meetup, workshop, or cultural event.
 class CampusEventModel {
   final String id;
   final String title;
@@ -655,6 +732,7 @@ class CampusEventModel {
   final String? attachmentUrl;
   final String? source;
 
+  /// Creates a campus event model.
   const CampusEventModel({
     required this.id,
     required this.title,
@@ -670,6 +748,7 @@ class CampusEventModel {
     this.source,
   });
 
+  /// Parses a campus event from JSON.
   factory CampusEventModel.fromJson(Map<String, dynamic> json) => CampusEventModel(
         id: (json['id'] as String?) ?? '',
         title: (json['title'] as String?) ?? 'Campus Event',
@@ -686,6 +765,7 @@ class CampusEventModel {
       );
 }
 
+/// Represents a faculty member entry in the campus directory.
 class FacultyModel {
   final String id;
   final String name;
@@ -694,6 +774,7 @@ class FacultyModel {
   final String officeHours;
   final String email;
 
+  /// Creates a faculty directory model.
   const FacultyModel({
     required this.id,
     required this.name,
@@ -703,6 +784,7 @@ class FacultyModel {
     this.email = '',
   });
 
+  /// Parses a faculty directory entry from JSON.
   factory FacultyModel.fromJson(Map<String, dynamic> json) => FacultyModel(
         id: (json['id'] as String?) ?? '',
         name: (json['name'] as String?) ?? 'Faculty Member',
@@ -713,6 +795,7 @@ class FacultyModel {
       );
 }
 
+/// Represents a campus lost-and-found report and its claim status.
 class LostFoundModel {
   final String id;
   final String title;
@@ -727,6 +810,7 @@ class LostFoundModel {
   final String? reporterDetails;
   final String? claimedByName;
 
+  /// Creates a lost-and-found item report.
   const LostFoundModel({
     required this.id,
     required this.title,
@@ -742,6 +826,7 @@ class LostFoundModel {
     this.claimedByName,
   });
 
+  /// Returns a copy of this report with an updated `status`.
   LostFoundModel copyWith({String? status}) => LostFoundModel(
         id: id,
         title: title,
@@ -757,6 +842,7 @@ class LostFoundModel {
         claimedByName: claimedByName,
       );
 
+  /// Parses a lost-and-found item from JSON.
   factory LostFoundModel.fromJson(Map<String, dynamic> json) => LostFoundModel(
         id: (json['id'] as String?) ?? '',
         title: (json['title'] as String?) ?? 'Item',
@@ -773,6 +859,8 @@ class LostFoundModel {
       );
 }
 
+/// Represents a course in the active branch/semester subjects catalog,
+/// including syllabus progress and linked assignments/notes/exams.
 class SubjectCatalogModel {
   final String id;
   final String code;
@@ -790,6 +878,7 @@ class SubjectCatalogModel {
   final int? attendancePct;
   final String? nextExam;
 
+  /// Creates a subject catalog entry.
   const SubjectCatalogModel({
     required this.id,
     required this.code,
@@ -808,12 +897,15 @@ class SubjectCatalogModel {
     this.nextExam,
   });
 
+  /// Parses a subject entry from JSON, honoring manual credit overrides while
+  /// normalizing auto-imported courses via `computeIiitSubjectCredits`.
   factory SubjectCatalogModel.fromJson(Map<String, dynamic> json) {
     final name = (json['name'] as String?) ?? 'Course';
     final code = (json['code'] as String?) ?? '';
     final weeklyHours = (json['weeklyHours'] as num?)?.toInt() ?? 4;
     final source = (json['source'] as String?) ?? 'manual';
     final rawCredits = (json['credits'] as num?)?.toInt();
+    // Preserve user-entered credits for manual subjects; otherwise infer IIIT rules.
     final effectiveCredits = source == 'manual' && rawCredits != null
         ? rawCredits
         : computeIiitSubjectCredits(name, code: code, weeklyHours: weeklyHours);
@@ -837,10 +929,15 @@ class SubjectCatalogModel {
   }
 }
 
+/// Convenience helper to replace blank or whitespace-only titles after HTML cleaning.
 extension _EmptyStringFallback on String {
+  /// Returns `fallback` when this string is empty after trimming.
   String ifEmptyFallback(String fallback) => trim().isEmpty ? fallback : this;
 }
 
+/// Comprehensive 10-section student profile covering identity, contact,
+/// academic enrollment, ID-card verification, portfolio, career preferences,
+/// and privacy controls.
 class StudentProfileFullModel {
   final String userId;
   final String fullName;
@@ -893,6 +990,7 @@ class StudentProfileFullModel {
   final int completenessScore;
   final String? accountEmail;
 
+  /// Creates a full student profile model.
   const StudentProfileFullModel({
     required this.userId,
     required this.fullName,
@@ -946,7 +1044,10 @@ class StudentProfileFullModel {
     this.accountEmail,
   });
 
+  /// Parses the full student profile payload from JSON, safely defaulting
+  /// nested maps, lists, and privacy booleans when optional fields are absent.
   factory StudentProfileFullModel.fromJson(Map<String, dynamic> json) {
+    // Safely convert dynamic JSON arrays into typed `List<Map<String, dynamic>>`.
     List<Map<String, dynamic>> mapList(dynamic raw) => raw is List
         ? raw.whereType<Map<String, dynamic>>().toList()
         : <Map<String, dynamic>>[];
@@ -1022,6 +1123,7 @@ class StudentProfileFullModel {
   }
 }
 
+/// Represents a campus support ticket or grievance filed by a student.
 class ComplaintModel {
   final String id;
   final String title;
@@ -1030,6 +1132,7 @@ class ComplaintModel {
   final String status; // 'PENDING' | 'UNDER_REVIEW' | 'RESOLVED'
   final String authorName;
 
+  /// Creates a complaint/grievance model.
   const ComplaintModel({
     required this.id,
     required this.title,
@@ -1039,6 +1142,7 @@ class ComplaintModel {
     this.authorName = 'Student',
   });
 
+  /// Returns a copy of this complaint with an updated `status`.
   ComplaintModel copyWith({String? status}) => ComplaintModel(
         id: id,
         title: title,
@@ -1048,6 +1152,7 @@ class ComplaintModel {
         authorName: authorName,
       );
 
+  /// Parses a complaint record from JSON, unpacking the nested author's name.
   factory ComplaintModel.fromJson(Map<String, dynamic> json) {
     final author = json['author'];
     final authorName = author is Map<String, dynamic>
@@ -1064,6 +1169,7 @@ class ComplaintModel {
   }
 }
 
+/// Aggregated summary metrics displayed on the Academics overview header/cards.
 class AcademicOverviewModel {
   final int avgAttendance;
   final int coursesTracked;
@@ -1075,6 +1181,7 @@ class AcademicOverviewModel {
   final int totalEvents;
   final int openComplaints;
 
+  /// Creates an academic overview summary snapshot.
   const AcademicOverviewModel({
     this.avgAttendance = 100,
     this.coursesTracked = 0,
@@ -1087,6 +1194,7 @@ class AcademicOverviewModel {
     this.openComplaints = 0,
   });
 
+  /// Parses aggregated overview counters from JSON.
   factory AcademicOverviewModel.fromJson(Map<String, dynamic> json) =>
       AcademicOverviewModel(
         avgAttendance: (json['avgAttendance'] as num?)?.toInt() ?? 100,
@@ -1101,6 +1209,8 @@ class AcademicOverviewModel {
       );
 }
 
+/// Computes overall attendance percentage across `records`, weighted by total
+/// classes held (or falling back to a simple mean when class counts are zero).
 int computeOverallAttendancePct(List<AttendanceSubjectModel> records) {
   if (records.isEmpty) return 0;
   int totalAttended = 0;
@@ -1109,9 +1219,11 @@ int computeOverallAttendancePct(List<AttendanceSubjectModel> records) {
     totalAttended += r.attended;
     totalHeld += r.totalClasses;
   }
+  // Prefer class-weighted percentage whenever at least one class was held.
   if (totalHeld > 0) {
     return ((totalAttended / totalHeld) * 100).round();
   }
+  // Fallback: average per-subject percentages when raw class counts are unavailable.
   final avg = records.fold<int>(0, (sum, r) => sum + r.attendancePct) /
       records.length;
   return avg.round();

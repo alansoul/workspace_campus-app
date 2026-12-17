@@ -1,3 +1,12 @@
+// ============================================================================
+// chat_service.dart
+// Purpose: Central ChangeNotifier state manager, REST client, and Socket.IO
+//          coordinator for Campus Circle chat, communities, calls, and feeds.
+// Role in app: Exposed to Riverpod consumers via `chatServiceProvider`, backed
+//              by `apiClientProvider` (Dio) and `secureStorageProvider` (JWT),
+//              and shared across mobile and desktop chat, call, and status UIs.
+// ============================================================================
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
@@ -13,6 +22,7 @@ import '../../../../core/network/api_client.dart';
 import '../../../../core/storage/secure_storage_service.dart';
 import '../models/chat_models.dart';
 
+/// Provides the shared `ChatService` instance backed by `Dio` and secure JWT storage.
 final chatServiceProvider = ChangeNotifierProvider<ChatService>((ref) {
   return ChatService(
     dio: ref.watch(apiClientProvider),
@@ -20,115 +30,241 @@ final chatServiceProvider = ChangeNotifierProvider<ChatService>((ref) {
   );
 });
 
+/// Coordinates Campus Circle messaging, real-time Socket.IO events, communities,
+/// threads/forums, multi-device voice/video calls, media, events, and payments.
 class ChatService extends ChangeNotifier {
+  /// Authenticated HTTP client used for all REST API requests.
   final Dio dio;
+
+  /// Secure token storage used to read access tokens for Socket.IO and media URLs.
   final SecureStorageService storage;
 
+  // Active Socket.IO client connection and lifecycle/auth guards.
   io.Socket? _socket;
   bool _disposed = false;
   String? _cachedAccessToken;
   DateTime? _lastSocketAuthRefreshAt;
   Future<void>? _socketConnectInFlight;
+
+  // Timers and deduplication tracking for drafts, typing indicators, and read receipts.
   Timer? _draftTimer;
   final Map<String, Timer> _typingExpiryTimers = {};
   final Set<String> _markedReadIds = {};
+
+  // Broadcast stream notified whenever the backend pushes live timetable changes.
   final _timetableUpdatedCtrl = StreamController<Map<String, dynamic>>.broadcast();
+
+  /// Stream of `timetable:updated` Socket.IO payloads for timetable widgets to listen to.
   Stream<Map<String, dynamic>> get timetableUpdatedStream =>
       _timetableUpdatedCtrl.stream;
+
+  // Cryptographically secure RNG used to generate collision-free client message IDs.
   static final Random _secureRandom = Random.secure();
 
+  /// Public/private channels visible to the current user.
   List<ChatChannelModel> channels = const [];
+
+  /// Direct-message conversations visible to the current user.
   List<ChatChannelModel> directChats = const [];
+
+  /// Currently selected channel or DM conversation displayed in the chat pane.
   ChatChannelModel? currentChannel;
+
+  /// Loaded messages for `currentChannel` ordered chronologically.
   List<ChatMessageModel> messages = const [];
+
+  /// Whether older message pages are available above the current scroll window.
   bool hasMoreMessages = false;
+
+  /// Whether a cursor-pagination request for older messages is currently running.
   bool isLoadingOlder = false;
+
+  // Pagination cursor returned by the backend for the next older message page.
   String? _nextCursor;
 
+  /// Current list of online campus members broadcast via `presence:sync`.
   List<OnlineMemberModel> onlineMembers = const [];
+
+  /// Active typing indicators keyed by `channelId`.
   final Map<String, List<TypingUserModel>> typingByChannel = {};
+
+  /// Unsent message draft text keyed by `channelId`.
   final Map<String, String> draftsByChannel = {};
+
+  /// Bookmarked messages saved by the current user.
   List<SavedMessageRecordModel> savedItems = const [];
+
+  /// Whether saved bookmarks are currently being fetched.
   bool isLoadingSaved = false;
 
   // Retained for backward compatibility with helper callers
+
+  /// Legacy local reaction count map keyed by `messageId` and emoji.
   final Map<String, Map<String, int>> reactions = {};
+
+  /// Locally tracked pinned message IDs keyed by `channelId`.
   final Map<String, Set<String>> pinnedMessageIds = {};
 
+  /// Whether the real-time Socket.IO connection is currently established.
   bool isConnected = false;
+
+  /// Whether the initial channel and direct-chat list is loading.
   bool isLoadingChannels = false;
+
+  /// Whether messages for `currentChannel` are currently loading.
   bool isLoadingMessages = false;
+
+  /// Whether the current user's Circle profile, devices, and block list are loading.
   bool isLoadingCircle = false;
+
+  /// User-facing error banner text for channel sync or message send failures.
   String? errorMessage;
 
+  /// Current user's Circle profile, presence state, and privacy preferences.
   CircleMeModel? circleMe;
+
+  /// Registered devices linked to the current user's account.
   List<CircleDeviceModel> devices = const [];
+
+  /// Users currently blocked by the current user.
   List<BlockedUserModel> blockedUsers = const [];
+
+  /// Campus user directory results returned by `searchUsers`.
   List<CircleSearchUserModel> directoryUsers = const [];
+
+  /// Message search results returned by `searchCircleMessages`.
   List<CircleMessageSearchHitModel> circleSearchHits = const [];
+
+  /// Error message shown when Circle message search fails.
   String? circleSearchError;
+
+  /// Shared files listed in the Circle files browser.
   List<CircleFileItemModel> circleFiles = const [];
+
+  /// Whether the Circle files list is currently loading.
   bool isLoadingFiles = false;
+
+  /// Calendar/event entries extracted from connected Gmail sync.
   List<CircleGmailEventModel> gmailEvents = const [];
+
+  /// Upcoming events originating from chat event cards.
   List<Map<String, dynamic>> unifiedChatEvents = const [];
+
+  /// Upcoming campus-wide events merged into the unified events view.
   List<Map<String, dynamic>> unifiedCampusEvents = const [];
+
+  /// Whether the unified events and connector status fetch is running.
   bool isLoadingEvents = false;
+
+  /// Whether a Gmail account is connected for event syncing.
   bool gmailConnected = false;
+
+  /// Connected Gmail address when `gmailConnected` is `true`.
   String? gmailEmail;
+
+  /// Whether a GitHub personal access token is connected via MCP connectors.
   bool githubConnected = false;
+
+  /// Connected GitHub username when `githubConnected` is `true`.
   String? githubHandle;
+
+  /// Repositories fetched for the connected GitHub account.
   List<GithubRepoItemModel> githubRepos = const [];
 
   // Phase 3: Communities, Role Overrides, Moderation, Threads & Forums
+
+  /// Campus communities returned by `fetchCommunities`.
   List<CommunitySummaryModel> communities = const [];
+
+  /// Detailed view of the currently selected community (roles, channels, members).
   CommunityDetailModel? selectedCommunity;
+
+  /// Active invite codes for `selectedCommunity` when the user can manage invites.
   List<CommunityInviteModel> communityInvites = const [];
+
+  /// Resolved permissions for the current user in `currentChannel`.
   EffectiveChannelPermissionsModel? currentChannelPermissions;
+
+  /// Threads associated with the current channel.
   List<ChatThreadModel> channelThreads = const [];
+
+  /// Currently open thread panel, if any.
   ChatThreadModel? activeThread;
+
+  /// Messages loaded inside `activeThread`.
   List<ChatMessageModel> threadMessages = const [];
+
+  /// Forum posts loaded when `currentChannel` is a `FORUM` channel.
   List<ForumPostModel> forumPosts = const [];
+
+  /// Whether communities are currently being fetched.
   bool isLoadingCommunities = false;
+
+  /// Whether forum posts for the active forum channel are loading.
   bool isLoadingForum = false;
+
+  /// Whether messages for `activeThread` are currently loading.
   bool isLoadingThreadMessages = false;
+
+  /// Timestamp until which slow-mode prevents sending another message locally.
   DateTime? slowCooldownUntil;
 
   // Cross-device & Adaptive Multi-Call State
+
+  /// Calls currently joined on this device (focused call plus any held calls).
   List<ActiveLocalCallEntry> activeCalls = const [];
+
+  /// `sessionId` of the active call currently in focus on this device.
   String? focusedSessionId;
+
+  /// Whether the active call overlay is minimized into a floating PiP bar.
   bool isCallMinimized = false;
+
+  /// Remote call sessions active across other channels or user devices.
   List<ActiveCallSessionModel> availableRemoteCalls = const [];
+
+  /// Default bandwidth/quality profile applied to newly started or joined calls.
   CallNetworkProfile defaultNetworkProfile = CallNetworkProfile.auto;
+
+  /// Pending incoming call invitation awaiting accept or reject action.
   IncomingCallInviteModel? incomingCall;
 
+  /// Creates a `ChatService` and optionally starts background initialization
+  /// unless running inside a Flutter widget test binding.
   ChatService({
     required this.dio,
     required this.storage,
     bool autoInit = true,
   }) {
+    // Skip automatic network/socket startup during widget tests so tests stay deterministic.
     if (autoInit && !_isWidgetTestEnvironment()) {
       initialize();
     }
   }
 
+  /// Detects whether execution is currently under a `TestWidgetsFlutterBinding`.
   static bool _isWidgetTestEnvironment() {
     try {
       final bindingName = WidgetsBinding.instance.runtimeType.toString();
       return bindingName.contains('Test');
     } catch (_) {
+      // If WidgetsBinding is not initialized yet, treat as a test environment.
       return true;
     }
   }
 
+  /// Returns `true` when running in widget tests with an unconfigured `Dio` base URL.
   bool get _isDetachedTestClient =>
       _isWidgetTestEnvironment() && dio.options.baseUrl.isEmpty;
 
+  /// Generates a unique `cmsg-<hex>` identifier for optimistic message deduplication.
   static String _generateClientMessageId() {
     final bytes = List<int>.generate(12, (_) => _secureRandom.nextInt(256));
     final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
     return 'cmsg-$hex';
   }
 
+  /// Returns the currently focused local call, or the first active call as fallback.
   ActiveLocalCallEntry? get focusedCall {
     if (activeCalls.isEmpty) return null;
     if (focusedSessionId != null) {
@@ -140,21 +276,25 @@ class ChatService extends ChangeNotifier {
     return activeCalls.first;
   }
 
+  /// Returns users currently typing in `channelId`, or an empty list if none.
   List<TypingUserModel> typingUsersForChannel(String? channelId) {
     if (channelId == null) return const [];
     return typingByChannel[channelId] ?? const [];
   }
 
+  /// Returns any cached draft text for `channelId`, or an empty string.
   String draftForChannel(String? channelId) {
     if (channelId == null) return '';
     return draftsByChannel[channelId] ?? '';
   }
 
+  /// Whether sending messages in `currentChannel` is blocked by permissions or lock state.
   bool get isChannelReadOnly {
     final ch = currentChannel;
     if (ch == null || ch.isDirect) return false;
     final perms = currentChannelPermissions ?? ch.effectivePermissions;
     if (perms != null && !perms.canSend) return true;
+    // Locked channels remain writable only for owners, admins, and moderators.
     if (ch.isLocked &&
         !(perms?.isOwner ?? false) &&
         !(perms?.isAdmin ?? false) &&
@@ -165,6 +305,7 @@ class ChatService extends ChangeNotifier {
     return false;
   }
 
+  /// Whole seconds remaining in the local slow-mode cooldown, clamped at `0`.
   int get slowRemainingSeconds {
     final until = slowCooldownUntil;
     if (until == null) return 0;
@@ -172,17 +313,21 @@ class ChatService extends ChangeNotifier {
     return diff > 0 ? diff : 0;
   }
 
+  /// Authorization headers attached when fetching protected chat media files.
   Map<String, String> get mediaAuthHeaders {
     final token = _cachedAccessToken?.trim();
     if (token == null || token.isEmpty) return const {};
     return {'Authorization': 'Bearer $token'};
   }
 
+  /// Normalizes relative, legacy, or `/api/chat/files/` media URLs against `ApiEndpoints.socketUrl`.
   String? resolveMediaUrl(String? rawUrl) {
     final raw = rawUrl?.trim();
     if (raw == null || raw.isEmpty) return null;
+    // Leave inline data/blob URIs untouched.
     if (raw.startsWith('data:') || raw.startsWith('blob:')) return raw;
 
+    // Rewrite any host-prefixed or relative chat file path onto the active socket origin.
     final fileMatch = RegExp(
       r'(?:^|https?://[^/]+)(/api)?(/chat/files/[^?#]+(?:\?[^#]*)?)',
       caseSensitive: false,
@@ -197,11 +342,13 @@ class ChatService extends ChangeNotifier {
     return raw;
   }
 
+  /// Resolves `rawUrl` and appends the cached access token query parameter for protected file routes.
   String? resolveMediaUrlWithToken(String? rawUrl) {
     final resolved = resolveMediaUrl(rawUrl);
     if (resolved == null) return null;
     final token = _cachedAccessToken?.trim();
     if (token == null || token.isEmpty) return resolved;
+    // Media viewers that cannot attach custom HTTP headers authenticate via `?token=`.
     if (resolved.contains('/api/chat/files/')) {
       final sep = resolved.contains('?') ? '&' : '?';
       return '$resolved${sep}token=${Uri.encodeQueryComponent(token)}';
@@ -209,9 +356,11 @@ class ChatService extends ChangeNotifier {
     return resolved;
   }
 
+  /// Computes the user's effective presence label by combining Socket.IO state with `circleMe`.
   String get effectivePresenceStatus {
     final raw = circleMe?.presence.status.trim().toUpperCase();
     if (isConnected) {
+      // Promote stale OFFLINE status to ONLINE once the socket is connected.
       if (raw == null || raw.isEmpty || raw == 'OFFLINE') return 'ONLINE';
       return raw;
     }
@@ -219,6 +368,7 @@ class ChatService extends ChangeNotifier {
     return 'OFFLINE';
   }
 
+  /// Immutably updates the cached `circleMe` presence fields and notifies listeners.
   void applySelfPresenceUpdate({
     required String status,
     String? customText,
@@ -253,6 +403,7 @@ class ChatService extends ChangeNotifier {
     _safeNotify();
   }
 
+  /// Decodes the JWT payload to check whether `token` expires within the next 2 minutes.
   bool _isJwtExpiringSoon(String token) {
     try {
       final parts = token.split('.');
@@ -267,6 +418,7 @@ class ChatService extends ChangeNotifier {
         exp.toInt() * 1000,
         isUtc: true,
       );
+      // Refresh slightly ahead of expiry to prevent Socket.IO handshake rejections.
       return DateTime.now().toUtc().isAfter(
         expiry.subtract(const Duration(minutes: 2)),
       );
@@ -275,6 +427,8 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Reads the stored JWT and exchanges it for a fresh WebSocket token if missing,
+  /// nearing expiration, or explicitly forced by `forceRefresh`.
   Future<String?> _resolveFreshSocketToken({bool forceRefresh = false}) async {
     String? stored = await storage.getAccessToken();
     if (stored != null && stored.isNotEmpty) {
@@ -284,6 +438,7 @@ class ChatService extends ChangeNotifier {
       return stored;
     }
 
+    // Request a fresh WebSocket token when missing, expiring soon, or forced after auth failure.
     final needsRefresh =
         forceRefresh ||
         stored == null ||
@@ -295,6 +450,7 @@ class ChatService extends ChangeNotifier {
         final data = res.data;
         if (data is Map && data['token'] is String) {
           final wsToken = (data['token'] as String).trim();
+          // Re-read secure storage in case the Dio interceptor also refreshed the access JWT.
           final latestAccess = await storage.getAccessToken();
           if (latestAccess != null && latestAccess.isNotEmpty) {
             _cachedAccessToken = latestAccess;
@@ -304,6 +460,7 @@ class ChatService extends ChangeNotifier {
           if (wsToken.isNotEmpty) return wsToken;
         }
       } catch (_) {
+        // Fall back to whatever access token remains in secure storage if wsToken fails.
         stored = await storage.getAccessToken();
         if (stored != null && stored.isNotEmpty) {
           _cachedAccessToken = stored;
@@ -313,6 +470,8 @@ class ChatService extends ChangeNotifier {
     return stored;
   }
 
+  /// Hydrates initial channels, communities, device presence, active calls,
+  /// and opens the real-time Socket.IO connection in parallel.
   Future<void> initialize() async {
     _cachedAccessToken ??= await storage.getAccessToken();
     await Future.wait([
@@ -325,11 +484,13 @@ class ChatService extends ChangeNotifier {
     ]);
   }
 
+  /// Forces a fresh Socket.IO token handshake and reloads the user's Circle profile.
   Future<void> reconnectPresence() async {
     await _connectSocket(forceRefreshToken: true);
     await fetchCircleMe();
   }
 
+  /// Ensures only one Socket.IO connection attempt runs at a time by sharing `_socketConnectInFlight`.
   Future<void> _connectSocket({bool forceRefreshToken = false}) {
     if (_socketConnectInFlight != null) {
       return _socketConnectInFlight!;
@@ -344,12 +505,14 @@ class ChatService extends ChangeNotifier {
     return future;
   }
 
+  /// Creates the Socket.IO client, binds all real-time event listeners, and connects.
   Future<void> _connectSocketInternal({bool forceRefreshToken = false}) async {
     final token = await _resolveFreshSocketToken(
       forceRefresh: forceRefreshToken,
     );
     if (_disposed || token == null || token.isEmpty) return;
 
+    // Tear down any previous socket when rotating tokens; otherwise skip duplicate connects.
     if (forceRefreshToken && _socket != null) {
       _socket?.dispose();
       _socket = null;
@@ -359,6 +522,7 @@ class ChatService extends ChangeNotifier {
       return;
     }
 
+    // Configure Socket.IO with WebSocket primary transport, polling fallback, and JWT auth.
     final socket = io.io(
       ApiEndpoints.socketUrl,
       io.OptionBuilder()
@@ -371,6 +535,7 @@ class ChatService extends ChangeNotifier {
 
     _socket = socket;
 
+    // Connection lifecycle: register presence and rejoin the active channel/thread rooms.
     socket.onConnect((_) {
       isConnected = true;
       socket.emitWithAck(
@@ -412,6 +577,7 @@ class ChatService extends ChangeNotifier {
       _safeNotify();
     });
 
+    // On handshake/connection errors, throttle token-forced retries to at most once every 5s.
     socket.onConnectError((_) {
       isConnected = false;
       _safeNotify();
@@ -424,6 +590,7 @@ class ChatService extends ChangeNotifier {
       unawaited(_connectSocket(forceRefreshToken: true));
     });
 
+    // Presence events: update current user's status and the campus-wide online roster.
     socket.on('circle:presence:self', (data) {
       if (data is! Map<String, dynamic>) return;
       final st = data['status'] as String?;
@@ -447,6 +614,7 @@ class ChatService extends ChangeNotifier {
             .whereType<Map<String, dynamic>>()
             .map(OnlineMemberModel.fromJson)
             .toList();
+        // Keep local self-presence aligned unless the user explicitly chose INVISIBLE.
         if (circleMe != null &&
             circleMe!.userId.isNotEmpty &&
             circleMe!.presence.status != 'INVISIBLE') {
@@ -469,9 +637,11 @@ class ChatService extends ChangeNotifier {
       }
     });
 
+    // Messaging events: route incoming messages, edits, deletions, reactions, pins, polls, and reads.
     socket.on('newMessage', (data) {
       if (data is! Map<String, dynamic>) return;
       final incoming = ChatMessageModel.fromJson(data);
+      // Thread replies go into `threadMessages` instead of the main channel timeline.
       if (incoming.threadId != null) {
         if (activeThread != null &&
             incoming.threadId == activeThread!.id &&
@@ -484,6 +654,7 @@ class ChatService extends ChangeNotifier {
       if (currentChannel != null && incoming.channelId != currentChannel!.id) {
         return;
       }
+      // Deduplicate against optimistic or REST-created messages via id or clientMessageId.
       final existingIdx = messages.indexWhere(
         (m) =>
             m.id == incoming.id ||
@@ -512,6 +683,7 @@ class ChatService extends ChangeNotifier {
       final messageId = data['messageId'] as String?;
       final mode = (data['mode'] as String?) ?? 'SOFT';
       if (messageId == null) return;
+      // HARD deletes remove the row completely; SOFT deletes swap in a tombstone message.
       if (mode == 'HARD') {
         messages = messages.where((m) => m.id != messageId).toList();
       } else {
@@ -602,6 +774,7 @@ class ChatService extends ChangeNotifier {
       _safeNotify();
     });
 
+    // Typing indicators: auto-expire each peer after 4 seconds if no stop event arrives.
     socket.on('circle:typing:update', (data) {
       if (data is! Map<String, dynamic>) return;
       final channelId = data['channelId'] as String?;
@@ -633,6 +806,7 @@ class ChatService extends ChangeNotifier {
       _safeNotify();
     });
 
+    // Call signaling events: incoming invites, call termination, cross-device handoff, and state sync.
     socket.on('call:incoming', (data) {
       if (data is! Map<String, dynamic>) return;
       final invite = IncomingCallInviteModel.fromJson(data);
@@ -670,6 +844,7 @@ class ChatService extends ChangeNotifier {
         final fromKey = data['fromDeviceKey'] as String?;
         final targetKey = data['targetDeviceKey'] as String?;
         final myKey = currentDeviceKey();
+        // Remove the call from this device when another device took over the session.
         if (sessionId != null && fromKey == myKey && targetKey != myKey) {
           activeCalls = activeCalls
               .where((c) => c.sessionId != sessionId)
@@ -687,6 +862,7 @@ class ChatService extends ChangeNotifier {
       unawaited(fetchActiveCalls());
     });
 
+    // Thread, forum, payment, and event card live updates.
     socket.on('circle:thread:created', (data) {
       if (data is! Map<String, dynamic>) return;
       final thr = ChatThreadModel.fromJson(data);
@@ -734,6 +910,7 @@ class ChatService extends ChangeNotifier {
       final actorId = data['actorUserId'] as String?;
       messages = messages.map((m) {
         if (m.id != msgId && m.eventCard?.id != updated.id) return m;
+        // Only overwrite our own `myResponse` RSVP badge if this socket event came from us.
         final preservedResponse = actorId != null && actorId == circleMe?.userId
             ? updated.myResponse
             : m.eventCard?.myResponse;
@@ -757,6 +934,7 @@ class ChatService extends ChangeNotifier {
       _safeNotify();
     });
 
+    // Forward timetable sync notifications to any listening timetable views.
     socket.on('timetable:updated', (data) {
       if (_disposed) return;
       if (data is Map<String, dynamic>) {
@@ -767,6 +945,8 @@ class ChatService extends ChangeNotifier {
     });
   }
 
+  /// Fetches campus channels and direct chats, preferring the unified Circle
+  /// endpoint and falling back to legacy rooms endpoints on failure.
   Future<void> fetchRooms() async {
     isLoadingChannels = true;
     errorMessage = null;
@@ -774,6 +954,7 @@ class ChatService extends ChangeNotifier {
 
     try {
       bool loadedFromCircle = false;
+      // Primary path: fetch channels and direct messages in a single Circle payload.
       try {
         final convRes = await dio.get<dynamic>(
           ApiEndpoints.circleConversations,
@@ -798,6 +979,7 @@ class ChatService extends ChangeNotifier {
         }
       } catch (_) {}
 
+      // Fallback path: load channels and DMs separately if the unified endpoint fails.
       if (!loadedFromCircle) {
         final responses = await Future.wait([
           dio.get<dynamic>(ApiEndpoints.channels),
@@ -822,6 +1004,7 @@ class ChatService extends ChangeNotifier {
         }
       }
 
+      // Auto-select the first available channel or DM on initial load.
       if (currentChannel == null) {
         if (channels.isNotEmpty) {
           await selectChannel(channels.first);
@@ -837,6 +1020,8 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Switches the active conversation to `channel`, joins its Socket.IO room,
+  /// clears unread counts optimistically, and loads messages, permissions, and drafts.
   Future<void> selectChannel(ChatChannelModel channel) async {
     final prev = currentChannel;
     if (prev != null && prev.id != channel.id) {
@@ -871,6 +1056,7 @@ class ChatService extends ChangeNotifier {
       return;
     }
 
+    // Load community role overrides and forum posts asynchronously when applicable.
     if (channel.communityId != null) {
       unawaited(fetchEffectivePermissions(channel.id));
     }
@@ -878,6 +1064,7 @@ class ChatService extends ChangeNotifier {
       unawaited(fetchForumPosts(channel.id));
     }
 
+    // Fetch the newest page of messages, falling back to legacy channel message route on error.
     try {
       final response = await dio.get<dynamic>(
         ApiEndpoints.circleConversationMessages(channel.id),
@@ -939,6 +1126,8 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Loads the previous page of older messages using `_nextCursor` and prepends
+  /// deduplicated items above the current timeline.
   Future<void> loadOlderMessages() async {
     final channel = currentChannel;
     final cursor = _nextCursor;
@@ -961,6 +1150,7 @@ class ChatService extends ChangeNotifier {
             .whereType<Map<String, dynamic>>()
             .map(ChatMessageModel.fromJson)
             .toList();
+        // Exclude any IDs already present in memory before prepending older history.
         final existingIds = messages.map((m) => m.id).toSet();
         final merged = [
           ...older.where((m) => !existingIds.contains(m.id)),
@@ -978,6 +1168,8 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Sends a text, attachment, or rich metadata message to `currentChannel` via
+  /// Socket.IO ack, falling back to REST if the socket is offline or times out.
   Future<void> sendMessage(
     String content, {
     String? replyToId,
@@ -992,17 +1184,20 @@ class ChatService extends ChangeNotifier {
     final channel = currentChannel;
     final hasAttachment = fileUrl != null && fileUrl.trim().isNotEmpty;
     final hasRichMetadata = metadata != null && metadata.isNotEmpty;
+    // Ignore empty sends unless an attachment or structured card payload is provided.
     if ((trimmed.isEmpty && !hasAttachment && !hasRichMetadata) ||
         channel == null ||
         isChannelReadOnly) {
       return;
     }
 
+    // Generate a client ID for deduplication, clear any saved draft, and stop typing.
     final clientMessageId = _generateClientMessageId();
     draftsByChannel[channel.id] = '';
     unawaited(_persistDraftNow(channel.id, '', null));
     emitTyping(false);
 
+    // Enforce local slow-mode cooldown for standard members when enabled on the channel.
     if (channel.slowModeSeconds > 0 &&
         !(currentChannelPermissions?.isOwner ?? false) &&
         !(currentChannelPermissions?.isAdmin ?? false) &&
@@ -1026,6 +1221,7 @@ class ChatService extends ChangeNotifier {
       'metadata': ?metadata,
     };
 
+    // Prefer Socket.IO delivery with a 3.5-second ack timeout before falling back to REST.
     if (_socket != null && _socket!.connected) {
       final ackCompleter = Completer<bool>();
       _socket!.emitWithAck(
@@ -1047,6 +1243,7 @@ class ChatService extends ChangeNotifier {
       }
     }
 
+    // REST fallback ensures delivery when Socket.IO is disconnected or acks time out.
     await _sendViaRestFallback(
       channel.id,
       content: trimmed,
@@ -1061,6 +1258,7 @@ class ChatService extends ChangeNotifier {
     );
   }
 
+  /// Uploads raw file `bytes` as multipart form data and returns the server metadata map.
   Future<Map<String, dynamic>?> uploadAttachmentBytes({
     required Uint8List bytes,
     required String fileName,
@@ -1076,6 +1274,8 @@ class ChatService extends ChangeNotifier {
     return null;
   }
 
+  /// Uploads `bytes` to the attachment endpoint and posts the resulting file message
+  /// to `currentChannel`, returning an error string on failure or `null` on success.
   Future<String?> uploadAndSendAttachment({
     required Uint8List bytes,
     required String fileName,
@@ -1121,6 +1321,8 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Sends a message over HTTP POST when Socket.IO is unavailable, falling back
+  /// to the legacy `/channels/:id/messages` route if the Circle endpoint returns 404.
   Future<void> _sendViaRestFallback(
     String channelId, {
     required String content,
@@ -1152,6 +1354,7 @@ class ChatService extends ChangeNotifier {
       _appendSentRestMessage(res.data, clientMessageId);
       return;
     } on DioException catch (e) {
+      // Retry against the legacy messages endpoint if the Circle conversation route is absent.
       if (e.response?.statusCode == 404) {
         try {
           final legacyRes = await dio.post<dynamic>(
@@ -1183,6 +1386,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Appends a REST-created message to `messages` if not already added via Socket.IO.
   void _appendSentRestMessage(dynamic raw, String clientMessageId) {
     if (raw is Map<String, dynamic>) {
       final created = ChatMessageModel.fromJson(raw);
@@ -1195,6 +1399,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Optimistically updates `messageId` with `newContent` and syncs via socket or REST PATCH.
   void editMessage(String messageId, String newContent) {
     final channel = currentChannel;
     final trimmed = newContent.trim();
@@ -1216,6 +1421,7 @@ class ChatService extends ChangeNotifier {
         'content': trimmed,
       });
     } else {
+      // Fall back to REST PATCH when Socket.IO is disconnected.
       unawaited(
         dio
             .patch<dynamic>(
@@ -1227,6 +1433,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Optimistically marks `messageId` as deleted and emits a soft or hard delete to the server.
   void deleteMessage(String messageId, {String mode = 'SOFT'}) {
     final channel = currentChannel;
     if (channel == null) return;
@@ -1250,6 +1457,7 @@ class ChatService extends ChangeNotifier {
         'mode': mode,
       });
     } else {
+      // Fall back to REST DELETE when Socket.IO is disconnected.
       unawaited(
         dio
             .delete<dynamic>(ApiEndpoints.circleMessageById(messageId))
@@ -1258,6 +1466,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Caches draft text for `channelId` immediately and debounces server persistence by 450ms.
   void saveDraft(String channelId, String content, {String? replyToId}) {
     draftsByChannel[channelId] = content;
     _draftTimer?.cancel();
@@ -1266,6 +1475,7 @@ class ChatService extends ChangeNotifier {
     });
   }
 
+  /// Persists the current draft for `channelId` to the server (best-effort).
   Future<void> _persistDraftNow(
     String channelId,
     String content,
@@ -1282,6 +1492,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Broadcasts whether the current user is actively typing in `currentChannel`.
   void emitTyping(bool isTyping) {
     final channel = currentChannel;
     if (channel == null || _socket == null || !_socket!.connected) return;
@@ -1290,6 +1501,7 @@ class ChatService extends ChangeNotifier {
     });
   }
 
+  /// Marks `messageId` as read at most once per session via Socket.IO or REST fallback.
   void markRead(String messageId) {
     final channel = currentChannel;
     if (channel == null || _markedReadIds.contains(messageId)) return;
@@ -1314,6 +1526,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Creates a new public/campus channel and immediately selects it on success.
   Future<String?> createChannel(String name, {String? description}) async {
     try {
       final response = await dio.post<dynamic>(
@@ -1344,6 +1557,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Opens or creates a direct-message conversation using a user ID, `@username`, or email.
   Future<String?> startDirectChat(
     String identifier, {
     String? targetUserId,
@@ -1356,6 +1570,7 @@ class ChatService extends ChangeNotifier {
       final cleanEmail = friendEmail?.trim();
       final trimmed = identifier.trim();
 
+      // Normalize whichever peer identifier was supplied into the expected request field.
       final payload = <String, dynamic>{};
       if (cleanId != null && cleanId.isNotEmpty) {
         payload['targetUserId'] = cleanId;
@@ -1399,6 +1614,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Optimistically toggles an `emoji` reaction on `messageId` and persists it to the server.
   void toggleReaction(String messageId, String emoji) {
     // Immediate optimistic summary update
     messages = messages.map((msg) {
@@ -1433,6 +1649,7 @@ class ChatService extends ChangeNotifier {
     unawaited(_persistReaction(messageId, emoji));
   }
 
+  /// Sends the reaction toggle to the backend and reconciles the authoritative summary.
   Future<void> _persistReaction(String messageId, String emoji) async {
     if (_isDetachedTestClient) return;
     try {
@@ -1463,6 +1680,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Optimistically toggles whether `messageId` is pinned in `currentChannel` and syncs via REST.
   void togglePin(String messageId) {
     final currentlyPinned = isPinned(messageId);
     final channelId = currentChannel?.id;
@@ -1499,6 +1717,7 @@ class ChatService extends ChangeNotifier {
     );
   }
 
+  /// Returns `true` if `messageId` is pinned on the message model or in `pinnedMessageIds`.
   bool isPinned(String messageId) {
     if (messages.any((m) => m.id == messageId && m.isPinned)) return true;
     final channelId = currentChannel?.id;
@@ -1506,11 +1725,13 @@ class ChatService extends ChangeNotifier {
     return pinnedMessageIds[channelId]?.contains(messageId) ?? false;
   }
 
+  /// Bookmarks or un-bookmarks `messageId` locally and syncs with the Circle saved-items API.
   Future<String?> toggleSave(String messageId, {String? note}) async {
     final target = messages.where((m) => m.id == messageId).firstOrNull;
     final currentlySaved =
         target?.isSaved ?? savedItems.any((s) => s.message.id == messageId);
 
+    // Apply optimistic state updates to both `messages` and `savedItems`.
     messages = messages
         .map(
           (m) => m.id == messageId ? m.copyWith(isSaved: !currentlySaved) : m,
@@ -1550,6 +1771,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Loads the user's saved/bookmarked messages from the server.
   Future<void> fetchSavedMessages() async {
     if (_isDetachedTestClient) return;
     isLoadingSaved = true;
@@ -1570,6 +1792,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Forwards `messageId` into `targetChannelId` and appends it if currently viewing that target.
   Future<String?> forwardMessage(
     String messageId,
     String targetChannelId,
@@ -1595,6 +1818,8 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Maps the current Flutter runtime platform (`kIsWeb` / `defaultTargetPlatform`)
+  /// to the normalized uppercase platform code expected by backend call/device APIs.
   static String currentPlatformCode() {
     if (kIsWeb) return 'WEB';
     switch (defaultTargetPlatform) {
@@ -1613,9 +1838,11 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Stable device identifier string used for multi-device call handoff and presence.
   static String currentDeviceKey() =>
       'northstar-${currentPlatformCode().toLowerCase()}-client';
 
+  /// Human-readable device label shown in the linked devices management list.
   static String currentDeviceName() {
     switch (currentPlatformCode()) {
       case 'ANDROID':
@@ -1633,6 +1860,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Refreshes the snapshot of active calls across the user's channels and devices.
   Future<void> fetchActiveCalls() async {
     if (_isDetachedTestClient) return;
     try {
@@ -1649,17 +1877,21 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Updates the default network/bitrate profile used for future calls.
   void setDefaultNetworkProfile(CallNetworkProfile profile) {
     defaultNetworkProfile = profile;
     _safeNotify();
   }
 
+  /// Toggles whether the active call overlay is collapsed into a mini floating bar.
   void setCallMinimized(bool minimized) {
     isCallMinimized = minimized;
     _safeNotify();
   }
 
+  /// Brings `entry` into focus locally while placing all other active calls on hold.
   void focusOrAddLocalCall(ActiveLocalCallEntry entry) {
+    // Put any existing local calls on hold before activating or adding `entry`.
     final held = activeCalls.map((c) => c.copyWith(isOnHold: true)).toList();
     final idx = held.indexWhere(
       (c) => c.sessionId == entry.sessionId || c.channelId == entry.channelId,
@@ -1675,11 +1907,14 @@ class ChatService extends ChangeNotifier {
     _safeNotify();
   }
 
+  /// Starts or joins an audio/video call in `channel`, fetching an RTC token
+  /// and falling back to the legacy LiveKit token route if Circle calls return 404.
   Future<String?> startOrJoinCall({
     required ChatChannelModel channel,
     bool isVideo = true,
     CallNetworkProfile? networkProfile,
   }) async {
+    // If already joined in this channel locally, just switch focus to it.
     final existing = activeCalls
         .where((c) => c.channelId == channel.id)
         .firstOrNull;
@@ -1693,6 +1928,7 @@ class ChatService extends ChangeNotifier {
     final title = channel.isDirect ? channel.displayTitle : '# ${channel.name}';
 
     try {
+      // Register or join the call session on the server, then fetch the media token.
       await dio.post<dynamic>(
         ApiEndpoints.circleCallsStart,
         data: {
@@ -1751,6 +1987,7 @@ class ChatService extends ChangeNotifier {
       unawaited(fetchActiveCalls());
       return null;
     } on DioException catch (e) {
+      // Fall back to the direct LiveKit token endpoint when Circle call routes are absent.
       if (e.response?.statusCode == 404) {
         return _startLegacyLiveKitCall(
           channel: channel,
@@ -1769,6 +2006,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Legacy LiveKit call setup used when the newer Circle call signaling endpoints return 404.
   Future<String?> _startLegacyLiveKitCall({
     required ChatChannelModel channel,
     required String title,
@@ -1817,6 +2055,7 @@ class ChatService extends ChangeNotifier {
           identity: meId,
         ),
       );
+      // Broadcast a Socket.IO offer so peers in the channel receive an incoming call prompt.
       _socket?.emit('call:offer', {
         'channelId': channel.id,
         if (channel.isDirect && channel.friend != null)
@@ -1832,6 +2071,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Joins an existing remote `session` from this device as an additional participant.
   Future<String?> joinRemoteSession(ActiveCallSessionModel session) async {
     final matchingChannel = [
       ...channels,
@@ -1851,6 +2091,7 @@ class ChatService extends ChangeNotifier {
     );
   }
 
+  /// Transfers an ongoing call `session` from another linked device onto this device.
   Future<String?> transferCallHere(ActiveCallSessionModel session) async {
     try {
       final myKey = currentDeviceKey();
@@ -1892,6 +2133,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Focuses `sessionId` locally and places all other active local calls on hold.
   void switchFocusedCall(String sessionId) {
     activeCalls = activeCalls.map((c) {
       final nextHold = c.sessionId != sessionId;
@@ -1905,6 +2147,7 @@ class ChatService extends ChangeNotifier {
     _safeNotify();
   }
 
+  /// Toggles the hold state for `sessionId` locally and syncs it with the server.
   void toggleHoldCall(String sessionId) {
     activeCalls = activeCalls.map((c) {
       if (c.sessionId != sessionId) return c;
@@ -1915,6 +2158,7 @@ class ChatService extends ChangeNotifier {
     _safeNotify();
   }
 
+  /// Updates the adaptive quality `profile` for an active call and notifies the backend.
   void setCallNetworkProfile(String sessionId, CallNetworkProfile profile) {
     activeCalls = activeCalls
         .map(
@@ -1929,6 +2173,7 @@ class ChatService extends ChangeNotifier {
     _safeNotify();
   }
 
+  /// Sends a best-effort participant state patch (hold, quality profile) for this device.
   Future<void> _patchCallParticipant(
     String sessionId,
     Map<String, dynamic> patch,
@@ -1943,6 +2188,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Removes `sessionId` from local `activeCalls` and notifies the backend to leave or end it.
   Future<void> leaveCall(String sessionId, {bool endForAll = false}) async {
     activeCalls = activeCalls.where((c) => c.sessionId != sessionId).toList();
     if (focusedSessionId == sessionId) {
@@ -1961,6 +2207,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Clears the pending `incomingCall` banner and joins the caller's channel call.
   Future<void> acceptIncomingCall() async {
     final invite = incomingCall;
     incomingCall = null;
@@ -1980,6 +2227,7 @@ class ChatService extends ChangeNotifier {
     await startOrJoinCall(channel: channel, isVideo: invite.isVideo);
   }
 
+  /// Dismisses the pending `incomingCall` prompt and signals rejection over Socket.IO.
   void rejectIncomingCall() {
     final invite = incomingCall;
     incomingCall = null;
@@ -1989,6 +2237,7 @@ class ChatService extends ChangeNotifier {
     _safeNotify();
   }
 
+  /// Fetches the user's Circle profile, linked devices, and block list in parallel.
   Future<void> fetchCircleMe() async {
     isLoadingCircle = true;
     _safeNotify();
@@ -2024,6 +2273,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Registers this client device key/platform with the backend for multi-device handoff.
   Future<void> registerCurrentDevice() async {
     try {
       await dio.post<dynamic>(
@@ -2039,6 +2289,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Updates the user's Circle profile or presence status and emits live presence over Socket.IO.
   Future<String?> updateCircleProfile({
     String? fullName,
     String? bio,
@@ -2061,6 +2312,7 @@ class ChatService extends ChangeNotifier {
       if (res.data is Map<String, dynamic>) {
         circleMe = CircleMeModel.fromJson(res.data as Map<String, dynamic>);
       }
+      // Reconnect socket if going non-offline while disconnected, then broadcast presence.
       if (status != null || customText != null) {
         if (!isConnected && status != 'OFFLINE') {
           unawaited(_connectSocket(forceRefreshToken: true));
@@ -2077,6 +2329,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Persists privacy/notification preference `patch` fields for the current user.
   Future<String?> updateCirclePreferences(Map<String, dynamic> patch) async {
     try {
       final res = await dio.patch<dynamic>(
@@ -2103,6 +2356,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Removes a linked device session identified by `deviceId`.
   Future<String?> revokeDevice(String deviceId) async {
     try {
       await dio.delete<dynamic>(ApiEndpoints.circleDeviceById(deviceId));
@@ -2114,6 +2368,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Blocks `targetUserId` and refreshes the Circle profile/block list.
   Future<String?> blockUser(String targetUserId) async {
     try {
       await dio.post<dynamic>(
@@ -2127,6 +2382,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Removes a block on `targetUserId` locally and on the server.
   Future<String?> unblockUser(String targetUserId) async {
     try {
       await dio.delete<dynamic>(ApiEndpoints.circleBlockUser(targetUserId));
@@ -2140,6 +2396,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Searches the campus user directory for `query`, storing matches in `directoryUsers`.
   Future<void> searchUsers([String query = '']) async {
     try {
       final res = await dio.get<dynamic>(
@@ -2162,6 +2419,7 @@ class ChatService extends ChangeNotifier {
     _safeNotify();
   }
 
+  /// Queries backend place/geocoding search for location sharing sheets.
   Future<List<Map<String, dynamic>>> searchLocations(
     String query, {
     int limit = 8,
@@ -2185,6 +2443,7 @@ class ChatService extends ChangeNotifier {
     return const [];
   }
 
+  /// Reverse-geocodes coordinates (`lat`, `lng`) into a readable address map.
   Future<Map<String, dynamic>?> reverseLocation(double lat, double lng) async {
     try {
       final res = await dio.get<dynamic>(
@@ -2198,6 +2457,7 @@ class ChatService extends ChangeNotifier {
     return null;
   }
 
+  /// Shares a static or live location card to `currentChannel` and/or `recipientUserIds`.
   Future<({int sentCount, String? error})> sendLocationShare({
     required String label,
     String address = '',
@@ -2219,6 +2479,7 @@ class ChatService extends ChangeNotifier {
       );
     }
 
+    // Fast path: when sharing only to the active chat, send as a normal `LOCATION` message.
     if (activeChannelId != null &&
         activeChannelId.isNotEmpty &&
         recipientUserIds.isEmpty) {
@@ -2240,6 +2501,7 @@ class ChatService extends ChangeNotifier {
       return (sentCount: 1, error: null);
     }
 
+    // Fan-out path: post to `circleLocationsSend` when delivering to multiple recipients.
     try {
       final res = await dio.post<dynamic>(
         ApiEndpoints.circleLocationsSend,
@@ -2271,6 +2533,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Searches messages across Circle (optionally scoped to `channelId`), updating `circleSearchHits`.
   Future<void> searchCircleMessages(String query, {String? channelId}) async {
     circleSearchError = null;
     if (query.trim().isEmpty) {
@@ -2303,6 +2566,7 @@ class ChatService extends ChangeNotifier {
     _safeNotify();
   }
 
+  /// Requests coarse IP-based geolocation from the backend as a GPS fallback.
   Future<Map<String, dynamic>?> detectIpLocation() async {
     if (_isDetachedTestClient) return null;
     try {
@@ -2315,6 +2579,7 @@ class ChatService extends ChangeNotifier {
     return null;
   }
 
+  /// Edits text, background color, or privacy of an existing 24-hour status update.
   Future<bool> updateStatus(
     String statusId, {
     String? textContent,
@@ -2337,6 +2602,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Fetches shared files visible in Circle, optionally filtered by `channelId` and `fileType`.
   Future<void> fetchCircleFiles({String? channelId, String? fileType}) async {
     if (_isDetachedTestClient) return;
     isLoadingFiles = true;
@@ -2367,11 +2633,13 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Fetches unified chat, campus, and Gmail events alongside Gmail and GitHub connector statuses.
   Future<void> fetchCircleEventsUnified() async {
     if (_isDetachedTestClient) return;
     isLoadingEvents = true;
     _safeNotify();
     try {
+      // Load events and optional third-party connector statuses concurrently.
       final results = await Future.wait([
         dio.get<dynamic>(ApiEndpoints.circleEvents),
         dio
@@ -2424,6 +2692,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Requests the OAuth URL used to connect a user's Gmail account for event sync.
   Future<String?> getGmailConnectUrl({String returnTo = 'mobile'}) async {
     try {
       final res = await dio.get<dynamic>(
@@ -2437,6 +2706,8 @@ class ChatService extends ChangeNotifier {
     return null;
   }
 
+  /// Triggers an on-demand Gmail event sync and returns a user-facing status summary
+  /// (or `'AUTH_REQUIRED'` if OAuth needs re-authorization).
   Future<String> runGmailEventSync() async {
     try {
       final res = await dio.post<dynamic>(ApiEndpoints.emailSyncRun, data: {});
@@ -2454,6 +2725,7 @@ class ChatService extends ChangeNotifier {
     return 'Gmail sync completed.';
   }
 
+  /// Unlinks the connected Gmail account and clears Gmail connection state.
   Future<void> disconnectGmail() async {
     try {
       await dio.delete<dynamic>(ApiEndpoints.gmailDisconnect);
@@ -2463,6 +2735,7 @@ class ChatService extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// Verifies and stores a GitHub personal access `token`, then loads repositories.
   Future<String?> connectGithubToken(String token) async {
     try {
       final res = await dio.post<dynamic>(
@@ -2488,6 +2761,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Fetches up to 12 repositories from the connected GitHub account.
   Future<void> fetchGithubRepos() async {
     try {
       final res = await dio.get<dynamic>(
@@ -2504,6 +2778,7 @@ class ChatService extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// Disconnects the GitHub integration and clears cached GitHub account/repo state.
   Future<void> disconnectGithub() async {
     try {
       await dio.delete<dynamic>(ApiEndpoints.mcpGithub);
@@ -2514,6 +2789,7 @@ class ChatService extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// Updates an existing community role's name, color, and permissions, then refreshes the community.
   Future<void> updateCommunityRole({
     required String communityId,
     required String roleId,
@@ -2535,6 +2811,7 @@ class ChatService extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// Replaces the set of `roleIds` assigned to `userId` inside `communityId`.
   Future<void> assignCommunityMemberRoles({
     required String communityId,
     required String userId,
@@ -2554,6 +2831,7 @@ class ChatService extends ChangeNotifier {
   // Phase 3: Communities, Roles, Overrides, Invites, Moderation, Threads & Forums
   // ---------------------------------------------------------------------------
 
+  /// Fetches campus communities and automatically selects the first one if none is selected.
   Future<void> fetchCommunities() async {
     if (_isDetachedTestClient) return;
     isLoadingCommunities = true;
@@ -2577,6 +2855,8 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Loads full details (channels, roles, members) for `communityId` and fetches
+  /// invite links if the current user holds invite-management permissions.
   Future<void> selectCommunity(String communityId) async {
     if (_isDetachedTestClient) return;
     try {
@@ -2604,6 +2884,7 @@ class ChatService extends ChangeNotifier {
     _safeNotify();
   }
 
+  /// Creates a new campus community and refreshes `communities`, returning an error string or `null`.
   Future<String?> createCommunity({
     required String name,
     String? description,
@@ -2631,6 +2912,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Joins a public/campus community by ID and refreshes the community list.
   Future<String?> joinCommunity(String communityId) async {
     try {
       final res = await dio.post<dynamic>(
@@ -2649,6 +2931,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Redeems an invite `code` to join a community and refreshes `communities`.
   Future<String?> joinByInviteCode(String code) async {
     if (code.trim().isEmpty) return 'Invite code is required.';
     try {
@@ -2668,6 +2951,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Leaves `communityId` and clears `selectedCommunity` (fails for sole owners).
   Future<String?> leaveCommunity(String communityId) async {
     try {
       await dio.post<dynamic>(
@@ -2682,6 +2966,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Creates a channel category inside `communityId` and refreshes community details.
   Future<String?> createCategory(String communityId, String name) async {
     try {
       await dio.post<dynamic>(
@@ -2695,6 +2980,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Creates a typed channel (`TEXT`, `ANNOUNCEMENT`, `FORUM`, etc.) inside `communityId`.
   Future<String?> createCommunityChannel({
     required String communityId,
     required String name,
@@ -2724,6 +3010,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Updates slow-mode, lock, or privacy flags on `channelId`.
   Future<String?> updateChannelSettings({
     required String channelId,
     String? communityId,
@@ -2749,6 +3036,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Creates a custom role inside `communityId` with an optional hex `color` and permission keys.
   Future<String?> createCommunityRole({
     required String communityId,
     required String name,
@@ -2767,6 +3055,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Upserts per-role `allow` and `deny` permission overrides on `channelId`.
   Future<String?> upsertChannelOverride({
     required String communityId,
     required String channelId,
@@ -2787,6 +3076,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Fetches the current user's resolved effective permissions for `channelId`.
   Future<EffectiveChannelPermissionsModel?> fetchEffectivePermissions(
     String channelId,
   ) async {
@@ -2811,6 +3101,7 @@ class ChatService extends ChangeNotifier {
     return null;
   }
 
+  /// Loads active invite codes for `communityId`.
   Future<void> fetchInvites(String communityId) async {
     if (_isDetachedTestClient) return;
     try {
@@ -2829,6 +3120,7 @@ class ChatService extends ChangeNotifier {
     _safeNotify();
   }
 
+  /// Generates a new invite code for `communityId` with `maxUses` and `expiresInHours`.
   Future<String?> createInvite(
     String communityId, {
     int maxUses = 25,
@@ -2846,6 +3138,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Revokes `inviteId` from `communityId` and removes it from local `communityInvites`.
   Future<String?> revokeInvite(String communityId, String inviteId) async {
     try {
       await dio.delete<dynamic>(
@@ -2861,6 +3154,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Removes `targetUserId` from `communityId` without a permanent ban.
   Future<String?> kickMember(String communityId, String targetUserId) async {
     try {
       await dio.post<dynamic>(
@@ -2874,6 +3168,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Permanently bans `targetUserId` from `communityId`.
   Future<String?> banMember(String communityId, String targetUserId) async {
     try {
       await dio.post<dynamic>(
@@ -2887,6 +3182,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Temporarily mutes `targetUserId` in `communityId` for `durationMinutes`.
   Future<String?> muteMember(
     String communityId,
     String targetUserId,
@@ -2907,6 +3203,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Fetches the list of discussion threads belonging to `channelId`.
   Future<void> fetchChannelThreads(String channelId) async {
     if (_isDetachedTestClient) return;
     try {
@@ -2925,6 +3222,8 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Creates (or retrieves) a thread on `channelId` optionally anchored to `parentMessageId`,
+  /// and opens it immediately.
   Future<ChatThreadModel?> createOrOpenThread({
     required String channelId,
     required String title,
@@ -2948,6 +3247,7 @@ class ChatService extends ChangeNotifier {
     return null;
   }
 
+  /// Opens `thread`, joins its Socket.IO room, and fetches its reply messages.
   Future<void> openThread(ChatThreadModel thread) async {
     if (activeThread != null && activeThread!.id != thread.id) {
       _socket?.emit('leaveThread', activeThread!.id);
@@ -2987,6 +3287,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Leaves the currently open thread Socket.IO room and clears thread state.
   void closeThread() {
     if (activeThread != null) {
       _socket?.emit('leaveThread', activeThread!.id);
@@ -2996,6 +3297,7 @@ class ChatService extends ChangeNotifier {
     _safeNotify();
   }
 
+  /// Posts a reply inside `threadId` via REST and appends it to `threadMessages`.
   Future<String?> sendThreadMessage(String threadId, String content) async {
     if (content.trim().isEmpty) return null;
     try {
@@ -3021,6 +3323,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Toggles the lock state of `thread` (moderator/owner action).
   Future<void> toggleThreadLock(ChatThreadModel thread) async {
     if (_isDetachedTestClient) return;
     try {
@@ -3039,6 +3342,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Loads forum posts for a `FORUM`-typed channel into `forumPosts`.
   Future<void> fetchForumPosts(String channelId) async {
     if (_isDetachedTestClient) return;
     isLoadingForum = true;
@@ -3061,6 +3365,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Publishes a new post inside a forum `channelId` and prepends it to `forumPosts`.
   Future<String?> createForumPost({
     required String channelId,
     required String title,
@@ -3085,6 +3390,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Updates pin or lock moderation flags on `post` and refreshes the forum feed.
   Future<void> toggleForumPostFlags(
     ForumPostModel post, {
     bool? isPinned,
@@ -3102,6 +3408,8 @@ class ChatService extends ChangeNotifier {
   }
 
   // Phase 2: Rich Media (GIFs, Stickers, Interactive Polls)
+
+  /// Searches curated/trending GIFs via the backend media proxy.
   Future<List<CircleGifModel>> searchGifs({String query = ''}) async {
     if (_isDetachedTestClient) return const [];
     try {
@@ -3121,6 +3429,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Fetches built-in and user-created stickers available for chat reactions/messages.
   Future<CircleStickersResponseModel> listStickers() async {
     if (_isDetachedTestClient) return const CircleStickersResponseModel();
     try {
@@ -3136,6 +3445,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Saves a custom user sticker from an uploaded `imageUrl` and optional `emoji` tag.
   Future<CustomStickerModel?> createSticker({
     required String label,
     String? emoji,
@@ -3160,6 +3470,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Deletes a user-created sticker by `stickerId`, returning `true` on success.
   Future<bool> deleteSticker(String stickerId) async {
     if (_isDetachedTestClient) return false;
     try {
@@ -3170,6 +3481,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Creates an interactive poll message inside `channelId`.
   Future<String?> createPoll({
     required String channelId,
     required String question,
@@ -3211,6 +3523,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Submits a vote for `optionId` on `pollId` and updates the parent message card.
   Future<ChatPollModel?> votePoll({
     required String messageId,
     required String pollId,
@@ -3240,6 +3553,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Closes `pollId` to prevent further votes and updates the message card.
   Future<ChatPollModel?> closePoll({
     required String messageId,
     required String pollId,
@@ -3268,6 +3582,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Looks up the highest-priority community role badge for `userId` in `selectedCommunity`.
   RoleBadgeModel? roleBadgeForUser(String userId) {
     final detail = selectedCommunity;
     if (detail == null || currentChannel?.communityId != detail.id) {
@@ -3281,6 +3596,7 @@ class ChatService extends ChangeNotifier {
     return null;
   }
 
+  /// Optimistically clears unread badges across `communityId` and notifies the backend.
   Future<void> markCommunityRead(String communityId) async {
     communities = communities
         .map(
@@ -3333,6 +3649,8 @@ class ChatService extends ChangeNotifier {
   }
 
   // Phase 4 & 5: Call History, Call Links & 24h Status Updates
+
+  /// Fetches recent call history records filtered by `filter` (`all`, `missed`, etc.).
   Future<List<CallHistoryItemModel>> listCallHistory({
     String filter = 'all',
   }) async {
@@ -3354,6 +3672,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Lists active shareable call links created by or visible to the user.
   Future<List<CallLinkModel>> listCallLinks() async {
     if (_isDetachedTestClient) return const [];
     try {
@@ -3370,6 +3689,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Creates a shareable audio/video call link with an optional channel and schedule time.
   Future<CallLinkModel?> createCallLink({
     required String title,
     bool isVideo = true,
@@ -3397,6 +3717,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Revokes a call link by `linkId`, returning `true` if deleted on the server.
   Future<bool> revokeCallLink(String linkId) async {
     if (_isDetachedTestClient) return false;
     try {
@@ -3407,6 +3728,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Fetches the 24-hour status updates feed (self + peer stories).
   Future<CircleStatusFeedModel> getStatusFeed() async {
     if (_isDetachedTestClient) return const CircleStatusFeedModel();
     try {
@@ -3420,6 +3742,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Publishes a new 24-hour text or media status update.
   Future<bool> createStatus({
     String mediaType = 'TEXT',
     String? textContent,
@@ -3447,6 +3770,7 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Records that the current user viewed `statusId`.
   Future<void> markStatusViewed(String statusId) async {
     if (_isDetachedTestClient) return;
     try {
@@ -3457,6 +3781,7 @@ class ChatService extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// Deletes one of the current user's 24-hour status updates.
   Future<void> deleteStatus(String statusId) async {
     if (_isDetachedTestClient) return;
     try {
@@ -3464,6 +3789,7 @@ class ChatService extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// Mutes or unmutes status updates authored by `userId`.
   Future<void> toggleMuteStatusAuthor(
     String userId, {
     required bool mute,
@@ -3482,6 +3808,8 @@ class ChatService extends ChangeNotifier {
   }
 
   // Phases 6 & 7: UPI Payments, Events & Conversation Organization
+
+  /// Posts a UPI payment request card (with amount in paise) into `currentChannel`.
   Future<void> createPaymentRequest({
     required String upiId,
     required String payeeName,
@@ -3515,6 +3843,7 @@ class ChatService extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// Submits a UTR transaction reference for `paymentId` and updates the message card.
   Future<void> submitPaymentUtr(String paymentId, String utrNumber) async {
     if (_isDetachedTestClient) return;
     try {
@@ -3538,6 +3867,7 @@ class ChatService extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// Rejects a submitted UTR reference on `paymentId` so the payer can resubmit.
   Future<void> rejectPaymentUtr(String paymentId) async {
     if (_isDetachedTestClient) return;
     try {
@@ -3561,6 +3891,7 @@ class ChatService extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// Confirms payment receipt on `paymentId` and updates the message card status.
   Future<void> markPaymentPaid(String paymentId) async {
     if (_isDetachedTestClient) return;
     try {
@@ -3584,6 +3915,7 @@ class ChatService extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// Cancels an outstanding payment request card by `paymentId`.
   Future<void> cancelPaymentRequest(String paymentId) async {
     if (_isDetachedTestClient) return;
     try {
@@ -3607,6 +3939,7 @@ class ChatService extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// Posts an interactive event invitation card into `currentChannel`.
   Future<void> createChatEvent({
     required String title,
     required DateTime startsAt,
@@ -3638,6 +3971,7 @@ class ChatService extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// Submits the current user's RSVP (`GOING`, `MAYBE`, `DECLINED`) for `eventId`.
   Future<void> rsvpChatEvent(String eventId, String response) async {
     if (_isDetachedTestClient) return;
     try {
@@ -3661,6 +3995,8 @@ class ChatService extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// Optimistically updates per-user conversation flags (pinned, favorite, archived,
+  /// muted, or chat theme) for `channelId`, re-sorts pinned items first, and syncs via PATCH.
   Future<void> updateConversationState(
     String channelId, {
     bool? isPinned,
@@ -3682,6 +4018,7 @@ class ChatService extends ChangeNotifier {
       );
     }
 
+    // Re-sort channels and DMs so pinned conversations float to the top immediately.
     channels = channels.map(patchChannel).toList()
       ..sort(
         (a, b) =>
@@ -3712,12 +4049,14 @@ class ChatService extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// Guards `notifyListeners()` against async callbacks arriving after `dispose()`.
   void _safeNotify() {
     if (!_disposed) {
       notifyListeners();
     }
   }
 
+  /// Cancels draft/typing timers, closes broadcast streams, and disposes the Socket.IO client.
   @override
   void dispose() {
     _disposed = true;

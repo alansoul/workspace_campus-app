@@ -1,19 +1,47 @@
+// ============================================================================
+// segmented_pill_switch.dart
+// Purpose: Generic two-option segmented pill toggle (`SegmentedPillSwitch<T>`)
+//          with a smooth sliding highlight thumb and optional leading icons.
+// Role in app: Used in authentication forms to switch cleanly between two
+//              modes (such as Sign In vs. Sign Up) with animated feedback.
+// ============================================================================
+
 import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
 
 /// Smooth two-option pill switcher with sliding thumb highlight.
 class SegmentedPillSwitch<T> extends StatelessWidget {
+  /// Currently selected option value.
   final T value;
+
+  /// Value emitted when the left segment is tapped.
   final T leftValue;
+
+  /// Value emitted when the right segment is tapped.
   final T rightValue;
+
+  /// Display text for the left segment.
   final String leftLabel;
+
+  /// Display text for the right segment.
   final String rightLabel;
+
+  /// Optional leading icon shown on the left segment.
   final IconData? leftIcon;
+
+  /// Optional leading icon shown on the right segment.
   final IconData? rightIcon;
+
+  /// Callback invoked with `leftValue` or `rightValue` when tapped.
   final ValueChanged<T> onChanged;
+
+  /// Total outer height of the pill track.
   final double height;
+
+  /// Accent color applied to the active label, icon, and thumb shadow.
   final Color activeColor;
 
+  /// Creates a `SegmentedPillSwitch`.
   const SegmentedPillSwitch({
     super.key,
     required this.value,
@@ -28,6 +56,7 @@ class SegmentedPillSwitch<T> extends StatelessWidget {
     this.activeColor = AppColors.primary,
   });
 
+  /// Builds the track, sliding thumb, and two interactive segment halves.
   @override
   Widget build(BuildContext context) {
     final isLeft = value == leftValue;
@@ -40,11 +69,13 @@ class SegmentedPillSwitch<T> extends StatelessWidget {
         borderRadius: BorderRadius.circular(999),
         border: Border.all(color: const Color(0xFFE0E7FF)),
       ),
+      // Measure available inner width so the thumb always spans exactly half.
       child: LayoutBuilder(
         builder: (context, constraints) {
           final pillWidth = constraints.maxWidth / 2;
           return Stack(
             children: [
+              // Sliding white thumb positioned under the active segment label.
               AnimatedPositioned(
                 duration: const Duration(milliseconds: 240),
                 curve: Curves.easeOutCubic,
@@ -66,6 +97,7 @@ class SegmentedPillSwitch<T> extends StatelessWidget {
                   ),
                 ),
               ),
+              // Equal-width interactive segment labels layered above the thumb.
               Row(
                 children: [
                   Expanded(
@@ -96,13 +128,24 @@ class SegmentedPillSwitch<T> extends StatelessWidget {
   }
 }
 
+/// Individual segment button inside `SegmentedPillSwitch`.
 class _SegmentButton extends StatelessWidget {
+  /// Text displayed inside this segment.
   final String label;
+
+  /// Optional icon placed before `label`.
   final IconData? icon;
+
+  /// Whether this segment currently matches the selected value.
   final bool isActive;
+
+  /// Highlight color used when `isActive` is true.
   final Color activeColor;
+
+  /// Callback triggered when the user taps anywhere in this half.
   final VoidCallback onTap;
 
+  /// Creates a `_SegmentButton`.
   const _SegmentButton({
     required this.label,
     this.icon,
@@ -111,9 +154,11 @@ class _SegmentButton extends StatelessWidget {
     required this.onTap,
   });
 
+  /// Builds the full-width tap target with animated active typography.
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
+      // Make the entire segment area tappable, including transparent padding.
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Center(
@@ -129,6 +174,7 @@ class _SegmentButton extends StatelessWidget {
               const SizedBox(width: 6),
             ],
             Flexible(
+              // Smoothly animate text weight and color when selection toggles.
               child: AnimatedDefaultTextStyle(
                 duration: const Duration(milliseconds: 180),
                 style: TextStyle(

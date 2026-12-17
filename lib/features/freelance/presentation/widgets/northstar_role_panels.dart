@@ -1,3 +1,12 @@
+// ============================================================================
+// northstar_role_panels.dart
+// Purpose: Provides the role-specific workspace panels inside the Northstar
+//   freelance hub: client hiring, talent discovery, agency studio management,
+//   and freelancer analytics/profile editing.
+// Role in app: Embedded as tab panels within the freelance marketplace screen,
+//   reading shared state from `freelanceServiceProvider` via Riverpod.
+// ============================================================================
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -9,32 +18,43 @@ import '../screens/freelancer_profile_editor_screen.dart';
 import '../screens/public_freelancer_profile_screen.dart';
 import 'northstar_modal_sheet.dart';
 
+/// Safely displays a `SnackBar` message when `context` is still mounted.
 void showNorthstarSnack(BuildContext context, String msg) {
   if (!context.mounted) return;
   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
 }
 
+/// Panel where clients manage their company profile, posted briefs, and proposals.
 class NorthstarClientPanel extends ConsumerStatefulWidget {
+  /// Creates a `NorthstarClientPanel` with callbacks for posting jobs and hiring.
   const NorthstarClientPanel({
     super.key,
     required this.onPostJobPressed,
     required this.onContractCreated,
   });
 
+  /// Triggered when the user taps the "Post Brief" button.
   final VoidCallback onPostJobPressed;
+
+  /// Triggered after accepting a proposal creates a new escrow contract.
   final VoidCallback onContractCreated;
 
+  /// Creates the mutable state for `NorthstarClientPanel`.
   @override
   ConsumerState<NorthstarClientPanel> createState() =>
       _NorthstarClientPanelState();
 }
 
 class _NorthstarClientPanelState extends ConsumerState<NorthstarClientPanel> {
+  // Controllers for the client's editable company details form.
   final _companyCtrl = TextEditingController();
   final _industryCtrl = TextEditingController();
   final _websiteCtrl = TextEditingController();
+
+  // Ensures existing profile values populate the fields once without overwriting user edits.
   bool _hydratedProfile = false;
 
+  /// Disposes text controllers when this panel leaves the widget tree.
   @override
   void dispose() {
     _companyCtrl.dispose();
@@ -43,14 +63,17 @@ class _NorthstarClientPanelState extends ConsumerState<NorthstarClientPanel> {
     super.dispose();
   }
 
+  /// Builds the client company profile form, posted job list, and applicant review cards.
   @override
   Widget build(BuildContext context) {
+    // Watch the shared freelance service and resolve adaptive theme colors.
     final service = ref.watch(freelanceServiceProvider);
     final card = AppColors.card(context);
     final border = AppColors.cardBorder(context);
     final textMain = AppColors.textMain(context);
     final textMuted = AppColors.textMuted(context);
 
+    // One-time hydration: prefill inputs when `clientProfile` arrives from the API.
     final cp = service.clientProfile;
     if (!_hydratedProfile && cp != null) {
       _hydratedProfile = true;
@@ -62,7 +85,7 @@ class _NorthstarClientPanelState extends ConsumerState<NorthstarClientPanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Client Profile Card
+        // Client Profile Card: edit company metadata or jump straight to posting a brief.
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
@@ -130,6 +153,7 @@ class _NorthstarClientPanelState extends ConsumerState<NorthstarClientPanel> {
               const SizedBox(height: 10),
               FilledButton(
                 onPressed: () async {
+                  // Require at least 2 characters before persisting the client profile.
                   if (_companyCtrl.text.trim().length < 2) {
                     showNorthstarSnack(context, 'Enter your company name.');
                     return;
@@ -154,6 +178,7 @@ class _NorthstarClientPanelState extends ConsumerState<NorthstarClientPanel> {
 
         const SizedBox(height: 14),
 
+        // Posted Projects Section: tapping a job loads its ranked proposals below.
         Text(
           'My Posted Projects (${service.myJobs.length})',
           style: TextStyle(
@@ -163,6 +188,7 @@ class _NorthstarClientPanelState extends ConsumerState<NorthstarClientPanel> {
           ),
         ),
         const SizedBox(height: 8),
+        // Show an onboarding prompt when the client has not posted any briefs yet.
         if (service.myJobs.isEmpty)
           Container(
             padding: const EdgeInsets.all(20),
@@ -186,6 +212,7 @@ class _NorthstarClientPanelState extends ConsumerState<NorthstarClientPanel> {
                 margin: const EdgeInsets.only(bottom: 10),
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
+                  // Highlight the currently selected project whose proposals are displayed.
                   color: selected ? AppColors.pastelPeriwinkle(context) : card,
                   borderRadius: BorderRadius.circular(18),
                   border: Border.all(
@@ -232,6 +259,7 @@ class _NorthstarClientPanelState extends ConsumerState<NorthstarClientPanel> {
                       style: TextStyle(fontSize: 11.5, color: textMuted),
                     ),
                     const SizedBox(height: 8),
+                    // Quick status transition controls (OPEN <-> DRAFT, or mark COMPLETED).
                     Wrap(
                       spacing: 6,
                       runSpacing: 6,
@@ -302,6 +330,7 @@ class _NorthstarClientPanelState extends ConsumerState<NorthstarClientPanel> {
             );
           }),
 
+        // Ranked Applicants Section: shown once a job with proposals is selected.
         if (service.selectedJobProposals.isNotEmpty) ...[
           const SizedBox(height: 12),
           Text(
@@ -375,6 +404,7 @@ class _NorthstarClientPanelState extends ConsumerState<NorthstarClientPanel> {
                     ),
                   ],
                   const SizedBox(height: 10),
+                  // Hide decision buttons once a proposal is already ACCEPTED or DECLINED.
                   if (prop.status != 'ACCEPTED' && prop.status != 'DECLINED')
                     Wrap(
                       spacing: 8,
@@ -413,6 +443,7 @@ class _NorthstarClientPanelState extends ConsumerState<NorthstarClientPanel> {
                         ),
                         FilledButton(
                           onPressed: () async {
+                            // Accepting converts the proposal into an active contract & workroom.
                             final err = await service.acceptJobProposal(
                               prop.id,
                             );
@@ -438,24 +469,32 @@ class _NorthstarClientPanelState extends ConsumerState<NorthstarClientPanel> {
   }
 }
 
+/// Panel for browsing verified freelancers, searching by skill, and managing saved shortlists.
 class NorthstarTalentPanel extends ConsumerStatefulWidget {
+  /// Creates a `NorthstarTalentPanel`.
   const NorthstarTalentPanel({super.key});
 
+  /// Creates the mutable state for `NorthstarTalentPanel`.
   @override
   ConsumerState<NorthstarTalentPanel> createState() =>
       _NorthstarTalentPanelState();
 }
 
 class _NorthstarTalentPanelState extends ConsumerState<NorthstarTalentPanel> {
+  // Search input controller for filtering public talent profiles.
   final _searchCtrl = TextEditingController();
+
+  // Switches between all public specialists (`false`) and the client's saved shortlist (`true`).
   bool _savedOnly = false;
 
+  /// Disposes the search controller when the widget is removed.
   @override
   void dispose() {
     _searchCtrl.dispose();
     super.dispose();
   }
 
+  /// Opens a bottom sheet previewing `person`'s bio, skills, full portfolio link, and save toggle.
   void _openTalentDetail(PublicTalentModel person, FreelanceService service) {
     showModalBottomSheet<void>(
       context: context,
@@ -520,6 +559,7 @@ class _NorthstarTalentPanelState extends ConsumerState<NorthstarTalentPanel> {
                   Expanded(
                     child: OutlinedButton.icon(
                       onPressed: () {
+                        // Close the sheet first, then push the full public portfolio screen.
                         Navigator.pop(ctx);
                         Navigator.of(context).push(
                           MaterialPageRoute<void>(
@@ -569,6 +609,7 @@ class _NorthstarTalentPanelState extends ConsumerState<NorthstarTalentPanel> {
     );
   }
 
+  /// Builds the talent filter chips, search bar, and specialist directory cards.
   @override
   Widget build(BuildContext context) {
     final service = ref.watch(freelanceServiceProvider);
@@ -577,11 +618,13 @@ class _NorthstarTalentPanelState extends ConsumerState<NorthstarTalentPanel> {
     final textMain = AppColors.textMain(context);
     final textMuted = AppColors.textMuted(context);
 
+    // Choose between the bookmarked shortlist or the full public directory.
     final list = _savedOnly ? service.savedTalent : service.publicTalent;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // Toggle chips between Find Talent and Saved Shortlist.
         Row(
           children: [
             ChoiceChip(
@@ -598,6 +641,7 @@ class _NorthstarTalentPanelState extends ConsumerState<NorthstarTalentPanel> {
           ],
         ),
         const SizedBox(height: 10),
+        // Server-side search bar is shown only in the main Find Talent directory.
         if (!_savedOnly) ...[
           Row(
             children: [
@@ -623,6 +667,7 @@ class _NorthstarTalentPanelState extends ConsumerState<NorthstarTalentPanel> {
           ),
           const SizedBox(height: 12),
         ],
+        // Empty state message tailored to whichever filter tab is active.
         if (list.isEmpty)
           Container(
             padding: const EdgeInsets.all(22),
@@ -704,6 +749,7 @@ class _NorthstarTalentPanelState extends ConsumerState<NorthstarTalentPanel> {
                       ],
                     ),
                     const SizedBox(height: 6),
+                    // Cap visible skill pills at 5 to keep card heights compact.
                     Wrap(
                       spacing: 6,
                       runSpacing: 6,
@@ -750,20 +796,25 @@ class _NorthstarTalentPanelState extends ConsumerState<NorthstarTalentPanel> {
   }
 }
 
+/// Panel for creating agency studios, switching teams, and inviting collaborators with revenue splits.
 class NorthstarAgencyPanel extends ConsumerStatefulWidget {
+  /// Creates a `NorthstarAgencyPanel`.
   const NorthstarAgencyPanel({super.key});
 
+  /// Creates the mutable state for `NorthstarAgencyPanel`.
   @override
   ConsumerState<NorthstarAgencyPanel> createState() =>
       _NorthstarAgencyPanelState();
 }
 
 class _NorthstarAgencyPanelState extends ConsumerState<NorthstarAgencyPanel> {
+  // Form inputs for inviting a new studio member; 2000 BPS equals a 20% revenue share.
   final _inviteEmailCtrl = TextEditingController();
   final _revShareCtrl = TextEditingController(text: '2000');
   String _inviteRole = 'MEMBER';
   String? _selectedOrgId;
 
+  /// Disposes invite form controllers on teardown.
   @override
   void dispose() {
     _inviteEmailCtrl.dispose();
@@ -771,6 +822,7 @@ class _NorthstarAgencyPanelState extends ConsumerState<NorthstarAgencyPanel> {
     super.dispose();
   }
 
+  /// Opens a modal dialog to create a new agency studio organization.
   Future<void> _openCreateOrgDialog(FreelanceService service) async {
     final nameCtrl = TextEditingController();
     final slugCtrl = TextEditingController();
@@ -816,6 +868,7 @@ class _NorthstarAgencyPanelState extends ConsumerState<NorthstarAgencyPanel> {
           const SizedBox(width: 8),
           FilledButton(
             onPressed: () async {
+              // Validate minimum length for both display name and URL slug.
               if (nameCtrl.text.trim().length < 2 ||
                   slugCtrl.text.trim().length < 2) {
                 showNorthstarSnack(
@@ -842,11 +895,13 @@ class _NorthstarAgencyPanelState extends ConsumerState<NorthstarAgencyPanel> {
         ],
       ),
     );
+    // Clean up temporary dialog controllers after the dialog closes.
     nameCtrl.dispose();
     slugCtrl.dispose();
     descCtrl.dispose();
   }
 
+  /// Builds the studio switcher, member invite form, and current member revenue-split list.
   @override
   Widget build(BuildContext context) {
     final service = ref.watch(freelanceServiceProvider);
@@ -856,6 +911,7 @@ class _NorthstarAgencyPanelState extends ConsumerState<NorthstarAgencyPanel> {
     final textMuted = AppColors.textMuted(context);
 
     final orgs = service.organizations;
+    // Auto-select the first studio on initial load and defer its detail fetch until after build.
     if (_selectedOrgId == null && orgs.isNotEmpty) {
       _selectedOrgId = orgs.first['id']?.toString();
       if (_selectedOrgId != null) {
@@ -865,6 +921,7 @@ class _NorthstarAgencyPanelState extends ConsumerState<NorthstarAgencyPanel> {
       }
     }
 
+    // Prefer the hydrated detail payload when available; otherwise fall back to the summary entry.
     final activeOrg = orgs
         .where((o) => o['id']?.toString() == _selectedOrgId)
         .firstOrNull;
@@ -880,6 +937,7 @@ class _NorthstarAgencyPanelState extends ConsumerState<NorthstarAgencyPanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // Header row with New Studio action.
         Row(
           children: [
             Expanded(
@@ -914,6 +972,7 @@ class _NorthstarAgencyPanelState extends ConsumerState<NorthstarAgencyPanel> {
             ),
           )
         else ...[
+          // Horizontal chip bar for switching between studios the user belongs to.
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
@@ -934,6 +993,7 @@ class _NorthstarAgencyPanelState extends ConsumerState<NorthstarAgencyPanel> {
             ),
           ),
           const SizedBox(height: 10),
+          // Active studio details, collaborator invitation form, and member list.
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
@@ -1023,6 +1083,7 @@ class _NorthstarAgencyPanelState extends ConsumerState<NorthstarAgencyPanel> {
                             _inviteEmailCtrl.text.trim().isEmpty) {
                           return;
                         }
+                        // Default to 2000 BPS (20%) if input isn't an integer, and clamp to 0%–100%.
                         final bps =
                             int.tryParse(_revShareCtrl.text.trim()) ?? 2000;
                         final err = await service.inviteOrganizationMember(
@@ -1045,6 +1106,7 @@ class _NorthstarAgencyPanelState extends ConsumerState<NorthstarAgencyPanel> {
                 ),
                 if (members.isNotEmpty) ...[
                   const Divider(height: 20),
+                  // Render each member's role and percentage split (BPS / 100).
                   ...members.map((m) {
                     final u = (m['user'] as Map<String, dynamic>?) ?? const {};
                     return ListTile(
@@ -1066,9 +1128,12 @@ class _NorthstarAgencyPanelState extends ConsumerState<NorthstarAgencyPanel> {
   }
 }
 
+/// Panel displaying freelancer performance analytics, verified reviews, and quick profile editing.
 class NorthstarInsightsProfilePanel extends ConsumerStatefulWidget {
+  /// Creates a `NorthstarInsightsProfilePanel`.
   const NorthstarInsightsProfilePanel({super.key});
 
+  /// Creates the mutable state for `NorthstarInsightsProfilePanel`.
   @override
   ConsumerState<NorthstarInsightsProfilePanel> createState() =>
       _NorthstarInsightsProfilePanelState();
@@ -1076,12 +1141,16 @@ class NorthstarInsightsProfilePanel extends ConsumerStatefulWidget {
 
 class _NorthstarInsightsProfilePanelState
     extends ConsumerState<NorthstarInsightsProfilePanel> {
+  // Controllers for quick-editing headline, hourly rate (in ₹), skills, and bio.
   final _headlineCtrl = TextEditingController();
   final _rateCtrl = TextEditingController(text: '1200');
   final _skillsCtrl = TextEditingController();
   final _bioCtrl = TextEditingController();
+
+  // Prevents overwriting user edits when Riverpod notifies on unrelated state updates.
   bool _hydrated = false;
 
+  /// Disposes profile editor controllers when the widget leaves the tree.
   @override
   void dispose() {
     _headlineCtrl.dispose();
@@ -1091,6 +1160,7 @@ class _NorthstarInsightsProfilePanelState
     super.dispose();
   }
 
+  /// Builds the analytics dashboard card, verified reviews summary, and specialist profile form.
   @override
   Widget build(BuildContext context) {
     final service = ref.watch(freelanceServiceProvider);
@@ -1100,6 +1170,7 @@ class _NorthstarInsightsProfilePanelState
     final textMain = AppColors.textMain(context);
     final textMuted = AppColors.textMuted(context);
 
+    // One-time hydration: convert minor currency units (paise) to rupees (`~/ 100`).
     final fp = service.freelancerProfile;
     if (!_hydrated && fp != null) {
       _hydrated = true;
@@ -1115,6 +1186,7 @@ class _NorthstarInsightsProfilePanelState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // Analytics Card: KPI grid, 6-month cashflow spline chart, and escrow breakdown.
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
@@ -1195,6 +1267,7 @@ class _NorthstarInsightsProfilePanelState
           ),
         ),
         const SizedBox(height: 14),
+        // Verified Reviews Card: displays up to 4 most recent client/specialist ratings.
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
@@ -1236,6 +1309,7 @@ class _NorthstarInsightsProfilePanelState
           ),
         ),
         const SizedBox(height: 14),
+        // Specialist Public Profile & Rate Card: links to full editor/portfolio and inline quick-save.
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
@@ -1364,6 +1438,7 @@ class _NorthstarInsightsProfilePanelState
               const SizedBox(height: 10),
               FilledButton(
                 onPressed: () async {
+                  // Parse comma-separated skills and fall back to defaults if headline/rate are empty.
                   final skills = _skillsCtrl.text
                       .split(',')
                       .map((e) => e.trim())
@@ -1395,11 +1470,14 @@ class _NorthstarInsightsProfilePanelState
   }
 }
 
+/// Compact KPI tile used inside the 2x2 analytics summary grid.
 class _MetricMini extends StatelessWidget {
+  /// Creates a `_MetricMini` tile with a `label` and formatted `value`.
   const _MetricMini({required this.label, required this.value});
   final String label;
   final String value;
 
+  /// Builds the metric tile card.
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -1439,12 +1517,16 @@ class _MetricMini extends StatelessWidget {
   }
 }
 
+/// Wraps `InteractiveSplineChart` to visualize 6-month earned vs. spent cashflow.
 class _MonthlyBarChart extends StatelessWidget {
+  /// Creates a `_MonthlyBarChart` from a monthly `series` list.
   const _MonthlyBarChart({required this.series});
   final List<Map<String, dynamic>> series;
 
+  /// Builds the interactive spline/bar chart with a 6-month zero-value fallback.
   @override
   Widget build(BuildContext context) {
+    // Provide a 6-month placeholder series when the user has no cashflow history yet.
     final points = series.isNotEmpty
         ? series
         : const [
@@ -1462,6 +1544,7 @@ class _MonthlyBarChart extends StatelessWidget {
       accentColor: const Color(0xFF14A800),
       height: 150,
       points: points.map((p) {
+        // Plot whichever side (earned vs. spent) is higher as the primary spline value.
         final earned = ((p['earnedMinor'] as num?)?.toDouble() ?? 0) / 100;
         final spent = ((p['spentMinor'] as num?)?.toDouble() ?? 0) / 100;
         final val = earned >= spent ? earned : spent;
@@ -1477,7 +1560,9 @@ class _MonthlyBarChart extends StatelessWidget {
   }
 }
 
+/// Proportional segmented progress bar breaking down escrow milestone statuses.
 class _MilestoneBreakdownStrip extends StatelessWidget {
+  /// Creates a `_MilestoneBreakdownStrip` from status counts in `breakdown`.
   const _MilestoneBreakdownStrip({
     required this.breakdown,
     required this.label,
@@ -1485,6 +1570,7 @@ class _MilestoneBreakdownStrip extends StatelessWidget {
   final Map<String, int> breakdown;
   final String label;
 
+  /// Builds the segmented bar and status count legend.
   @override
   Widget build(BuildContext context) {
     final funded = breakdown['funded'] ?? 0;
@@ -1521,6 +1607,7 @@ class _MilestoneBreakdownStrip extends StatelessWidget {
           borderRadius: BorderRadius.circular(999),
           child: SizedBox(
             height: 8,
+            // Render a neutral track if there are no milestones; otherwise size segments by count.
             child: total == 0
                 ? Container(color: AppColors.cardBorder(context))
                 : Row(
@@ -1559,7 +1646,9 @@ class _MilestoneBreakdownStrip extends StatelessWidget {
   }
 }
 
+/// Labeled horizontal progress bar displaying a percentage conversion or win rate.
 class _RateBarRow extends StatelessWidget {
+  /// Creates a `_RateBarRow` with a `label`, percentage `pct`, and bar `color`.
   const _RateBarRow({
     required this.label,
     required this.pct,
@@ -1569,8 +1658,10 @@ class _RateBarRow extends StatelessWidget {
   final int pct;
   final Color color;
 
+  /// Builds the percentage label row and clamped `LinearProgressIndicator`.
   @override
   Widget build(BuildContext context) {
+    // Clamp percentage to [0, 100] so `LinearProgressIndicator` always receives 0.0–1.0.
     final safePct = pct.clamp(0, 100);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

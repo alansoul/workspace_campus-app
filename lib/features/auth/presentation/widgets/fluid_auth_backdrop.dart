@@ -1,3 +1,11 @@
+// ============================================================================
+// fluid_auth_backdrop.dart
+// Purpose: Animated pastel aurora backdrop (`FluidAuthBackdrop`) and blurred
+//          glass container (`FrostedGlassCard`) used around authentication views.
+// Role in app: Wraps `LoginScreen` to handle safe-area spacing, responsive
+//              centering up to `maxWidth`, and optional bottom-pinned footers.
+// ============================================================================
+
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
@@ -8,6 +16,7 @@ class FluidAuthBackdrop extends StatefulWidget {
   final Widget? bottomFooter;
   final double maxWidth;
 
+  /// Creates a `FluidAuthBackdrop` constraining centered content to `maxWidth`.
   const FluidAuthBackdrop({
     super.key,
     required this.child,
@@ -15,14 +24,17 @@ class FluidAuthBackdrop extends StatefulWidget {
     this.maxWidth = 440,
   });
 
+  /// Creates the state managing the subtle ambient orb entrance animation.
   @override
   State<FluidAuthBackdrop> createState() => _FluidAuthBackdropState();
 }
 
+/// Drives the one-shot ambient orb settle animation while respecting accessibility settings.
 class _FluidAuthBackdropState extends State<FluidAuthBackdrop>
     with SingleTickerProviderStateMixin {
   late final AnimationController _ambientController;
 
+  /// Initializes the 900ms animation controller for background orb drift.
   @override
   void initState() {
     super.initState();
@@ -32,24 +44,28 @@ class _FluidAuthBackdropState extends State<FluidAuthBackdrop>
     );
   }
 
+  /// Respects OS "Reduce Motion" settings (`disableAnimations`) or plays the entrance drift.
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final disableAnimations =
         MediaQuery.maybeOf(context)?.disableAnimations ?? false;
     if (disableAnimations) {
+      // Jump straight to the final orb positions when animations are disabled.
       _ambientController.value = 1.0;
     } else if (_ambientController.status == AnimationStatus.dismissed) {
       _ambientController.forward();
     }
   }
 
+  /// Disposes the ambient animation controller.
   @override
   void dispose() {
     _ambientController.dispose();
     super.dispose();
   }
 
+  /// Builds the layered gradient + floating glow orbs + responsive scrollable foreground.
   @override
   Widget build(BuildContext context) {
     return Stack(
@@ -110,6 +126,7 @@ class _FluidAuthBackdropState extends State<FluidAuthBackdrop>
             ),
           ),
         ),
+        // Foreground content: vertically centered on tall screens, scrollable on compact screens.
         SafeArea(
           child: LayoutBuilder(
             builder: (context, constraints) {
@@ -117,12 +134,14 @@ class _FluidAuthBackdropState extends State<FluidAuthBackdrop>
                 physics: const BouncingScrollPhysics(),
                 padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
                 child: ConstrainedBox(
+                  // Ensure minHeight fills the viewport so `Center` and `spaceBetween` work cleanly.
                   constraints: BoxConstraints(
                     minHeight: (constraints.maxHeight - 26).clamp(0.0, 4000.0),
                   ),
                   child: Center(
                     child: ConstrainedBox(
                       constraints: BoxConstraints(maxWidth: widget.maxWidth),
+                      // Pin `bottomFooter` at the bottom on mobile; desktop passes null here.
                       child: widget.bottomFooter == null
                           ? widget.child
                           : Column(
@@ -149,17 +168,20 @@ class _FluidAuthBackdropState extends State<FluidAuthBackdrop>
   }
 }
 
+/// Soft radial-gradient decorative orb rendered behind frosted auth cards.
 class _GlowOrb extends StatelessWidget {
   final double size;
   final Color color;
   final double opacity;
 
+  /// Creates a circular radial-gradient `_GlowOrb`.
   const _GlowOrb({
     required this.size,
     required this.color,
     required this.opacity,
   });
 
+  /// Renders the radial gradient fading cleanly to transparent at the outer edge.
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -185,6 +207,7 @@ class FrostedGlassCard extends StatelessWidget {
   final double borderRadius;
   final Color? tintColor;
 
+  /// Creates a `FrostedGlassCard` with configurable padding, corner radius, and tint.
   const FrostedGlassCard({
     super.key,
     required this.child,
@@ -193,8 +216,10 @@ class FrostedGlassCard extends StatelessWidget {
     this.tintColor,
   });
 
+  /// Builds a `RepaintBoundary`-isolated frosted glass surface using `BackdropFilter`.
   @override
   Widget build(BuildContext context) {
+    // Isolate the backdrop blur in its own RepaintBoundary so child animations stay smooth.
     return RepaintBoundary(
       child: ClipRRect(
         borderRadius: BorderRadius.circular(borderRadius),

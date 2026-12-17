@@ -1,3 +1,14 @@
+// ============================================================================
+// university_onboarding_sheet.dart
+// Purpose: Three-step wizard (`UniversityOnboardingSheet`) for registering a new
+//          university workspace (institution details -> admin credentials ->
+//          domain OTP verification).
+// Role in app: Opened via `UniversityOnboardingSheet.show(context)` as a dialog
+//              on tablet/desktop (`width >= 700`) or modal bottom sheet on
+//              mobile; calls `authRepositoryProvider` and
+//              `authFlowControllerProvider` to validate and claim domains.
+// ============================================================================
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
@@ -12,9 +23,13 @@ import 'password_strength_checklist.dart';
 /// Multi-step onboarding flow for claiming a new university workspace.
 /// Presents as a centered modal dialog on Desktop/Tablet and a draggable bottom sheet on Mobile.
 class UniversityOnboardingSheet extends ConsumerStatefulWidget {
+  /// Creates a `UniversityOnboardingSheet`.
   const UniversityOnboardingSheet({super.key});
 
+  /// Opens the onboarding wizard responsively: dialog on wide screens (`width >= 700`),
+  /// bottom sheet on compact mobile screens.
   static Future<void> show(BuildContext context) {
+    // Switch presentation container at the 700px tablet/desktop breakpoint.
     final isWide = MediaQuery.sizeOf(context).width >= 700;
     if (isWide) {
       return showDialog<void>(
@@ -37,21 +52,38 @@ class UniversityOnboardingSheet extends ConsumerStatefulWidget {
     );
   }
 
+  /// Creates the state managing wizard steps, form controllers, and API calls.
   @override
   ConsumerState<UniversityOnboardingSheet> createState() =>
       _UniversityOnboardingSheetState();
 }
 
+/// State for `UniversityOnboardingSheet` handling step navigation, field
+/// auto-derivation, validation, OTP requests, and university creation.
 class _UniversityOnboardingSheetState
     extends ConsumerState<UniversityOnboardingSheet> {
+  /// Controller for the full university or institution name.
   final _universityNameController = TextEditingController();
+
+  /// Controller for the abbreviated campus short code (auto-derived until edited).
   final _shortCodeController = TextEditingController();
+
+  /// Controller for the official institutional domain (e.g. `iitd.ac.in`).
   final _domainController = TextEditingController();
+
+  /// Controller for the administrator's first name.
   final _firstNameController = TextEditingController();
+
+  /// Controller for the administrator's last name.
   final _lastNameController = TextEditingController();
+
+  /// Controller for the administrator's official domain email.
   final _adminEmailController = TextEditingController();
+
+  /// Controller for the administrator account password.
   final _passwordController = TextEditingController();
 
+  /// Selectable expected campus headcount brackets shown as choice chips.
   static const List<String> _campusSizes = [
     'Just you',
     '2 - 9',
@@ -60,16 +92,34 @@ class _UniversityOnboardingSheetState
     '300+',
   ];
 
+  /// Active wizard step index (`0` = Campus, `1` = Admin, `2` = Verify).
   int _step = 0; // 0: Org details, 1: Admin identity, 2: Verify domain OTP
+
+  /// Currently highlighted campus size chip label.
   String _selectedSize = '100 - 299';
+
+  /// Current 6-digit domain verification OTP entered in step 2.
   String _otpCode = '';
+
+  /// Whether the admin password field obscures characters.
   bool _obscurePassword = true;
+
+  /// Tracks manual edits to short code so typing the name stops overwriting it.
   bool _customShortCodeEdited = false;
+
+  /// Tracks manual edits to admin email so changing the domain stops overwriting it.
   bool _customAdminEmailEdited = false;
+
+  /// Disables actions and shows loading spinners while network calls run.
   bool _isBusy = false;
+
+  /// Inline error banner text for the active step, if any.
   String? _error;
+
+  /// Inline informational banner text (such as OTP sent confirmation), if any.
   String? _info;
 
+  /// Disposes all seven form text controllers when the sheet closes.
   @override
   void dispose() {
     _universityNameController.dispose();
@@ -82,6 +132,7 @@ class _UniversityOnboardingSheetState
     super.dispose();
   }
 
+  /// Auto-fills `_shortCodeController` from `name` unless the user edited it manually.
   void _syncDerivedShortCode(String name) {
     if (!_customShortCodeEdited) {
       _shortCodeController.text =
@@ -90,6 +141,8 @@ class _UniversityOnboardingSheetState
     if (_error != null) setState(() => _error = null);
   }
 
+  /// Updates the suggested `admin@<domain>` email when the domain changes,
+  /// unless the user has customized the email field.
   void _onDomainChanged(String raw) {
     final cleaned = UniversityClaimRequest.cleanDomain(raw);
     if (!_customAdminEmailEdited) {
@@ -103,11 +156,14 @@ class _UniversityOnboardingSheetState
     }
   }
 
+  /// Validates Step 0 institution fields, checks if the domain is already
+  /// registered, and advances to Step 1 on success.
   Future<void> _advanceFromOrgStep() async {
     final name = _universityNameController.text.trim();
     final domain = UniversityClaimRequest.cleanDomain(_domainController.text);
     final rawCode = _shortCodeController.text.trim();
 
+    // Validate institution name, domain format, consumer-domain blocklist, and short code.
     if (name.length < 3 || name.length > 150) {
       setState(
         () => _error = 'University name must be between 3 and 150 characters.',
@@ -161,6 +217,7 @@ class _UniversityOnboardingSheetState
     }
 
     if (!mounted) return;
+    // Populate default admin email if empty/unedited, then advance to Step 1.
     setState(() {
       _isBusy = false;
       if (!_customAdminEmailEdited ||
@@ -171,6 +228,8 @@ class _UniversityOnboardingSheetState
     });
   }
 
+  /// Validates Step 1 admin identity fields, blocks student emails, requests a
+  /// domain verification OTP, and advances to Step 2.
   Future<void> _requestDomainVerificationOtp() async {
     final first = _firstNameController.text.trim();
     final last = _lastNameController.text.trim();
@@ -179,6 +238,7 @@ class _UniversityOnboardingSheetState
     final password = _passwordController.text;
     final domain = UniversityClaimRequest.cleanDomain(_domainController.text);
 
+    // Ensure contact name meets length limits.
     if (first.length < 2 || contactName.length > 100) {
       setState(
         () => _error = 'Enter a valid administrator first name (2–100 chars).',
@@ -186,6 +246,7 @@ class _UniversityOnboardingSheetState
       return;
     }
 
+    // Verify email belongs to the entered institutional domain (or related subdomain).
     final emailParts = email.split('@');
     if (emailParts.length != 2 ||
         emailParts[0].isEmpty ||
@@ -196,6 +257,7 @@ class _UniversityOnboardingSheetState
       return;
     }
 
+    // Prevent student/roll-number addresses from claiming admin control.
     if (UniversityClaimRequest.isStudentEmail(email)) {
       setState(
         () => _error =
@@ -215,6 +277,7 @@ class _UniversityOnboardingSheetState
       _info = null;
     });
 
+    // Request OTP and show server message (or fallback) upon advancing to Step 2.
     try {
       final msg = await ref
           .read(authFlowControllerProvider.notifier)
@@ -238,6 +301,8 @@ class _UniversityOnboardingSheetState
     }
   }
 
+  /// Submits the 6-digit OTP and workspace payload to create the university
+  /// organization, closing the sheet on success.
   Future<void> _claimAndCreateOrganisation() async {
     if (_otpCode.length < 6) {
       setState(() => _error = 'Enter the 6-digit domain verification code.');
@@ -253,6 +318,7 @@ class _UniversityOnboardingSheetState
       _error = null;
     });
 
+    // Submit claim payload; parent auth state updates automatically via Riverpod.
     try {
       await ref.read(authFlowControllerProvider.notifier).claimUniversity(
             UniversityClaimRequest(
@@ -280,6 +346,7 @@ class _UniversityOnboardingSheetState
     }
   }
 
+  /// Navigates back to `targetStep` and clears banners unless a request is in flight.
   void _goBackToStep(int targetStep) {
     if (_isBusy) return;
     setState(() {
@@ -289,13 +356,16 @@ class _UniversityOnboardingSheetState
     });
   }
 
+  /// Builds the responsive dialog/bottom-sheet shell and animates between steps.
   @override
   Widget build(BuildContext context) {
     final screen = MediaQuery.sizeOf(context);
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    // Match `show()`: `width >= 700` renders as centered dialog rather than bottom sheet.
     final isWide = screen.width >= 700;
 
     return Padding(
+      // Bottom sheets need manual keyboard inset padding; dialogs auto-center.
       padding: EdgeInsets.only(bottom: isWide ? 0 : bottomInset),
       child: FocusTraversalGroup(
         child: Container(
@@ -322,6 +392,7 @@ class _UniversityOnboardingSheetState
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              // Drag handle pill displayed only on compact mobile bottom sheets.
               if (!isWide) ...[
                 const SizedBox(height: 10),
                 Container(
@@ -348,6 +419,7 @@ class _UniversityOnboardingSheetState
                       const SizedBox(height: 16),
                       _StepProgressBar(currentStep: _step),
                       const SizedBox(height: 18),
+                      // Surface step-level validation/API errors or OTP notices.
                       if (_error != null) ...[
                         AuthFeedbackBanner(message: _error!, isError: true),
                         const SizedBox(height: 14),
@@ -356,6 +428,7 @@ class _UniversityOnboardingSheetState
                         AuthFeedbackBanner(message: _info!, isError: false),
                         const SizedBox(height: 14),
                       ],
+                      // Cross-fade smoothly between the 3 keyed step subtrees.
                       AnimatedSwitcher(
                         duration: const Duration(milliseconds: 220),
                         child: _step == 0
@@ -375,6 +448,7 @@ class _UniversityOnboardingSheetState
     );
   }
 
+  /// Builds the modal header with campus icon, step-specific title/subtitle, and close button.
   Widget _buildHeader() {
     const titles = [
       'Create University Organisation',
@@ -439,6 +513,7 @@ class _UniversityOnboardingSheetState
     );
   }
 
+  /// Builds Step 0: university name, official domain, short code, and campus size chips.
   Widget _buildOrgDetailsStep() {
     return Column(
       key: const ValueKey('org_step_0'),
@@ -453,6 +528,7 @@ class _UniversityOnboardingSheetState
           onChanged: _syncDerivedShortCode,
         ),
         const SizedBox(height: 12),
+        // Two-column row giving domain twice the width of short code.
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -493,6 +569,7 @@ class _UniversityOnboardingSheetState
           ),
         ),
         const SizedBox(height: 8),
+        // Wrapping chip selector for estimated user headcount bracket.
         Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -527,6 +604,7 @@ class _UniversityOnboardingSheetState
     );
   }
 
+  /// Builds Step 1: administrator name, domain-locked email, and password setup.
   Widget _buildAdminStep() {
     final password = _passwordController.text;
     final domain = UniversityClaimRequest.cleanDomain(_domainController.text);
@@ -559,6 +637,7 @@ class _UniversityOnboardingSheetState
           ],
         ),
         const SizedBox(height: 12),
+        // Mark email as customized once edited so Step 0 domain edits won't overwrite it.
         FluidTextField(
           controller: _adminEmailController,
           label: 'Official Admin Email',
@@ -584,6 +663,7 @@ class _UniversityOnboardingSheetState
           ),
         ),
         const SizedBox(height: 12),
+        // Password entry triggers `setState` on each keystroke to update the checklist.
         FluidTextField(
           controller: _passwordController,
           label: 'Admin Password',
@@ -628,9 +708,11 @@ class _UniversityOnboardingSheetState
     );
   }
 
+  /// Builds Step 2: summary card, 6-digit OTP entry, resend cooldown, and submit CTA.
   Widget _buildVerifyStep() {
     final domain = UniversityClaimRequest.cleanDomain(_domainController.text);
     final email = _adminEmailController.text.trim().toLowerCase();
+    // Fall back to a derived short code if the user left the optional field blank.
     final shortCode = _shortCodeController.text.trim().isEmpty
         ? UniversityClaimRequest.deriveShortCode(_universityNameController.text)
         : _shortCodeController.text.trim().toUpperCase();
@@ -639,6 +721,7 @@ class _UniversityOnboardingSheetState
       key: const ValueKey('org_step_2'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // Read-only recap of institution, short code, domain, and admin email.
         Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
@@ -693,6 +776,7 @@ class _UniversityOnboardingSheetState
           ),
         ),
         const SizedBox(height: 16),
+        // Auto-submit once all 6 OTP digits are filled or pasted.
         OtpCodeBoxes(
           value: _otpCode,
           enabled: !_isBusy,
@@ -705,6 +789,7 @@ class _UniversityOnboardingSheetState
           onResend: _requestDomainVerificationOtp,
         ),
         const SizedBox(height: 18),
+        // Submit button remains disabled until all 6 digits have been entered.
         FluidPrimaryButton(
           label: 'Verify & Create Organisation',
           useDarkPill: true,
@@ -725,17 +810,24 @@ class _UniversityOnboardingSheetState
   }
 }
 
+/// Three-step horizontal progress indicator showing numbered/checked badges
+/// and animated progress segments for the university onboarding wizard.
 class _StepProgressBar extends StatelessWidget {
+  /// Zero-based index of the currently active step (`0`, `1`, or `2`).
   final int currentStep;
 
+  /// Creates a `_StepProgressBar`.
   const _StepProgressBar({required this.currentStep});
 
+  /// Short step labels rendered beside each numbered indicator circle.
   static const _labels = ['Campus', 'Admin', 'Verify'];
 
+  /// Builds the label row with numbered/check badges and the segmented bar below.
   @override
   Widget build(BuildContext context) {
     return Column(
       children: [
+        // Step indicators aligned left, center, and right across the header width.
         Row(
           children: List.generate(3, (idx) {
             final isDone = idx < currentStep;
@@ -802,6 +894,7 @@ class _StepProgressBar extends StatelessWidget {
           }),
         ),
         const SizedBox(height: 8),
+        // Three-segment bar highlighting completed and current steps.
         Row(
           children: List.generate(3, (idx) {
             final active = idx <= currentStep;

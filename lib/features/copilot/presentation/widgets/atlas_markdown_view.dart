@@ -1,8 +1,18 @@
+// ============================================================================
+// atlas_markdown_view.dart
+// Purpose: Renders Markdown AI responses (headings, fenced code blocks, GFM
+//   tables, blockquotes, bullet/numbered lists, and inline formatting) using
+//   pure Flutter widgets without third-party Markdown dependencies.
+// Role in app: Used inside Copilot chat message bubbles to display structured,
+//   selectable Atlas/Mochi answers with one-tap code copying.
+// ============================================================================
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 /// Clean, dependency-free Markdown, GFM Table, and Fenced Code renderer for Atlas AI answers.
 class AtlasMarkdownView extends StatelessWidget {
+  /// Creates a Markdown view styled with `textMain`, `textMuted`, `border`, and `isDark`.
   const AtlasMarkdownView({
     super.key,
     required this.content,
@@ -12,29 +22,43 @@ class AtlasMarkdownView extends StatelessWidget {
     required this.isDark,
   });
 
+  /// Raw Markdown string returned by the Copilot backend.
   final String content;
+
+  /// Primary text color used for headings, body text, and table headers.
   final Color textMain;
+
+  /// Secondary muted color passed by callers for theme consistency.
   final Color textMuted;
+
+  /// Border color applied around rendered GFM tables and row dividers.
   final Color border;
+
+  /// Whether the surrounding surface uses a dark theme (adjusts code/table contrast).
   final bool isDark;
 
+  /// Parses `content` into block elements and renders them in a vertical column.
   @override
   Widget build(BuildContext context) {
+    // Parse raw Markdown text into structured blocks before building widgets.
     final blocks = _parseBlocks(content);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         for (var i = 0; i < blocks.length; i++) ...[
           _buildBlock(context, blocks[i]),
+          // Add consistent vertical spacing between consecutive blocks.
           if (i < blocks.length - 1) const SizedBox(height: 8),
         ],
       ],
     );
   }
 
+  /// Builds the Flutter widget corresponding to a single parsed `_MdBlock`.
   Widget _buildBlock(BuildContext context, _MdBlock block) {
     switch (block.type) {
       case _MdBlockType.heading:
+        // Scale heading size from H1 (17.0) down to H2 (15.0) and H3 (13.8).
         final fontSize = block.level == 1
             ? 17.0
             : block.level == 2
@@ -54,6 +78,7 @@ class AtlasMarkdownView extends StatelessWidget {
         );
 
       case _MdBlockType.code:
+        // Dark-slate fenced code card with language badge, Copy button, and horizontal scroll.
         return Container(
           width: double.infinity,
           decoration: BoxDecoration(
@@ -75,6 +100,7 @@ class AtlasMarkdownView extends StatelessWidget {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
+                    // Show detected language tag, defaulting to 'CODE' when omitted.
                     Text(
                       (block.lang.isEmpty ? 'CODE' : block.lang).toUpperCase(),
                       style: const TextStyle(
@@ -84,6 +110,7 @@ class AtlasMarkdownView extends StatelessWidget {
                         color: Color(0xFF94A3B8),
                       ),
                     ),
+                    // Copy raw code snippet to the system clipboard and notify the user.
                     InkWell(
                       onTap: () {
                         Clipboard.setData(ClipboardData(text: block.text));
@@ -109,6 +136,7 @@ class AtlasMarkdownView extends StatelessWidget {
                   ],
                 ),
               ),
+              // Allow wide code lines to scroll horizontally without wrapping.
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.all(12),
@@ -128,6 +156,7 @@ class AtlasMarkdownView extends StatelessWidget {
 
       case _MdBlockType.table:
         if (block.rows.isEmpty) return const SizedBox.shrink();
+        // First parsed row is treated as the header; remaining rows form the body.
         final headerRow = block.rows.first;
         final bodyRows = block.rows.length > 1 ? block.rows.sublist(1) : <List<String>>[];
         final colCount = headerRow.length;
@@ -139,6 +168,7 @@ class AtlasMarkdownView extends StatelessWidget {
                 ? const Color(0xFF0F172A).withValues(alpha: 0.6)
                 : const Color(0xFFF8FAFC),
           ),
+          // Wrap the table in a horizontal scroll view so narrow screens never overflow.
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Table(
@@ -184,6 +214,7 @@ class AtlasMarkdownView extends StatelessWidget {
         );
 
       case _MdBlockType.blockquote:
+        // Accent-tinted callout with a purple left bar and italic default styling.
         return Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           decoration: BoxDecoration(
@@ -197,6 +228,7 @@ class AtlasMarkdownView extends StatelessWidget {
         );
 
       case _MdBlockType.bullet:
+        // Circular purple bullet dot aligned to the first line of rich text.
         return Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -216,6 +248,7 @@ class AtlasMarkdownView extends StatelessWidget {
         );
 
       case _MdBlockType.numbered:
+        // Ordinal prefix stored in `block.level` followed by rich inline text.
         return Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -240,6 +273,7 @@ class AtlasMarkdownView extends StatelessWidget {
     }
   }
 
+  /// Renders a single line of text with inline `**bold**`, `*italic*`, and `` `code` `` spans.
   Widget _buildRichLine(String line, {double fontSize = 13.5, bool italicDefault = false}) {
     final spans = _parseInlineSpans(
       line,
@@ -253,12 +287,15 @@ class AtlasMarkdownView extends StatelessWidget {
     return SelectableText.rich(TextSpan(children: spans));
   }
 
+  /// Splits `input` into styled `InlineSpan` segments matching bold, italic, or inline code tokens.
   List<InlineSpan> _parseInlineSpans(String input, TextStyle baseStyle) {
     final spans = <InlineSpan>[];
+    // Match `**bold**`, `*italic*`, or `` `code` `` tokens in a single left-to-right pass.
     final tokenRegex = RegExp(r'(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)');
     var lastEnd = 0;
 
     for (final match in tokenRegex.allMatches(input)) {
+      // Preserve any plain text preceding the matched formatting token.
       if (match.start > lastEnd) {
         spans.add(TextSpan(text: input.substring(lastEnd, match.start), style: baseStyle));
       }
@@ -278,6 +315,7 @@ class AtlasMarkdownView extends StatelessWidget {
           ),
         );
       } else if (token.startsWith('`') && token.endsWith('`') && token.length > 2) {
+        // Pad inline code slightly with spaces and apply a subtle purple pill background.
         spans.add(
           TextSpan(
             text: ' ${token.substring(1, token.length - 1)} ',
@@ -297,6 +335,7 @@ class AtlasMarkdownView extends StatelessWidget {
       lastEnd = match.end;
     }
 
+    // Append any trailing plain text after the final token.
     if (lastEnd < input.length) {
       spans.add(TextSpan(text: input.substring(lastEnd), style: baseStyle));
     }
@@ -304,7 +343,9 @@ class AtlasMarkdownView extends StatelessWidget {
     return spans;
   }
 
+  /// Parses `raw` Markdown text line-by-line into a sequence of `_MdBlock` nodes.
   List<_MdBlock> _parseBlocks(String raw) {
+    // Normalize Windows CRLF line endings before scanning line by line.
     final lines = raw.replaceAll('\r\n', '\n').split('\n');
     final result = <_MdBlock>[];
     var i = 0;
@@ -313,12 +354,13 @@ class AtlasMarkdownView extends StatelessWidget {
       final line = lines[i];
       final trimmed = line.trim();
 
+      // Skip blank separator lines between blocks.
       if (trimmed.isEmpty) {
         i++;
         continue;
       }
 
-      // Fenced Code Block
+      // Fenced Code Block (```lang ... ```)
       if (trimmed.startsWith('```')) {
         final lang = trimmed.substring(3).trim();
         final codeLines = <String>[];
@@ -395,7 +437,7 @@ class AtlasMarkdownView extends StatelessWidget {
         continue;
       }
 
-      // Paragraph
+      // Paragraph: merge consecutive plain-text lines until a blank line or block marker.
       final para = <String>[trimmed];
       i++;
       while (i < lines.length) {
@@ -417,6 +459,7 @@ class AtlasMarkdownView extends StatelessWidget {
     return result;
   }
 
+  /// Splits a pipe-delimited Markdown table row into trimmed cell strings.
   List<String> _splitTableRow(String line) {
     var clean = line.trim();
     if (clean.startsWith('|')) clean = clean.substring(1);
@@ -425,6 +468,7 @@ class AtlasMarkdownView extends StatelessWidget {
   }
 }
 
+/// Block-level Markdown element types supported by `AtlasMarkdownView`.
 enum _MdBlockType {
   heading,
   code,
@@ -435,7 +479,9 @@ enum _MdBlockType {
   paragraph,
 }
 
+/// Lightweight data model representing a single parsed Markdown block.
 class _MdBlock {
+  /// Creates a parsed Markdown block of `type`.
   const _MdBlock({
     required this.type,
     this.text = '',
@@ -444,9 +490,18 @@ class _MdBlock {
     this.rows = const [],
   });
 
+  /// Semantic category of this block.
   final _MdBlockType type;
+
+  /// Raw text content (or joined code lines for fenced code blocks).
   final String text;
+
+  /// Heading depth (`1`–`3`) or item number for numbered lists.
   final int level;
+
+  /// Optional language tag from the opening code fence (e.g. `dart`, `sql`).
   final String lang;
+
+  /// Parsed grid of cell strings when `type` is `_MdBlockType.table`.
   final List<List<String>> rows;
 }

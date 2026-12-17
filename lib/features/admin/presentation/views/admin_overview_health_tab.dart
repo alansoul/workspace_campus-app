@@ -1,17 +1,34 @@
+// ============================================================================
+// admin_overview_health_tab.dart
+// Purpose: Displays platform KPI cards, financial liabilities vs. fee revenue,
+//          pending operator action shortcuts, system health matrix, and recent
+//          platform activity.
+// Role in app: Default landing section (section 3) of `AdminConsoleView`;
+//              reads telemetry from `AdminService` and jumps to other console
+//              sections via `onJumpToSection`.
+// ============================================================================
+
 import 'package:flutter/material.dart';
 import '../../data/services/admin_service.dart';
 import 'admin_ui_kit.dart';
 
+/// Default overview dashboard showing platform KPIs, financial summaries,
+/// pending action shortcuts, and backend service health checks.
 class AdminOverviewHealthTab extends StatelessWidget {
+  /// Creates an `AdminOverviewHealthTab`.
   const AdminOverviewHealthTab({
     super.key,
     required this.admin,
     required this.onJumpToSection,
   });
 
+  /// Shared admin service supplying overview, financial, and health telemetry.
   final AdminService admin;
+
+  /// Callback invoked when tapping a KPI card or action chip to switch sections.
   final ValueChanged<int> onJumpToSection;
 
+  /// Builds the responsive KPI grid, financial breakdown, health matrix, and feed.
   @override
   Widget build(BuildContext context) {
     final m = admin.controlMetrics;
@@ -21,6 +38,7 @@ class AdminOverviewHealthTab extends StatelessWidget {
     final muted = AdminUiTokens.muted(context);
     final ink = AdminUiTokens.ink(context);
 
+    // Normalize health checks whether the API returns a list or a dependency map.
     final checksRaw = health['checks'] ?? health['services'] ?? const [];
     final checks = checksRaw is List
         ? checksRaw.whereType<Map<String, dynamic>>().toList()
@@ -41,6 +59,8 @@ class AdminOverviewHealthTab extends StatelessWidget {
                 .toList()
             : <Map<String, dynamic>>[]);
 
+    // Tuple schema: (label, primary value, subtitle hint, icon, highlight, targetSectionId).
+    // Falls back to legacy overview/marketplace fields when Control Centre metrics are absent.
     final metricCards = [
       (
         'Total Users',
@@ -115,6 +135,7 @@ class AdminOverviewHealthTab extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        // Section header with manual Control Centre telemetry refresh action.
         Row(
           children: [
             Expanded(
@@ -135,8 +156,10 @@ class AdminOverviewHealthTab extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 12),
+        // Responsive KPI grid: 4 columns on wide screens (`>= 900px`), 2 columns on mobile/tablet.
         LayoutBuilder(
           builder: (context, constraints) {
+            // Breakpoint: switch between 4-column desktop and 2-column compact grid.
             final cols = constraints.maxWidth >= 900
                 ? 4
                 : constraints.maxWidth >= 560
@@ -167,6 +190,7 @@ class AdminOverviewHealthTab extends StatelessWidget {
           },
         ),
         const SizedBox(height: 14),
+        // Financial separation card distinguishing user escrow liabilities from fee revenue.
         AdminCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -223,6 +247,7 @@ class AdminOverviewHealthTab extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 14),
+        // Actionable backlog counts linking directly into their owning console sections.
         AdminCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -276,6 +301,7 @@ class AdminOverviewHealthTab extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 14),
+        // Service dependency status badges and latency matrix from `/admin/control/system-health`.
         AdminCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -367,6 +393,7 @@ class AdminOverviewHealthTab extends StatelessWidget {
             ],
           ),
         ),
+        // Recent platform events feed (capped at 10 items), rendered only when populated.
         if (admin.controlActivity.isNotEmpty) ...[
           const SizedBox(height: 14),
           AdminCard(
@@ -419,17 +446,25 @@ class AdminOverviewHealthTab extends StatelessWidget {
   }
 }
 
+/// Compact KPI pill displaying a single financial metric inside the overview card.
 class _FinancePill extends StatelessWidget {
+  /// Creates a `_FinancePill`.
   const _FinancePill({
     required this.label,
     required this.value,
     this.accent = false,
   });
 
+  /// Short metric title shown above the formatted rupee amount.
   final String label;
+
+  /// Formatted currency string (typically in rupees).
   final String value;
+
+  /// Highlights the pill with `AdminUiTokens.limeAccent` for primary fee revenue.
   final bool accent;
 
+  /// Builds the pill container with adaptive surface vs. lime accent styling.
   @override
   Widget build(BuildContext context) {
     return Container(

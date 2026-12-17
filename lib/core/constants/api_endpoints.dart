@@ -1,24 +1,42 @@
+// ============================================================================
+// api_endpoints.dart
+// Purpose: Central registry of backend API route paths, base/socket URLs,
+//          and endpoint transport-security checks.
+// Role in app: Consumed by `apiClientProvider` (`Dio` baseUrl), `AuthInterceptor`,
+//              Socket.IO setup, and feature repositories across mobile & desktop.
+// ============================================================================
+
+/// Static namespace holding every REST endpoint path and URL builder used by
+/// the Campus / Northstar client.
 class ApiEndpoints {
+  /// Private constructor prevents accidental instantiation; access members statically.
   ApiEndpoints._();
 
+  /// Base REST API URL, overridable at build/run time via `--dart-define=API_URL=...`.
   static const String baseUrl = String.fromEnvironment(
     'API_URL',
     defaultValue: 'https://workspace-campus-api-s0d3.onrender.com/api',
   );
+
+  /// Derives the root Socket.IO server URL by stripping any trailing `/api` path segment.
   static String get socketUrl => baseUrl.replaceFirst(RegExp(r'/api/?$'), '');
 
   /// Ensures remote endpoints use TLS (cleartext HTTP allowed only for local dev loopback).
   static bool isSecureEndpoint(String rawUrl) {
     final uri = Uri.tryParse(rawUrl);
+    // Reject malformed URLs or relative paths lacking a scheme and host.
     if (uri == null || !uri.hasScheme || uri.host.isEmpty) return false;
+    // Always allow HTTPS in production and staging.
     if (uri.scheme == 'https') return true;
+    // Permit plain HTTP only for local loopbacks (10.0.2.2 maps to host machine in Android emulator).
     return uri.scheme == 'http' &&
         (uri.host == 'localhost' ||
             uri.host == '127.0.0.1' ||
             uri.host == '10.0.2.2');
   }
 
-  // IAM & Auth
+  // IAM & Auth: login, OTP challenges, OAuth, token lifecycle, and linked campus emails.
+  // Dynamic helpers use `Uri.encodeComponent` to safely escape IDs in path segments.
   static const String login = '/auth/login';
   static const String me = '/auth/me';
   static const String resolveDomain = '/auth/resolve-domain';
@@ -38,14 +56,16 @@ class ApiEndpoints {
   static const String linkedEmails = '/auth/linked-emails';
   static const String linkedEmailsRequest = '/auth/linked-emails/request';
   static const String linkedEmailsVerify = '/auth/linked-emails/verify';
+  /// Builds the endpoint for removing a specific linked email by `id`.
   static String removeLinkedEmail(String id) =>
       '/auth/linked-emails/${Uri.encodeComponent(id)}';
 
-  // University Organisation Onboarding
+  // University Organisation Onboarding: domain claim & OTP verification flows
   static const String requestUniversityOtp = '/universities/request-otp';
   static const String claimUniversity = '/universities/claim';
 
-  // Academics & Full University Suite
+  // Academics & Full University Suite: schedules, attendance, coursework, campus
+  // utilities, Google Gmail/Drive integrations, and student verification endpoints.
   static const String timetable = '/university/timetable';
   static const String attendance = '/university/attendance';
   static const String logAttendance = '/university/attendance/log';
@@ -79,6 +99,7 @@ class ApiEndpoints {
   static String complaintStatus(String id) =>
       '/university/complaints/${Uri.encodeComponent(id)}/status';
   static const String academicSummary = '/university/summary';
+  // Google Gmail & Drive sync connectors and file downloads
   static const String gmailStatus = '/university/auth/google-gmail/status';
   static const String gmailConnectUrl =
       '/university/auth/google-gmail/connect-url';
@@ -103,6 +124,7 @@ class ApiEndpoints {
   static const String whatsappParseAndSync =
       '/university/whatsapp/parse-and-sync';
   static const String universityAssetsUpload = '/university/assets/upload';
+  // Student profile verification and admin review routes
   static const String studentProfileMe = '/university/student-profile/me';
   static const String studentProfileVerificationSubmit =
       '/university/student-profile/verification/submit';
@@ -113,7 +135,7 @@ class ApiEndpoints {
   static String adminReviewStudentVerification(String userId) =>
       '/admin/control/student-verifications/${Uri.encodeComponent(userId)}';
 
-  // Administration
+  // Administration: legacy/core campus admin metrics, user status, and complaints
   static const String adminOverview = '/admin/overview';
   static const String adminUsers = '/admin/users';
   static String adminUserStatus(String id) =>
@@ -121,7 +143,7 @@ class ApiEndpoints {
   static String adminComplaintStatus(String id) =>
       '/admin/complaints/${Uri.encodeComponent(id)}/status';
 
-  // Chat & Northstar Circle
+  // Chat & Northstar Circle: channels, DMs, LiveKit media, profiles, calls, search, and locations
   static const String channels = '/chat/channels';
   static const String directChats = '/chat/direct';
   static const String liveKitToken = '/chat/livekit/token';
@@ -155,6 +177,7 @@ class ApiEndpoints {
   static String circleMessageForward(String messageId) =>
       '/circle/messages/${Uri.encodeComponent(messageId)}/forward';
   static const String circleSaved = '/circle/saved';
+  // Voice/video call lifecycle, participant signaling, and call transfers
   static const String circleCallsActive = '/circle/calls/active';
   static const String circleCallsStart = '/circle/calls/start';
   static String circleCallToken(String channelId) =>
@@ -176,7 +199,7 @@ class ApiEndpoints {
   static const String circleLocationsMe = '/circle/locations/me';
   static const String circleLocationsSend = '/circle/locations/send';
 
-  // MCP & Gmail / GitHub Integrations
+  // MCP & Gmail / GitHub Integrations: Model Context Protocol connectors and tool execution
   static const String mcpConnectors = '/mcp/connectors';
   static const String mcpGithubConnectUrl = '/mcp/github/connect-url';
   static const String mcpGithubToken = '/mcp/github/token';
@@ -190,6 +213,7 @@ class ApiEndpoints {
       '/circle/communities/${Uri.encodeComponent(id)}';
   static String circleCommunityJoin(String id) =>
       '/circle/communities/${Uri.encodeComponent(id)}/join';
+  /// Normalizes invite `code` (trimmed and uppercased) before joining a Circle community.
   static String circleCommunityInviteJoin(String code) =>
       '/circle/communities/invites/${Uri.encodeComponent(code.trim().toUpperCase())}/join';
   static String circleCommunityLeave(String id) =>
@@ -281,7 +305,7 @@ class ApiEndpoints {
   static String circleEventRsvp(String eventId) =>
       '/circle/events/${Uri.encodeComponent(eventId)}/rsvp';
 
-  // Freelance & Escrow
+  // Freelance & Escrow: legacy gig/proposal shortcuts and escrow release
   static const String gigs = '/freelance/gigs';
   static String gigProposals(String gigId) =>
       '/freelance/gigs/${Uri.encodeComponent(gigId)}/proposals';
@@ -291,7 +315,8 @@ class ApiEndpoints {
   static String releaseEscrow(String escrowId) =>
       '/freelance/escrow/${Uri.encodeComponent(escrowId)}/release';
 
-  // Northstar Marketplace, Role Switching, Teams & Finance
+  // Northstar Marketplace, Role Switching, Teams & Finance: jobs, proposals, contracts,
+  // milestones, escrow payouts, portfolios, talent directory, orgs, and marketplace admin.
   static const String switchWorkspaceMode = '/auth/switch-mode';
   static const String authSessions = '/auth/sessions';
   static String authSessionById(String id) =>
@@ -322,6 +347,7 @@ class ApiEndpoints {
       '/freelance/contracts/${Uri.encodeComponent(id)}/reviews';
   static String contractDisputes(String id) =>
       '/freelance/contracts/${Uri.encodeComponent(id)}/disputes';
+  // Milestone execution, deliverables, review, and payment funding/release
   static String milestoneStart(String id) =>
       '/freelance/milestones/${Uri.encodeComponent(id)}/start';
   static String milestoneDeliverables(String id) =>
@@ -363,6 +389,7 @@ class ApiEndpoints {
       '/organizations/${Uri.encodeComponent(id)}/overview';
   static String organizationMembers(String id) =>
       '/organizations/${Uri.encodeComponent(id)}/members';
+  // Marketplace admin moderation, disputes, KYC, payouts, and reconciliation
   static const String adminMarketplaceOverview = '/admin/marketplace/overview';
   static const String adminMarketplaceDisputes = '/admin/marketplace/disputes';
   static String adminResolveDispute(String id) =>
@@ -385,6 +412,7 @@ class ApiEndpoints {
   static const String adminMarketplaceInvoices = '/admin/marketplace/invoices';
 
   // Admin Control Centre (/admin/control/*) & Support Intake (/support/*)
+  // Full platform governance, user/agency/university management, tickets, and audit logs.
   static const String adminControlOverview = '/admin/control/overview';
   static const String adminControlSystemHealth = '/admin/control/system-health';
   static const String adminControlUsers = '/admin/control/users';
@@ -427,7 +455,7 @@ class ApiEndpoints {
   static const String supportTickets = '/support/tickets';
   static const String supportReports = '/support/reports';
 
-  // AI Copilot
+  // AI Copilot: general AI chat and workspace-aware copilot endpoints
   static const String aiChat = '/ai/chat';
   static const String copilotChat = '/copilot/chat';
   static const String copilotSuggestions = '/copilot/suggestions';

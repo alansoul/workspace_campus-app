@@ -1,9 +1,18 @@
+// ============================================================================
+// pastel_bento_widgets.dart
+// Purpose: Reusable pastel Bento UI widgets including radial progress gauge,
+//   hatched bar chart, wave sparkline, bento metric tile, and floating dock.
+// Role in app: Shared presentation components in `shared/widgets/` powering
+//   the mobile dashboard shell, attendance/grade summaries, and bottom dock.
+// ============================================================================
+
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
 
 /// Circular radial gauge widget matching pastel progress hero cards.
 class RadialProgressRing extends StatelessWidget {
+  /// Creates an animated `RadialProgressRing` indicator.
   const RadialProgressRing({
     super.key,
     required this.percentage,
@@ -16,17 +25,34 @@ class RadialProgressRing extends StatelessWidget {
     this.titleColor,
   });
 
+  /// Completion percentage on a `0..100` scale.
   final double percentage; // 0..100
+
+  /// Primary text rendered at the center of the ring (for example, `'88%'`).
   final String centerTitle;
+
+  /// Optional smaller caption rendered beneath `centerTitle`.
   final String? centerSubtitle;
+
+  /// Outer width and height of the square gauge in logical pixels.
   final double size;
+
+  /// Thickness of both the background track and active progress arc.
   final double strokeWidth;
+
+  /// Foreground stroke color for the filled progress arc.
   final Color progressColor;
+
+  /// Background stroke color for the unfilled full-circle track.
   final Color trackColor;
+
+  /// Optional color override for `centerTitle` and `centerSubtitle`.
   final Color? titleColor;
 
+  /// Builds the tweened `CustomPaint` ring honoring reduced-motion settings.
   @override
   Widget build(BuildContext context) {
+    // Clamp input percentage into a safe 0.0..1.0 sweep ratio.
     final normalized = (percentage / 100.0).clamp(0.0, 1.0);
     final resolvedTitleColor = titleColor ?? AppColors.textMain(context);
 
@@ -84,7 +110,9 @@ class RadialProgressRing extends StatelessWidget {
   }
 }
 
+/// CustomPainter drawing the circular track and clockwise progress arc.
 class _RadialRingPainter extends CustomPainter {
+  /// Creates a `_RadialRingPainter` for a normalized `progress` (`0.0..1.0`).
   _RadialRingPainter({
     required this.progress,
     required this.strokeWidth,
@@ -97,11 +125,13 @@ class _RadialRingPainter extends CustomPainter {
   final Color progressColor;
   final Color trackColor;
 
+  /// Paints the full background track circle and rounded progress arc from 12 o'clock.
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
     final radius = (math.min(size.width, size.height) - strokeWidth) / 2;
 
+    // Draw full 360-degree track ring first.
     final trackPaint = Paint()
       ..color = trackColor
       ..style = PaintingStyle.stroke
@@ -109,6 +139,7 @@ class _RadialRingPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round;
     canvas.drawCircle(center, radius, trackPaint);
 
+    // Draw active arc clockwise starting from top (-pi / 2).
     final sweepAngle = 2 * math.pi * progress;
     final progressPaint = Paint()
       ..color = progressColor
@@ -125,6 +156,7 @@ class _RadialRingPainter extends CustomPainter {
     );
   }
 
+  /// Repaints when progress or ring stroke colors change.
   @override
   bool shouldRepaint(covariant _RadialRingPainter oldDelegate) =>
       oldDelegate.progress != progress ||
@@ -132,20 +164,28 @@ class _RadialRingPainter extends CustomPainter {
       oldDelegate.trackColor != trackColor;
 }
 
+/// Single bar entry plotted by `HatchedBarChart`.
 class HatchedBarEntry {
+  /// Creates a `HatchedBarEntry` with axis `label`, `value`, and optional `tooltipText`.
   const HatchedBarEntry({
     required this.label,
     required this.value,
     this.tooltipText,
   });
 
+  /// Short X-axis label displayed beneath the pill bar.
   final String label;
+
+  /// Numeric height value relative to the largest entry in the series.
   final double value;
+
+  /// Optional callout badge label shown when this bar is selected.
   final String? tooltipText;
 }
 
 /// Diagonal-hatched pastel pill bar chart with dark active callout badge.
 class HatchedBarChart extends StatelessWidget {
+  /// Creates a `HatchedBarChart`.
   const HatchedBarChart({
     super.key,
     required this.entries,
@@ -156,15 +196,28 @@ class HatchedBarChart extends StatelessWidget {
     this.barTintColor,
   });
 
+  /// Ordered bar entries rendered across the horizontal row.
   final List<HatchedBarEntry> entries;
+
+  /// Index of the currently highlighted/active bar.
   final int selectedIndex;
+
+  /// Optional tap callback invoked with the tapped bar index.
   final ValueChanged<int>? onSelect;
+
+  /// Total widget height including value callout, pill bars, and bottom labels.
   final double height;
+
+  /// Solid gradient accent color applied to the active bar.
   final Color activeColor;
+
+  /// Optional diagonal stripe color for inactive bars.
   final Color? barTintColor;
 
+  /// Builds the row of interactive hatched/solid pill bars and callout pills.
   @override
   Widget build(BuildContext context) {
+    // Collapse gracefully when no entries are provided.
     if (entries.isEmpty) return const SizedBox.shrink();
 
     final isDark = AppColors.isDark(context);
@@ -183,6 +236,7 @@ class HatchedBarChart extends StatelessWidget {
         children: List.generate(entries.length, (i) {
           final item = entries[i];
           final active = i == selectedIndex;
+          // Enforce minimum visual height floors so zero/tiny bars stay tappable.
           final ratio = item.value <= 0
               ? 0.16
               : (item.value / maxValue).clamp(0.22, 1.0);
@@ -196,6 +250,7 @@ class HatchedBarChart extends StatelessWidget {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
+                  // Active bar shows dark tooltip pill when provided; inactive shows rounded value.
                   if (active && item.tooltipText != null)
                     Container(
                       margin: const EdgeInsets.only(bottom: 5),
@@ -230,6 +285,7 @@ class HatchedBarChart extends StatelessWidget {
                         ),
                       ),
                     ),
+                  // Animated pill bar switching between diagonal hatch and solid gradient.
                   AnimatedContainer(
                     duration: const Duration(milliseconds: 280),
                     curve: Curves.easeOutCubic,
@@ -270,7 +326,9 @@ class HatchedBarChart extends StatelessWidget {
   }
 }
 
+/// CustomPainter filling a bar pill with either an active gradient or 45-degree stripes.
 class _HatchedPillPainter extends CustomPainter {
+  /// Creates a `_HatchedPillPainter` for a single bar pill.
   _HatchedPillPainter({
     required this.active,
     required this.activeColor,
@@ -283,9 +341,11 @@ class _HatchedPillPainter extends CustomPainter {
   final Color hatchColor;
   final Color surfaceColor;
 
+  /// Paints the active gradient fill or inactive diagonal stripe pattern.
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
+    // Selected bar uses a solid top-to-bottom accent gradient.
     if (active) {
       final paint = Paint()
         ..shader = LinearGradient(
@@ -297,6 +357,7 @@ class _HatchedPillPainter extends CustomPainter {
       return;
     }
 
+    // Inactive bars draw a pastel base plus repeating 45-degree diagonal stripes.
     canvas.drawRect(rect, Paint()..color = surfaceColor);
     final stripe = Paint()
       ..color = hatchColor
@@ -311,6 +372,7 @@ class _HatchedPillPainter extends CustomPainter {
     }
   }
 
+  /// Repaints when active selection or stripe/accent colors change.
   @override
   bool shouldRepaint(covariant _HatchedPillPainter oldDelegate) =>
       oldDelegate.active != active ||
@@ -320,6 +382,7 @@ class _HatchedPillPainter extends CustomPainter {
 
 /// Smooth wave sparkline curve inspired by the financial/health summary cards.
 class WaveSparkline extends StatelessWidget {
+  /// Creates a `WaveSparkline` mini trend chart.
   const WaveSparkline({
     super.key,
     required this.values,
@@ -327,12 +390,19 @@ class WaveSparkline extends StatelessWidget {
     this.height = 54,
   });
 
+  /// Series of Y values rendered left-to-right; uses a sample wave if empty.
   final List<double> values;
+
+  /// Stroke and top-fill gradient color for the sparkline curve.
   final Color lineColor;
+
+  /// Height of the sparkline canvas in logical pixels.
   final double height;
 
+  /// Builds the sparkline `CustomPaint` with placeholder values when `values` is empty.
   @override
   Widget build(BuildContext context) {
+    // Fall back to a gentle placeholder wave so empty cards retain visual rhythm.
     final points = values.isEmpty ? [0.4, 0.7, 0.5, 0.85, 0.65, 0.9] : values;
     return SizedBox(
       height: height,
@@ -344,15 +414,19 @@ class WaveSparkline extends StatelessWidget {
   }
 }
 
+/// CustomPainter drawing a smooth midpoint-Bezier sparkline, fill, and end dot.
 class _WaveSparklinePainter extends CustomPainter {
+  /// Creates a `_WaveSparklinePainter` for `values` and `lineColor`.
   _WaveSparklinePainter({required this.values, required this.lineColor});
 
   final List<double> values;
   final Color lineColor;
 
+  /// Normalizes `values` vertically and draws the smooth S-curve sparkline.
   @override
   void paint(Canvas canvas, Size size) {
     if (values.length < 2) return;
+    // Compute min-max range with a small floor to prevent divide-by-zero on flat data.
     final minV = values.reduce(math.min);
     final maxV = values.reduce(math.max);
     final span = math.max(1e-3, maxV - minV);
@@ -365,6 +439,7 @@ class _WaveSparklinePainter extends CustomPainter {
       pts.add(Offset(x, y));
     }
 
+    // Connect consecutive points with horizontal midpoint cubic Bezier S-curves.
     final path = Path()..moveTo(pts.first.dx, pts.first.dy);
     for (int i = 0; i < pts.length - 1; i++) {
       final p0 = pts[i];
@@ -373,6 +448,7 @@ class _WaveSparklinePainter extends CustomPainter {
       path.cubicTo(midX, p0.dy, midX, p1.dy, p1.dx, p1.dy);
     }
 
+    // Paint soft top-to-bottom translucent gradient beneath the curve.
     final fillPath = Path.from(path)
       ..lineTo(size.width, size.height)
       ..lineTo(0, size.height)
@@ -396,11 +472,13 @@ class _WaveSparklinePainter extends CustomPainter {
       ..strokeCap = StrokeCap.round;
     canvas.drawPath(path, stroke);
 
+    // Highlight the rightmost (latest) point with a white-haloed dot.
     final last = pts.last;
     canvas.drawCircle(last, 4.5, Paint()..color = Colors.white);
     canvas.drawCircle(last, 3.0, Paint()..color = lineColor);
   }
 
+  /// Repaints when the series list or line color changes.
   @override
   bool shouldRepaint(covariant _WaveSparklinePainter oldDelegate) =>
       oldDelegate.values != values || oldDelegate.lineColor != lineColor;
@@ -408,6 +486,7 @@ class _WaveSparklinePainter extends CustomPainter {
 
 /// 2x2 Pastel Bento feature tile matching Image 1 & 6 aesthetics.
 class PastelBentoTile extends StatelessWidget {
+  /// Creates a tappable `PastelBentoTile` summary card.
   const PastelBentoTile({
     super.key,
     required this.title,
@@ -420,15 +499,31 @@ class PastelBentoTile extends StatelessWidget {
     required this.onTap,
   });
 
+  /// Feature title shown in the top-left corner of the tile.
   final String title;
+
+  /// Bold primary KPI or status text displayed in the middle of the tile.
   final String metric;
+
+  /// Supporting context line shown beneath `metric`.
   final String subtitle;
+
+  /// Pastel fill color (or dark-surface equivalent) for the card container.
   final Color backgroundColor;
+
+  /// Icon rendered inside the top-right circular badge.
   final IconData icon;
+
+  /// Tint color applied to `icon`.
   final Color iconColor;
+
+  /// Call-to-action label shown in the bottom row beside the forward arrow.
   final String actionLabel;
+
+  /// Callback invoked when the tile is tapped.
   final VoidCallback onTap;
 
+  /// Builds the pastel Bento card with decorative watermark bubble and footer CTA.
   @override
   Widget build(BuildContext context) {
     final isDark = AppColors.isDark(context);
@@ -455,6 +550,7 @@ class PastelBentoTile extends StatelessWidget {
           ),
           child: Stack(
             children: [
+              // Subtle translucent corner bubble for soft Bento card depth.
               Positioned(
                 right: -18,
                 bottom: -18,
@@ -470,6 +566,7 @@ class PastelBentoTile extends StatelessWidget {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  // Header row: feature title and circular icon pill.
                   Row(
                     children: [
                       Expanded(
@@ -500,6 +597,7 @@ class PastelBentoTile extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 10),
+                  // Hero metric readout and supporting subtitle.
                   Text(
                     metric,
                     maxLines: 1,
@@ -524,6 +622,7 @@ class PastelBentoTile extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 12),
+                  // Footer CTA link with trailing forward arrow.
                   Row(
                     children: [
                       Text(
@@ -548,20 +647,28 @@ class PastelBentoTile extends StatelessWidget {
   }
 }
 
+/// Destination metadata item rendered inside `FloatingPastelDock`.
 class DockNavItem {
+  /// Creates a `DockNavItem` for a bottom navigation destination.
   const DockNavItem({
     required this.icon,
     required this.activeIcon,
     required this.label,
   });
 
+  /// Outlined/unselected icon displayed when this destination is inactive.
   final IconData icon;
+
+  /// Filled/emphasized icon displayed when this destination is selected.
   final IconData activeIcon;
+
+  /// Accessibility label exposed via `Semantics` for screen readers.
   final String label;
 }
 
 /// Floating rounded pill bottom dock with raised pastel '+' quick-create button.
 class FloatingPastelDock extends StatelessWidget {
+  /// Creates a `FloatingPastelDock` navigation bar.
   const FloatingPastelDock({
     super.key,
     required this.items,
@@ -570,16 +677,25 @@ class FloatingPastelDock extends StatelessWidget {
     this.onCenterAction,
   });
 
+  /// Navigation destinations arranged evenly along the pill dock.
   final List<DockNavItem> items;
+
+  /// Index of the currently active destination in `items`.
   final int currentIndex;
+
+  /// Called with the destination index when a tab icon is tapped.
   final ValueChanged<int> onSelect;
+
+  /// Optional callback enabling the center pastel `+` Quick Create button.
   final VoidCallback? onCenterAction;
 
+  /// Builds the scrim-backed floating pill dock with optional center action button.
   @override
   Widget build(BuildContext context) {
     final isDark = AppColors.isDark(context);
     final dockBg = isDark ? const Color(0xFF17192C) : Colors.white;
     final activeBg = AppColors.pastelHighlightInk(context);
+    // Insert the optional Quick Create '+' button at the horizontal midpoint.
     final mid = (items.length / 2).floor();
 
     final children = <Widget>[];
@@ -617,6 +733,7 @@ class FloatingPastelDock extends StatelessWidget {
 
       final item = items[i];
       final selected = i == currentIndex;
+      // Wrap each icon tab in Semantics so screen readers announce label & selection.
       children.add(
         GestureDetector(
           behavior: HitTestBehavior.opaque,
@@ -648,6 +765,7 @@ class FloatingPastelDock extends StatelessWidget {
       );
     }
 
+    // Soft vertical fade scrim blends scrollable content behind the floating dock.
     return DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(

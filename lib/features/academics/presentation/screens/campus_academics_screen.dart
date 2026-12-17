@@ -1,3 +1,15 @@
+// ============================================================================
+// campus_academics_screen.dart
+// Purpose: Main Campus Academics hub screen for timetable, attendance,
+//   notices, tasks, assignments, exams, practicals, notes, calendar, and
+//   student profile details.
+// Role in app: Primary entry screen for the Academics feature (either standalone
+//   with a Scaffold or embedded inside a parent navigation shell). Watches
+//   `academicsServiceProvider` and `authControllerProvider`, listens to
+//   `chatServiceProvider.timetableUpdatedStream` for live syncs, and renders a
+//   responsive sidebar layout on desktop (`width >= 900`) or mobile hub view.
+// ============================================================================
+
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
@@ -15,35 +27,57 @@ import '../widgets/academics_dialogs.dart';
 import '../widgets/academics_extended_views.dart';
 import '../widgets/academics_sidebar_sections.dart';
 
+/// Main Campus Academics screen supporting both standalone and embedded modes.
+///
+/// Displays the student's attendance overview, branch/semester/batch filters,
+/// and 15 switchable academic workspace tabs across desktop and mobile layouts.
 class CampusAcademicsScreen extends ConsumerStatefulWidget {
+  /// Creates a `CampusAcademicsScreen` optionally starting on `initialTab`
+  /// and hiding its outer `Scaffold` when `embedded` is `true`.
   const CampusAcademicsScreen({
     super.key,
     this.initialTab = 0,
     this.embedded = false,
   });
 
+  /// Zero-based tab index selected when the screen first mounts (defaults to `0`, Schedule).
   final int initialTab;
+
+  /// When `true`, omits the outer `Scaffold` and `AppBar` so the screen fits inside another shell.
   final bool embedded;
 
+  /// Creates the mutable state object that manages tab selection and live sync listeners.
   @override
   ConsumerState<CampusAcademicsScreen> createState() =>
       _CampusAcademicsScreenState();
 }
 
+/// State for `CampusAcademicsScreen`, handling lifecycle refreshes and timetable updates.
 class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen>
     with WidgetsBindingObserver {
+  /// Available engineering branches shown in the academic filter dropdown.
   static const _branches = ['CSE', 'ECE', 'AIML', 'DSAI', 'MECH'];
+
+  /// Available lab/class batch filters shown alongside branch and semester.
   static const _batches = ['All', 'Batch A', 'Batch B', 'Lab B1', 'Lab B2'];
 
+  /// Currently selected academic hub tab index (`0`..`14`).
   late int _activeTab;
+
+  /// User-selected weekday index in the timetable; `null` defaults to today's schedule.
   int? _selectedDayIndex;
+
+  /// Subscription for real-time timetable update events broadcast over chat/socket sync.
   StreamSubscription<Map<String, dynamic>>? _timetableSub;
 
+  /// Initializes the starting tab, registers app lifecycle observation, and hooks live timetable syncs.
   @override
   void initState() {
     super.initState();
     _activeTab = widget.initialTab;
+    // Observe app foreground/background transitions so academic data stays fresh.
     WidgetsBinding.instance.addObserver(this);
+    // Wait until the first frame completes before reading Riverpod providers safely.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _timetableSub =
@@ -52,6 +86,7 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen>
         final svc = ref.read(academicsServiceProvider);
         final evtBranch = event['branch']?.toString().trim().toUpperCase();
         final evtSem = (event['semester'] as num?)?.toInt();
+        // Refresh only when the event is global or matches the active branch and semester.
         if (evtBranch == null ||
             evtBranch.isEmpty ||
             (evtBranch == svc.selectedBranch.toUpperCase() &&
@@ -62,6 +97,7 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen>
     });
   }
 
+  /// Refreshes all academic data whenever the user returns to the app from the background.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && mounted) {
@@ -69,6 +105,7 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen>
     }
   }
 
+  /// Unregisters the lifecycle observer and cancels the timetable stream subscription.
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
@@ -76,7 +113,9 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen>
     super.dispose();
   }
 
+  /// Opens a modal bottom sheet with shortcuts for common academic creation dialogs.
   void _openQuickCreateMenu(AcademicsService service) {
+    // Present quick-create options in a rounded bottom sheet that closes before opening each dialog.
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: AppColors.card(context),
@@ -89,6 +128,7 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen>
           child: Wrap(
             runSpacing: 8,
             children: [
+              // Drag handle indicator at the top of the bottom sheet.
               Center(
                 child: Container(
                   width: 40,
@@ -159,8 +199,10 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen>
     );
   }
 
+  /// Builds the responsive Academics UI with hero summary, filters, tab switcher, and active section body.
   @override
   Widget build(BuildContext context) {
+    // Watch the academics service so any data or filter change rebuilds the screen.
     final service = ref.watch(academicsServiceProvider);
     final isDark = AppColors.isDark(context);
     final card = AppColors.card(context);
@@ -168,9 +210,11 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen>
     final textMain = AppColors.textMain(context);
     final textMuted = AppColors.textMuted(context);
 
+    // Flag overall attendance below the university's 75% statutory minimum.
     final overallAttendance = computeOverallAttendancePct(service.attendance);
     final isWarning = overallAttendance < 75;
 
+    // Determine which timetable day to display: user-picked day, else today, else the first day.
     final days = service.timetable;
     final todayIdx = days.indexWhere((d) => d.isToday);
     final effectiveDayIndex = days.isEmpty
@@ -181,13 +225,16 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen>
     final activeDay = days.isNotEmpty ? days[effectiveDayIndex] : null;
     final todayClasses = (todayIdx >= 0 ? days[todayIdx].slots.length : 0);
 
+    // In widget tests, `authControllerProvider` may not be overridden; guard before watching it.
     final isTestBinding =
         WidgetsBinding.instance.runtimeType.toString().contains('TestWidgetsFlutterBinding');
     final user = (!isTestBinding || ref.exists(authControllerProvider))
         ? ref.watch(authControllerProvider).value
         : null;
+    // Switch from single-column mobile layout to sidebar rail + content layout at width >= 900.
     final isDesktop = MediaQuery.sizeOf(context).width >= 900;
 
+    // Secondary workspace tabs rendered in the horizontal pill bar and mobile hub directory.
     final extendedTabs = [
       (idx: 9, label: 'Dashboard', icon: Icons.dashboard_customize_outlined),
       (idx: 10, label: 'Calendar', icon: Icons.event_note_outlined),
@@ -203,6 +250,7 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen>
       (idx: 12, label: 'Info & Profile', icon: Icons.badge_outlined),
     ];
 
+    // Opens a 3-column grid modal so mobile users can jump to any of the 15 academic sections.
     void openHubDirectorySheet() {
       showModalBottomSheet<void>(
         context: context,
@@ -318,9 +366,11 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen>
       );
     }
 
+    // Main scrollable column supporting pull-to-refresh across all active tabs.
     final content = RefreshIndicator(
       onRefresh: service.fetchAll,
       child: ListView(
+        // Add extra bottom clearance when embedded inside a shell with a bottom navigation bar.
         padding: EdgeInsets.fromLTRB(
           16,
           10,
@@ -422,6 +472,7 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen>
                           ],
                         ),
                       ),
+                      // Circular attendance ring visualizing progress toward the 75% goal.
                       const SizedBox(width: 10),
                       RadialProgressRing(
                         percentage: overallAttendance.toDouble(),
@@ -440,6 +491,7 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen>
                       ),
                     ],
                   ),
+                  // Three quick KPI tiles: today's class count, next exam, and bulletin count.
                   const SizedBox(height: 14),
                   Row(
                     children: [
@@ -474,6 +526,7 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen>
             const SizedBox(height: 12),
 
             // Matrix Controls (Branch, Semester & Batch)
+            // Selecting any filter resets the chosen day index and reloads matching backend records.
             Row(
               children: [
                 Expanded(
@@ -738,6 +791,7 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen>
 
             const SizedBox(height: 14),
 
+            // Inline error banner when the latest academic API sync fails.
             if (service.errorMessage != null)
               Container(
                 margin: const EdgeInsets.only(bottom: 12),
@@ -753,11 +807,13 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen>
                 ),
               ),
 
+            // Show a centered spinner while fetching, otherwise render the selected tab's content.
             if (service.isLoading)
               const Padding(
                 padding: EdgeInsets.all(32),
                 child: Center(child: CircularProgressIndicator()),
               )
+            // Tab 0: Weekly Timetable & Class Load
             else if (_activeTab == 0) ...[
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -799,6 +855,7 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen>
                 ],
               ),
               const SizedBox(height: 10),
+              // Weekly bar chart + horizontal day chips let the student inspect any weekday's slots.
               if (days.isNotEmpty) ...[
                 if (days.length > 1)
                   Container(
@@ -843,6 +900,7 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen>
                 ),
               ],
               const SizedBox(height: 12),
+              // Empty fallback when the selected day has no classes, else render slot cards.
               if (activeDay == null || activeDay.slots.isEmpty)
                 Container(
                   padding: const EdgeInsets.all(24),
@@ -864,6 +922,7 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen>
                     margin: const EdgeInsets.only(bottom: 10),
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
+                      // Highlight practical/lab sessions in pastel mint to distinguish them from lectures.
                       color: slot.type.toLowerCase().contains('practical')
                           ? AppColors.pastelMint(context)
                           : card,
@@ -929,6 +988,7 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen>
                     ),
                   ),
                 ),
+            // Tab 1: Course Attendance Tracker & 75% Statutory Status
             ] else if (_activeTab == 1) ...[
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -956,6 +1016,7 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen>
                 ],
               ),
               const SizedBox(height: 10),
+              // Interactive spline chart plotting attendance % across up to 8 courses against the 75% line.
               if (service.attendance.isNotEmpty) ...[
                 InteractiveSplineChart(
                   title: 'Attendance Trajectory by Course',
@@ -979,6 +1040,7 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen>
                 ),
                 const SizedBox(height: 10),
               ],
+              // Aggregate 75% statutory compliance summary banner.
               if (service.attendance.isNotEmpty)
                 Container(
                   margin: const EdgeInsets.only(bottom: 12),
@@ -1031,6 +1093,7 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen>
                     ],
                   ),
                 ),
+              // Empty attendance fallback or per-course cards with one-tap Present/Missed logging.
               if (service.attendance.isEmpty)
                 Container(
                   padding: const EdgeInsets.all(24),
@@ -1141,7 +1204,9 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen>
                     ),
                   );
                 }),
+            // Tab 2: Campus Notices, Gmail Sync & WhatsApp Group Importer
             ] else if (_activeTab == 2) ...[
+              // Header card with 30-day Gmail circular sync and WhatsApp group import triggers.
               Container(
                 margin: const EdgeInsets.only(bottom: 14),
                 padding: const EdgeInsets.all(16),
@@ -1229,6 +1294,7 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen>
                   ],
                 ),
               ),
+              // Empty notices fallback or list of circular cards with attachment badges.
               if (service.notices.isEmpty)
                 Container(
                   padding: const EdgeInsets.all(24),
@@ -1247,6 +1313,7 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen>
               else
                 ...service.notices.map(
                   (notice) {
+                    // Combine legacy single attachment with the multi-attachment JSON list.
                     final allFiles = <({String name, String url})>[
                       if (notice.attachmentUrl != null &&
                           notice.attachmentUrl!.isNotEmpty)
@@ -1401,6 +1468,7 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen>
                     );
                   },
                 ),
+            // Tabs 3-14: Delegate specialized hub sections to dedicated feature widgets.
             ] else if (_activeTab == 3)
               TasksSection(service: service)
             else if (_activeTab == 4)
@@ -1433,9 +1501,12 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen>
         ),
     );
 
+    // Responsive split layout: 264px navigation rail + main content on desktop (width >= 900);
+    // single scrollable column on smaller mobile/tablet screens.
     final desktopBody = isDesktop
         ? Row(
             children: [
+              // Fixed-width left sidebar rail grouping workspace links and the student profile footer.
               Container(
                 width: 264,
                 decoration: BoxDecoration(
@@ -1584,6 +1655,7 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen>
                         ],
                       ),
                     ),
+                    // Bottom student identity card linking directly to Info & Profile (tab 12).
                     Padding(
                       padding: const EdgeInsets.fromLTRB(10, 4, 10, 12),
                       child: InkWell(
@@ -1655,8 +1727,10 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen>
           )
         : content;
 
+    // Embedded mode skips the Scaffold so parent shell navigation owns the app bar.
     if (widget.embedded) return desktopBody;
 
+    // Standalone mode wraps the workspace in a Scaffold with Quick Add and Post Notice actions.
     return Scaffold(
       backgroundColor: AppColors.bg(context),
       appBar: AppBar(
@@ -1690,12 +1764,18 @@ class _CampusAcademicsScreenState extends ConsumerState<CampusAcademicsScreen>
   }
 }
 
+/// Compact stat pill displayed inside the attendance hero card (e.g. today's classes).
 class _AcademicHeroStat extends StatelessWidget {
+  /// Short title above the stat value.
   final String label;
+
+  /// Primary metric text shown inside the tile.
   final String value;
 
+  /// Creates an `_AcademicHeroStat` tile.
   const _AcademicHeroStat({required this.label, required this.value});
 
+  /// Builds the translucent pastel-overlay metric card.
   @override
   Widget build(BuildContext context) {
     final isDark = AppColors.isDark(context);
@@ -1735,17 +1815,25 @@ class _AcademicHeroStat extends StatelessWidget {
   }
 }
 
+/// Primary pill chip used to toggle Schedule, Attendance, and Notices tabs.
 class _AcademicTabChip extends StatelessWidget {
+  /// Display label shown inside the chip.
   final String label;
+
+  /// Whether this tab is currently active.
   final bool selected;
+
+  /// Callback invoked when the user taps the chip.
   final VoidCallback onTap;
 
+  /// Creates an `_AcademicTabChip`.
   const _AcademicTabChip({
     required this.label,
     required this.selected,
     required this.onTap,
   });
 
+  /// Builds the selectable chip container with active highlight styling.
   @override
   Widget build(BuildContext context) {
     final activeColor = AppColors.pastelHighlightInk(context);
@@ -1777,13 +1865,25 @@ class _AcademicTabChip extends StatelessWidget {
   }
 }
 
+/// Compact circular student avatar for the mobile profile strip, supporting
+/// empty initials fallback, inline base64 data URIs, and authorized network URLs.
 class _QuickStudentAvatar extends StatelessWidget {
+  /// Academics service used to authorize protected avatar URLs.
   final AcademicsService service;
+
+  /// Optional avatar URL or base64 `data:` URI.
   final String? avatarUrl;
+
+  /// Student display name used to generate the fallback initial letter.
   final String name;
+
+  /// Background color for the fallback initial circle.
   final Color bgColor;
+
+  /// Text color for the fallback initial letter.
   final Color textColor;
 
+  /// Creates a `_QuickStudentAvatar`.
   const _QuickStudentAvatar({
     required this.service,
     required this.avatarUrl,
@@ -1792,6 +1892,7 @@ class _QuickStudentAvatar extends StatelessWidget {
     required this.textColor,
   });
 
+  /// Renders a circular monogram fallback when no valid avatar image is available.
   Widget _fallback() => CircleAvatar(
         radius: 13,
         backgroundColor: bgColor,
@@ -1805,10 +1906,12 @@ class _QuickStudentAvatar extends StatelessWidget {
         ),
       );
 
+  /// Resolves the avatar from base64 bytes or an authorized network image, falling back cleanly on failure.
   @override
   Widget build(BuildContext context) {
     final clean = (avatarUrl ?? '').trim();
     if (clean.isEmpty) return _fallback();
+    // Handle inline data URIs directly without making a network request.
     if (clean.startsWith('data:')) {
       final comma = clean.indexOf(',');
       if (comma > 0) {
@@ -1824,12 +1927,14 @@ class _QuickStudentAvatar extends StatelessWidget {
             ),
           );
         } catch (_) {
+          // Malformed base64 payload falls back to the initial avatar.
           return _fallback();
         }
       }
       return _fallback();
     }
 
+    // Resolve signed/authorized file URL before rendering the remote image.
     return FutureBuilder<String>(
       future: service.buildAuthorizedFileUrl(clean),
       builder: (context, snap) {
@@ -1849,6 +1954,7 @@ class _QuickStudentAvatar extends StatelessWidget {
   }
 }
 
+/// Opens a draggable bottom sheet displaying the full formatted circular text and PDF attachments.
 void _openNoticeReaderSheet(
   BuildContext context,
   AcademicsService service,
@@ -1859,6 +1965,7 @@ void _openNoticeReaderSheet(
   final textMuted = AppColors.textMuted(context);
   final card = AppColors.card(context);
 
+  // Use a scrollable draggable sheet so long notices and attachment lists remain easy to read.
   showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -1876,6 +1983,7 @@ void _openNoticeReaderSheet(
           controller: scrollCtrl,
           padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
           children: [
+            // Drag handle indicator.
             Center(
               child: Container(
                 width: 42,

@@ -1,3 +1,13 @@
+// ============================================================================
+// login_screen.dart
+// Purpose: Multi-step authentication screen supporting email domain discovery,
+//          password or OTP sign-in, registration with password setup, password
+//          reset, Google OAuth, and university organisation onboarding.
+// Role in app: Root unauthenticated view shown when `authControllerProvider`
+//              has no active user. Renders a centered card on mobile (`< 900`)
+//              and a split showcase + auth card layout on desktop (`>= 900`).
+// ============================================================================
+
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
@@ -16,34 +26,46 @@ import '../widgets/password_strength_checklist.dart';
 import '../widgets/segmented_pill_switch.dart';
 import '../widgets/university_onboarding_sheet.dart';
 
+/// Multi-step authentication screen driven by `authFlowControllerProvider`.
 class LoginScreen extends ConsumerStatefulWidget {
+  /// Creates the root `LoginScreen`.
   const LoginScreen({super.key});
 
+  /// Creates the mutable state object that manages form controllers and timers.
   @override
   ConsumerState<LoginScreen> createState() => _LoginScreenState();
 }
 
+/// Manages text input controllers, domain lookup debouncing, and OAuth resume
+/// timeouts across the steps of `LoginScreen`.
 class _LoginScreenState extends ConsumerState<LoginScreen>
     with WidgetsBindingObserver {
+  // Form input controllers shared across steps (so email/name carry forward cleanly).
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _newPasswordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
 
+  // Timers for debounced domain lookups and cancelling abandoned Google OAuth tabs.
   Timer? _domainDebounce;
   Timer? _googleResumeTimer;
+
+  // Password visibility toggles and current 6-digit OTP entry buffer.
   bool _obscurePassword = true;
   bool _obscureNewPassword = true;
   bool _obscureConfirmPassword = true;
   String _otpCode = '';
 
+  /// Registers the app lifecycle observer so we detect when the user returns from
+  /// an external Google OAuth browser tab.
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
   }
 
+  /// Cleans up lifecycle observer, active timers, and all text controllers.
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
@@ -57,6 +79,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     super.dispose();
   }
 
+  /// Cancels a pending Google sign-in if the user returns to the app without
+  /// receiving an OAuth callback within a short grace period.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
@@ -74,12 +98,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     }
   }
 
+  /// Debounces email typing for 300ms before querying `/auth/resolve-domain`.
   void _onEmailChanged(String value) {
     _domainDebounce?.cancel();
     final notifier = ref.read(authFlowControllerProvider.notifier);
     notifier.clearBanners();
 
     final trimmed = value.trim();
+    // Skip API calls until the typed text has an `@` and a domain dot.
     if (!trimmed.contains('@') || !trimmed.split('@').last.contains('.')) {
       notifier.clearDomainResolution();
       return;
@@ -91,6 +117,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     });
   }
 
+  /// Validates the entered email (and name if signing up) and advances from Page 1.
   Future<void> _submitEmailEntry() async {
     _domainDebounce?.cancel();
     await ref.read(authFlowControllerProvider.notifier).continueFromEmail(
@@ -102,6 +129,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     }
   }
 
+  /// Submits either an OTP send request or email/password login from Page 2.
   Future<void> _submitAuthMethod() async {
     final flow = ref.read(authFlowControllerProvider);
     final notifier = ref.read(authFlowControllerProvider.notifier);
@@ -121,6 +149,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     await notifier.signInWithPassword(email: email, password: password);
   }
 
+  /// Verifies the 6-digit OTP entered on Page 3.
   Future<void> _submitOtpVerification() async {
     final flow = ref.read(authFlowControllerProvider);
     final notifier = ref.read(authFlowControllerProvider.notifier);
@@ -139,6 +168,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     );
   }
 
+  /// Validates password length and confirmation match before completing Page 4 setup.
   Future<void> _submitSetPassword() async {
     final notifier = ref.read(authFlowControllerProvider.notifier);
     final email = _emailController.text.trim().toLowerCase();
@@ -161,16 +191,20 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     );
   }
 
+  /// Builds the responsive aurora backdrop, frosted auth card, and desktop showcase.
   @override
   Widget build(BuildContext context) {
     final flow = ref.watch(authFlowControllerProvider);
     final size = MediaQuery.sizeOf(context);
+    // Responsive breakpoint: desktop uses a 2-column layout when width >= 900.
     final isDesktop = size.width >= 900;
+    // Bound the frosted card height so short viewports stay scrollable without clipping.
     final cardHeight = math.min(
       548.0,
       math.max(360.0, size.height - (isDesktop ? 170.0 : 210.0)),
     );
 
+    // University onboarding card + terms notice shown below the card (desktop) or screen bottom (mobile).
     final bottomFooter = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -190,6 +224,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       ],
     );
 
+    // Main frosted glass container holding the dynamic step header, banners, and active step form.
     final authCard = SizedBox(
       height: cardHeight,
       child: FrostedGlassCard(
@@ -200,6 +235,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
             _buildHeader(flow),
             const SizedBox(height: 12),
             Expanded(
+              // Smoothly animate transitions when moving between auth steps.
               child: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 220),
                 switchInCurve: Curves.easeOutCubic,
@@ -235,6 +271,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       ),
     );
 
+    // On desktop, pair the footer directly beneath the right-hand auth card.
     final authColumn = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -251,6 +288,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       backgroundColor: AppColors.auroraLavender,
       body: FluidAuthBackdrop(
         maxWidth: isDesktop ? 1020 : 440,
+        // On mobile (`width < 900`), pass footer to `FluidAuthBackdrop` so it pins neatly at the bottom.
         bottomFooter: isDesktop ? null : bottomFooter,
         child: isDesktop
             ? Row(
@@ -273,11 +311,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     );
   }
 
+  /// Renders either the Northstar logo (Page 1) or a Back button (sub-pages),
+  /// paired with the step-specific headline and subtitle.
   Widget _buildHeader(AuthFlowState flow) {
     final showBack = flow.step != AuthStep.credentials;
     String title = 'Northstar Workspace';
     String subtitle;
 
+    // Map each `AuthStep` to contextual header copy.
     switch (flow.step) {
       case AuthStep.credentials:
         subtitle = flow.mode == AuthMode.signIn
@@ -314,6 +355,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
               onTap: flow.isLoading
                   ? null
                   : () {
+                      // From Set Password, step back to OTP verification; otherwise return to Page 1.
                       final backStep = flow.step == AuthStep.setPassword
                           ? AuthStep.verifyOtp
                           : AuthStep.credentials;
@@ -373,6 +415,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     );
   }
 
+  /// Selects the active form page widget corresponding to `flow.step`.
   Widget _buildPageContent(AuthFlowState flow) {
     switch (flow.step) {
       case AuthStep.authMethod:
@@ -399,6 +442,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     final isSignUp = flow.mode == AuthMode.signUp;
     final hasInvalidDomain =
         flow.domainResolution != null && !flow.domainResolution!.allowed;
+    // Block Continue only for explicitly disallowed domains; allow retrying network failures.
     final hasBlockedDomain =
         hasInvalidDomain && !flow.domainResolution!.isNetworkError;
     final showBanner = _emailController.text.trim().contains('@') &&
@@ -407,6 +451,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // Login vs Register mode pill toggle.
         SegmentedPillSwitch<AuthMode>(
           value: flow.mode,
           leftValue: AuthMode.signIn,
@@ -419,6 +464,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
           },
         ),
         const SizedBox(height: 12),
+        // Full Name is only required during new account registration.
         if (isSignUp) ...[
           FluidTextField(
             controller: _nameController,
@@ -442,6 +488,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
           onChanged: _onEmailChanged,
           onSubmitted: (_) => _submitEmailEntry(),
         ),
+        // Live campus / Gmail verification badge once the user types an `@` address.
         if (showBanner) ...[
           const SizedBox(height: 8),
           DomainStatusBanner(
@@ -460,6 +507,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
               : _submitEmailEntry,
         ),
         const SizedBox(height: 10),
+        // Visual divider separating email flow from Google OAuth.
         const Row(
           children: [
             Expanded(child: Divider(color: AppColors.border)),
@@ -496,6 +544,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // Read-only email summary chip with a quick "Change" action back to Page 1.
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(
@@ -548,6 +597,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
           ),
         ],
         const SizedBox(height: 12),
+        // Switch between Password sign-in and passwordless 6-digit OTP sign-in.
         SegmentedPillSwitch<AuthMethod>(
           value: flow.method,
           leftValue: AuthMethod.password,
@@ -604,6 +654,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
             ),
           ),
         ] else ...[
+          // Informational box displayed when OTP method is active.
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
@@ -645,6 +696,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SizedBox(height: 12),
+        // Auto-submits once all 6 digits are filled in.
         OtpCodeBoxes(
           value: _otpCode,
           enabled: !flow.isLoading,
@@ -736,6 +788,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
           ),
         ),
         const SizedBox(height: 10),
+        // Live validation checklist showing password length, uppercase, symbol, and match status.
         PasswordStrengthChecklist(
           password: pass,
           confirmPassword: confirm,
@@ -757,8 +810,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
 class _UniversityOnboardingCard extends StatelessWidget {
   final VoidCallback onTap;
 
+  /// Creates the compact university onboarding banner card.
   const _UniversityOnboardingCard({required this.onTap});
 
+  /// Builds the frosted onboarding prompt with campus icon, copy, and "Create Org" pill.
   @override
   Widget build(BuildContext context) {
     return FrostedGlassCard(
@@ -854,14 +909,17 @@ class _UniversityOnboardingCard extends StatelessWidget {
 class _DesktopShowcasePanel extends StatelessWidget {
   final VoidCallback onCreateOrg;
 
+  /// Creates the desktop hero showcase column alongside `LoginScreen`'s form card.
   const _DesktopShowcasePanel({required this.onCreateOrg});
 
+  /// Builds the brand header, platform headline, three feature highlights, and org onboarding CTA.
   @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
+        // Brand lockup.
         const Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -879,6 +937,7 @@ class _DesktopShowcasePanel extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 18),
+        // Suite badge pill.
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           decoration: BoxDecoration(
@@ -904,6 +963,7 @@ class _DesktopShowcasePanel extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 18),
+        // Hero headline and subtitle.
         const Text(
           'Your entire campus workspace, unified.',
           style: TextStyle(
@@ -924,6 +984,7 @@ class _DesktopShowcasePanel extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 24),
+        // Key workspace capabilities list.
         const _FeatureHighlightRow(
           icon: Icons.school_rounded,
           title: 'Smart Academics & AI Copilot',
@@ -942,6 +1003,7 @@ class _DesktopShowcasePanel extends StatelessWidget {
           subtitle: 'Official domain verification keeps every college separate.',
         ),
         const SizedBox(height: 22),
+        // Direct entry point to the 3-step university claim modal sheet.
         OutlinedButton.icon(
           onPressed: onCreateOrg,
           icon: const Icon(Icons.account_balance_rounded, size: 17),
@@ -961,17 +1023,20 @@ class _DesktopShowcasePanel extends StatelessWidget {
   }
 }
 
+/// Compact glass-styled row highlighting a core feature on the desktop showcase panel.
 class _FeatureHighlightRow extends StatelessWidget {
   final IconData icon;
   final String title;
   final String subtitle;
 
+  /// Creates a `_FeatureHighlightRow`.
   const _FeatureHighlightRow({
     required this.icon,
     required this.title,
     required this.subtitle,
   });
 
+  /// Renders the icon container alongside the feature title and description.
   @override
   Widget build(BuildContext context) {
     return Container(

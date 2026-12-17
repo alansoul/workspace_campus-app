@@ -1,3 +1,13 @@
+// ============================================================================
+// mobile_pastel_home.dart
+// Purpose: Renders the mobile-first pastel bento home dashboard with academic
+//   progress, AI companion banner, weekly activity chart, and module cards.
+// Role in app: Displayed as the primary mobile home view in the dashboard
+//   shell, watching Riverpod providers (`academicsServiceProvider`,
+//   `mochiConfigProvider`, `workspaceActivityProvider`, `freelanceServiceProvider`)
+//   and routing users into Campus Academics, Channels, Freelance Hub, or AI.
+// ============================================================================
+
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,7 +25,11 @@ import 'package:campus_mobile/features/settings/presentation/screens/mochi_setti
 import 'package:campus_mobile/shared/widgets/pastel_bento_widgets.dart';
 import '../widgets/capsule_card.dart';
 
+/// Mobile home screen styled with pastel bento cards, a weekly activity chart,
+/// workspace role switcher pills, and quick-launch module capsules.
 class MobilePastelHome extends ConsumerStatefulWidget {
+  /// Creates the mobile pastel home view with callbacks for opening workspace
+  /// modules by index (`onOpenModule`) and launching the AI assistant (`onOpenAi`).
   const MobilePastelHome({
     super.key,
     required this.user,
@@ -27,6 +41,7 @@ class MobilePastelHome extends ConsumerStatefulWidget {
   final ValueChanged<int> onOpenModule;
   final VoidCallback onOpenAi;
 
+  /// Creates the mutable state managing filter chips and selected chart day.
   @override
   ConsumerState<MobilePastelHome> createState() => _MobilePastelHomeState();
 }
@@ -35,6 +50,8 @@ class _MobilePastelHomeState extends ConsumerState<MobilePastelHome> {
   String _selectedFilter = 'All';
   int _selectedChartDay = math.max(0, DateTime.now().weekday - 1);
 
+  /// Records an Academics navigation event and pushes `CampusAcademicsScreen`
+  /// opened directly to the requested `tab` index.
   void _openAcademicsTab(int tab) {
     ref.read(workspaceActivityProvider.notifier).recordCategoryEvent('Academics');
     Navigator.push(
@@ -45,23 +62,29 @@ class _MobilePastelHomeState extends ConsumerState<MobilePastelHome> {
     );
   }
 
+  /// Builds the scrollable mobile dashboard with pull-to-refresh support.
   @override
   Widget build(BuildContext context) {
+    // Resolve adaptive light/dark theme colors from `AppColors`.
     final isDark = AppColors.isDark(context);
     final card = AppColors.card(context);
     final border = AppColors.cardBorder(context);
     final textMain = AppColors.textMain(context);
     final textMuted = AppColors.textMuted(context);
 
+    // Watch Riverpod providers for AI companion persona, academics, and activity.
     final mochiConfig = ref.watch(mochiConfigProvider);
     final academics = ref.watch(academicsServiceProvider);
     final activity = ref.watch(workspaceActivityProvider);
 
+    // Derive safe greeting labels from the current user profile.
     final fullName = (widget.user?.fullName as String?) ?? 'Scholar';
     final firstName = fullName.trim().split(RegExp(r'\s+')).first;
     final universityName =
         (widget.user?.universityName as String?) ?? 'Personal Workspace';
 
+    // Compute live academic counters, falling back to cached overview metrics
+    // when detailed lists have not loaded yet.
     final attendancePct = academics.attendance.isNotEmpty
         ? computeOverallAttendancePct(academics.attendance)
         : academics.overview.avgAttendance;
@@ -98,8 +121,10 @@ class _MobilePastelHomeState extends ConsumerState<MobilePastelHome> {
       );
     });
 
+    // Clamp selected bar index so weekday changes never go out of bounds.
     final safeChartIdx = _selectedChartDay.clamp(0, chartEntries.length - 1);
 
+    // Quick-launch workspace capsules tagged by filter category.
     final capsuleCards = [
       (
         filter: 'University',
@@ -151,10 +176,12 @@ class _MobilePastelHomeState extends ConsumerState<MobilePastelHome> {
       ),
     ];
 
+    // Show all capsules when 'All' is selected, otherwise match the chosen tag.
     final filteredCapsules = capsuleCards
         .where((c) => _selectedFilter == 'All' || c.filter == _selectedFilter)
         .toList();
 
+    // Bottom padding (138) keeps the last card clear of the floating nav bar.
     return RefreshIndicator(
       onRefresh: academics.fetchAll,
       child: ListView(
@@ -193,6 +220,7 @@ class _MobilePastelHomeState extends ConsumerState<MobilePastelHome> {
                   ],
                 ),
               ),
+              // Notices bell pill: opens Campus Academics directly to Notices (tab 2).
               InkWell(
                 borderRadius: BorderRadius.circular(999),
                 onTap: () => _openAcademicsTab(2),
@@ -242,6 +270,8 @@ class _MobilePastelHomeState extends ConsumerState<MobilePastelHome> {
 
           const SizedBox(height: 12),
 
+          // Horizontal Freelance/Admin Workspace Mode Switcher
+          // Lets the user jump straight into Freelancer, Client, Agency, or Admin mode.
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
@@ -262,6 +292,8 @@ class _MobilePastelHomeState extends ConsumerState<MobilePastelHome> {
                     return InkWell(
                       borderRadius: BorderRadius.circular(999),
                       onTap: () async {
+                        // If the user has no agency yet, switch locally and open
+                        // Freelance Hub so they can create/join one without an API error.
                         if (m.$1 == 'AGENCY' && freelanceSvc.organizations.isEmpty) {
                           freelanceSvc.activeWorkspaceMode = 'AGENCY';
                           widget.onOpenModule(2);
@@ -270,6 +302,7 @@ class _MobilePastelHomeState extends ConsumerState<MobilePastelHome> {
                         await ref
                             .read(freelanceServiceProvider)
                             .switchWorkspaceMode(m.$1);
+                        // Keep auth session state in sync; ignore if endpoint is optional.
                         try {
                           await ref
                               .read(authControllerProvider.notifier)
@@ -356,6 +389,7 @@ class _MobilePastelHomeState extends ConsumerState<MobilePastelHome> {
                                 color: textMain.withValues(alpha: 0.78),
                               ),
                             ),
+                            // Highlight warning state when attendance drops below the 75% threshold.
                             Container(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 7,
@@ -472,6 +506,7 @@ class _MobilePastelHomeState extends ConsumerState<MobilePastelHome> {
                         ),
                       ),
                       const SizedBox(height: 9),
+                      // Primary action opens the AI chat sheet; secondary action opens Theme settings.
                       Row(
                         children: [
                           FilledButton(
@@ -568,6 +603,7 @@ class _MobilePastelHomeState extends ConsumerState<MobilePastelHome> {
                   ],
                 ),
                 const SizedBox(height: 10),
+                // Tapping a bar highlights that day's tooltip and breakdown.
                 HatchedBarChart(
                   entries: chartEntries,
                   selectedIndex: safeChartIdx,
@@ -581,6 +617,7 @@ class _MobilePastelHomeState extends ConsumerState<MobilePastelHome> {
           const SizedBox(height: 14),
 
           // 2x2 Pastel Bento Feature Grid (Image 1 & 6 style)
+          // Each tile deep-links into a specific Campus Academics tab index.
           GridView(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
@@ -663,11 +700,14 @@ class _MobilePastelHomeState extends ConsumerState<MobilePastelHome> {
   }
 }
 
+/// Compact translucent pill chip used inside the hero progress card.
 class _MiniPill extends StatelessWidget {
+  /// Creates a small status pill displaying `label` adapted for light/dark themes.
   const _MiniPill({required this.label, required this.isDark});
   final String label;
   final bool isDark;
 
+  /// Builds the rounded pill badge.
   @override
   Widget build(BuildContext context) {
     return Container(

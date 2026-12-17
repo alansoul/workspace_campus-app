@@ -1,41 +1,83 @@
+// ============================================================================
+// atlas_animations.dart
+// Purpose: Defines procedural animation keyframes, facial expressions,
+//          particle bursts, and prompt-matching helpers for the Atlas mascot.
+// Role in app: Data/model layer for the copilot feature; supplies the 56
+//              built-in acts (`kAtlasAnimations`), legacy action mapping, and
+//              keyword-based act selection used by copilot UI and chat views.
+// ============================================================================
+
 import 'dart:math' as math;
 
+/// Facial expression displayed on Atlas's visor during an animation or reaction.
 enum AtlasExpression {
+  /// Default neutral visor face.
   normal,
+  /// Cheerful curved-eye smile.
   happy,
+  /// Wide open laughing expression.
   laugh,
+  /// Playful single-eye wink.
   wink,
+  /// Heart-shaped eyes for affection.
   heart,
+  /// Warm loving expression.
   love,
+  /// Sparkling star-struck eyes.
   star,
+  /// Half-closed drowsy eyes.
   sleepy,
+  /// Spiraling/dazed visor eyes.
   dizzy,
+  /// Furrowed grumpy expression.
   angry,
+  /// Teary crying visor face.
   cry,
+  /// Droopy downcast expression.
   sad,
+  /// Digital Matrix-style scanning visor.
   matrix,
+  /// Confident sunglasses/cool expression.
   cool,
+  /// Pensive looking/thinking expression.
   thinking,
+  /// Shocked/overwhelmed mind-blown face.
   mindblown,
+  /// Wide-eyed surprise.
   surprised,
+  /// Blushing bashful expression.
   shy,
+  /// Playful `:3` cat mouth/eyes expression.
   cat,
+  /// Confident side-smile smirk.
   smirk,
 }
 
+/// Particle burst style emitted around Atlas when an act plays.
 enum AtlasParticleBurstType {
+  /// Twinkling star particles.
   stars,
+  /// Floating heart particles.
   hearts,
+  /// Celebratory multicolor confetti bits.
   confetti,
+  /// Floating musical notes.
   music,
+  /// Rising sleep `Z` symbols.
   zzz,
+  /// Digital/cybernetic glyphs and sparks.
   cyber,
+  /// Electric lightning sparks.
   lightning,
+  /// Falling raindrop particles.
   rain,
+  /// Puffing steam clouds.
   steam,
+  /// Expanding radial shockwave ring.
   shockwave,
 }
 
+/// Filter category labels (starting with `'All'`) shown in the Atlas animation picker.
 const List<String> kAtlasAnimationCategories = [
   'All',
   'Greetings & Affection',
@@ -46,7 +88,12 @@ const List<String> kAtlasAnimationCategories = [
   'Cosmic & Magic Acts',
 ];
 
+/// Immutable pose snapshot for a single frame of an Atlas procedural animation.
+///
+/// Default values represent Atlas's neutral resting pose; each animation's
+/// `evaluate` callback overrides only the channels it animates.
 class AtlasKinematicFrame {
+  /// Creates a frame pose with optional overrides relative to the neutral pose.
   const AtlasKinematicFrame({
     this.x = 0.0,
     this.y = 0.0,
@@ -67,26 +114,61 @@ class AtlasKinematicFrame {
     this.visorGlow = 1.0,
   });
 
+  /// Horizontal body offset relative to center (positive moves right).
   final double x;
+
+  /// Vertical body offset relative to center (positive moves up).
   final double y;
+
+  /// 2D roll/tilt angle in radians around the Z-axis.
   final double rotZ;
+
+  /// 3D yaw/spin angle in radians around the vertical Y-axis.
   final double spinY;
+
+  /// Horizontal body scale multiplier (`1.0` = neutral width; used for squash/stretch).
   final double sx;
+
+  /// Vertical body scale multiplier (`1.0` = neutral height; used for squash/stretch).
   final double sy;
+
+  /// Ear perk/droop offset (`0.0` = neutral, positive perks up, negative droops).
   final double ear;
+
+  /// Left hand horizontal offset from its resting anchor.
   final double handLX;
+
+  /// Left hand vertical offset from its resting anchor.
   final double handLY;
+
+  /// Left hand rotation angle in radians (defaults to `0.25`).
   final double handLRot;
+
+  /// Right hand horizontal offset from its resting anchor.
   final double handRX;
+
+  /// Right hand vertical offset from its resting anchor.
   final double handRY;
+
+  /// Right hand rotation angle in radians (defaults to `-0.25`).
   final double handRRot;
+
+  /// Multiplier for orbital ring rotation speed (`1.0` = baseline speed).
   final double ringSpd;
+
+  /// Scale multiplier for the orbital ring radius (`1.0` = normal size).
   final double ringScale;
+
+  /// Scale multiplier for Atlas's accent star (`1.0` = normal size).
   final double starScale;
+
+  /// Glow brightness multiplier for the visor (`1.0` = normal brightness).
   final double visorGlow;
 }
 
+/// Complete blueprint for one procedural Atlas mascot animation ("act").
 class AtlasAnimationDef {
+  /// Creates an animation definition with metadata and a procedural frame evaluator.
   const AtlasAnimationDef({
     required this.id,
     required this.name,
@@ -98,18 +180,40 @@ class AtlasAnimationDef {
     required this.evaluate,
   });
 
+  /// Stable snake_case identifier used for persistence, lookup, and legacy mapping.
   final String id;
+
+  /// Human-readable label displayed in the animation picker UI.
   final String name;
+
+  /// Category title matching an entry in `kAtlasAnimationCategories`.
   final String category;
+
+  /// Emoji badge shown next to the animation name.
   final String icon;
+
+  /// Playback duration of one animation cycle in seconds.
   final double durationSec;
+
+  /// Facial expression shown on the visor while this act plays.
   final AtlasExpression expr;
+
+  /// Particle burst effect spawned when this act triggers.
   final AtlasParticleBurstType particle;
+
+  /// Pure frame generator taking `elapsed` seconds and normalized progress (`0.0` to `1.0`).
   final AtlasKinematicFrame Function(double elapsed, double p) evaluate;
 }
 
+/// Smooth half-sine bell curve (`0 -> 1 -> 0`) over normalized progress `p` (`0.0` to `1.0`).
+///
+/// Peaks at `1.0` when `p == 0.5` so motions lift and return cleanly to rest.
 double _bell(double p) => math.sin(p * math.pi);
 
+/// Built-in catalog of 56 procedural Atlas animations across 6 themed categories.
+///
+/// Inside each `evaluate(t, p)` callback: `t` is total elapsed seconds (ideal for
+/// continuous oscillations), and `p` is normalized progress from `0.0` to `1.0`.
 final List<AtlasAnimationDef> kAtlasAnimations = [
   // 1. Greetings & Affection (10)
   AtlasAnimationDef(
@@ -224,6 +328,7 @@ final List<AtlasAnimationDef> kAtlasAnimations = [
     expr: AtlasExpression.laugh,
     particle: AtlasParticleBurstType.stars,
     evaluate: (t, p) {
+      // Split the timeline into 3 back-to-back hop cycles with squash & stretch.
       final b = (p * 3) % 1.0;
       return AtlasKinematicFrame(
         y: _bell(b) * 0.44,
@@ -273,6 +378,7 @@ final List<AtlasAnimationDef> kAtlasAnimations = [
     expr: AtlasExpression.heart,
     particle: AtlasParticleBurstType.hearts,
     evaluate: (t, p) {
+      // Six rectified sine pulses create rhythmic heartbeat scale and visor flashes.
       final beat = math.sin(p * math.pi * 6).abs() * 0.14;
       return AtlasKinematicFrame(
         y: _bell(p) * 0.15,
@@ -309,6 +415,7 @@ final List<AtlasAnimationDef> kAtlasAnimations = [
     durationSec: 2.2,
     expr: AtlasExpression.star,
     particle: AtlasParticleBurstType.lightning,
+    // Pause calmly until p = 0.35, then spring up and raise a hand on the "aha!" beat.
     evaluate: (t, p) => AtlasKinematicFrame(
       y: p > 0.35 ? math.sin((p - 0.35) * math.pi * 1.5) * 0.42 : 0.0,
       starScale: p > 0.35 ? 2.2 : 1.0,
@@ -325,6 +432,7 @@ final List<AtlasAnimationDef> kAtlasAnimations = [
     durationSec: 2.3,
     expr: AtlasExpression.matrix,
     particle: AtlasParticleBurstType.cyber,
+    // Out-of-phase high-frequency sine/cosine drives rapid alternating hand taps.
     evaluate: (t, p) => AtlasKinematicFrame(
       y: _bell(p) * -0.06,
       handLY: math.sin(t * 26) * 0.16,
@@ -454,6 +562,7 @@ final List<AtlasAnimationDef> kAtlasAnimations = [
     durationSec: 1.8,
     expr: AtlasExpression.laugh,
     particle: AtlasParticleBurstType.confetti,
+    // Full 360-degree backward roll synchronized with a high parabolic jump arc.
     evaluate: (t, p) => AtlasKinematicFrame(
       y: _bell(p) * 0.65,
       rotZ: -p * math.pi * 2,
@@ -602,6 +711,7 @@ final List<AtlasAnimationDef> kAtlasAnimations = [
     durationSec: 2.5,
     expr: AtlasExpression.mindblown,
     particle: AtlasParticleBurstType.confetti,
+    // Two-stage rocket: ascends tightly until p = 0.4, then bursts rings/stars wide.
     evaluate: (t, p) => AtlasKinematicFrame(
       y: p < 0.4 ? (p / 0.4) * 0.55 : (1.0 - p) * 0.5,
       ringScale: p > 0.4 ? 1.5 : 0.8,
@@ -620,6 +730,7 @@ final List<AtlasAnimationDef> kAtlasAnimations = [
     expr: AtlasExpression.surprised,
     particle: AtlasParticleBurstType.stars,
     evaluate: (t, p) {
+      // Cover the face first, then fling hands outward after p = 0.55 to reveal.
       final open = p > 0.55;
       return AtlasKinematicFrame(
         y: open ? 0.25 : -0.1,
@@ -639,6 +750,7 @@ final List<AtlasAnimationDef> kAtlasAnimations = [
     expr: AtlasExpression.cat,
     particle: AtlasParticleBurstType.stars,
     evaluate: (t, p) {
+      // (1.0 - p) dampens the wobble over time; inverse sx/sy preserves body volume.
       final w = math.sin(p * math.pi * 6) * (1.0 - p) * 0.28;
       return AtlasKinematicFrame(sx: 1.0 + w, sy: 1.0 - w);
     },
@@ -711,6 +823,7 @@ final List<AtlasAnimationDef> kAtlasAnimations = [
     expr: AtlasExpression.surprised,
     particle: AtlasParticleBurstType.steam,
     evaluate: (t, p) {
+      // Phase 1 (wind-up): crouch and widen before sneezing.
       if (p < 0.45) {
         return AtlasKinematicFrame(
           y: -p * 0.18,
@@ -718,6 +831,7 @@ final List<AtlasAnimationDef> kAtlasAnimations = [
           sy: 1.0 - p * 0.18,
         );
       }
+      // Phase 2 (launch): blast upward along a half-sine arc with recoil tilt.
       final blast = math.sin((p - 0.45) / 0.55 * math.pi);
       return AtlasKinematicFrame(
         y: blast * 0.65,
@@ -736,6 +850,7 @@ final List<AtlasAnimationDef> kAtlasAnimations = [
     expr: AtlasExpression.shy,
     particle: AtlasParticleBurstType.steam,
     evaluate: (t, p) {
+      // Inflate uniformly on both axes while floating upward like a balloon.
       final puff = _bell(p) * 0.3;
       return AtlasKinematicFrame(
         y: _bell(p) * 0.4,
@@ -767,6 +882,7 @@ final List<AtlasAnimationDef> kAtlasAnimations = [
     durationSec: 2.0,
     expr: AtlasExpression.matrix,
     particle: AtlasParticleBurstType.cyber,
+    // Rapid jitter combined with a mid-act vertical stretch simulates a digital warp.
     evaluate: (t, p) => AtlasKinematicFrame(
       x: (math.sin(t * 60) > 0.5 ? 1 : -1) * 0.14 * _bell(p),
       sx: (p > 0.4 && p < 0.6) ? 0.3 : 1.0,
@@ -784,6 +900,7 @@ final List<AtlasAnimationDef> kAtlasAnimations = [
     durationSec: 1.7,
     expr: AtlasExpression.surprised,
     particle: AtlasParticleBurstType.lightning,
+    // Quick vertical pop in the first half of the act, then holds alert posture.
     evaluate: (t, p) => AtlasKinematicFrame(
       y: p < 0.5 ? math.sin(p * math.pi * 2) * 0.55 : 0.0,
       sx: 0.9,
@@ -947,6 +1064,7 @@ final List<AtlasAnimationDef> kAtlasAnimations = [
     expr: AtlasExpression.star,
     particle: AtlasParticleBurstType.shockwave,
     evaluate: (t, p) {
+      // Phase 1 (implosion): shrink body and orbital ring to build tension.
       if (p < 0.4) {
         return AtlasKinematicFrame(
           sx: 1.0 - p * 0.45,
@@ -955,6 +1073,7 @@ final List<AtlasAnimationDef> kAtlasAnimations = [
           visorGlow: 2.0,
         );
       }
+      // Phase 2 (supernova): rapidly expand body, ring, star, and ring speed.
       final ex = math.sin((p - 0.4) / 0.6 * math.pi);
       return AtlasKinematicFrame(
         sx: 1.0 + ex * 0.22,
@@ -990,6 +1109,7 @@ final List<AtlasAnimationDef> kAtlasAnimations = [
     durationSec: 2.1,
     expr: AtlasExpression.star,
     particle: AtlasParticleBurstType.stars,
+    // Sweep side-to-side while tilting into the horizontal velocity vector.
     evaluate: (t, p) => AtlasKinematicFrame(
       x: math.sin(p * math.pi * 2) * 0.65,
       y: math.cos(p * math.pi * 2).abs() * 0.3,
@@ -1048,6 +1168,7 @@ final List<AtlasAnimationDef> kAtlasAnimations = [
   ),
 ];
 
+/// Maps legacy `MochiAction` snake_case names to modern `AtlasAnimationDef.id` values.
 const Map<String, String> kLegacyToAtlasActMap = {
   'typing_curious': 'speed_typing',
   'swim_pulse': 'hyper_loading_orbit',
@@ -1058,8 +1179,13 @@ const Map<String, String> kLegacyToAtlasActMap = {
   'boop': 'jelly_wobble',
 };
 
+/// Resolves either a modern act ID or a legacy action name to an `AtlasAnimationDef`.
+///
+/// Returns `null` when `actionOrId` is empty, `'idle'`, or unrecognized.
 AtlasAnimationDef? resolveAtlasAct(String actionOrId) {
+  // Treat empty or idle triggers as having no active one-shot animation.
   if (actionOrId.isEmpty || actionOrId == 'idle') return null;
+  // Translate legacy action IDs first before scanning the modern act catalog.
   final mappedId = kLegacyToAtlasActMap[actionOrId] ?? actionOrId;
   for (final act in kAtlasAnimations) {
     if (act.id == mappedId) return act;
@@ -1067,19 +1193,26 @@ AtlasAnimationDef? resolveAtlasAct(String actionOrId) {
   return null;
 }
 
+/// Scores `text` against keyword rules and returns matching `AtlasAnimationDef` candidates.
+///
+/// Falls back to the full `kAtlasAnimations` catalog if no keywords match.
 List<AtlasAnimationDef> matchAtlasActsForPrompt(String text) {
+  // Normalize text into lowercase and split out alphanumeric words for exact matching.
   final lower = text.toLowerCase();
   final words = lower
       .split(RegExp(r'[^a-z0-9]+'))
       .where((w) => w.isNotEmpty)
       .toSet();
 
+  // Multi-word phrases match as substrings; short tokens require whole-word match
+  // (e.g., so 'hi' doesn't match 'this'), while 4+ char keys allow substrings too.
   bool matchesKey(String key) {
     if (key.contains(' ')) return lower.contains(key);
     if (words.contains(key)) return true;
     return key.length >= 4 && lower.contains(key);
   }
 
+  // Keyword rules map prompt topics to either a category (`cat`) or explicit act IDs (`ids`).
   const rules = <({List<String> keys, String? cat, List<String>? ids})>[
     (
       keys: ['hi', 'hello', 'hey', 'morning', 'afternoon', 'evening', 'greet', 'welcome'],
@@ -1137,6 +1270,7 @@ List<AtlasAnimationDef> matchAtlasActsForPrompt(String text) {
     ),
   ];
 
+  // Select the single rule with the highest number of keyword hits.
   List<AtlasAnimationDef>? bestPool;
   var bestScore = 0;
   for (final rule in rules) {
@@ -1153,15 +1287,22 @@ List<AtlasAnimationDef> matchAtlasActsForPrompt(String text) {
       }
     }
   }
+  // Fallback: return all animations when no rule matched or resolved pool is empty.
   return (bestPool != null && bestPool.isNotEmpty) ? bestPool : kAtlasAnimations;
 }
 
+// Shared PRNG instance for randomizing mascot reactions across prompts.
 final math.Random _atlasRand = math.Random();
 
+/// Picks a random `AtlasAnimationDef` from `pool`, avoiding `recentIds` when possible.
+///
+/// Falls back to `pool` (or `kAtlasAnimations` if `pool` is empty) when every
+/// candidate act was already played recently.
 AtlasAnimationDef pickRandomAtlasAct(
   List<AtlasAnimationDef> pool, [
   List<String> recentIds = const [],
 ]) {
+  // Guard against empty pools, then prefer acts not recently triggered.
   final safePool = pool.isNotEmpty ? pool : kAtlasAnimations;
   final fresh = safePool.where((a) => !recentIds.contains(a.id)).toList();
   final candidates = fresh.isNotEmpty ? fresh : safePool;

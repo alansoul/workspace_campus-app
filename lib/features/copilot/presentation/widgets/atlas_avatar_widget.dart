@@ -1,3 +1,13 @@
+// ============================================================================
+// atlas_avatar_widget.dart
+// Purpose: Renders the interactive Atlas AI companion avatar using either an
+//   embedded 3D WebView on supported mobile devices or a native Flutter
+//   CustomPainter fallback with 20+ expressions, acts, gestures, and particles.
+// Role in app: Used directly or delegated to by `MochiAvatarWidget` when the
+//   selected persona is Atlas; reads styling and speed settings from Riverpod
+//   (`mochiConfigProvider`) and `atlas_animations.dart`.
+// ============================================================================
+
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -10,11 +20,18 @@ import 'package:webview_flutter/webview_flutter.dart';
 import '../../data/models/atlas_animations.dart';
 import '../../data/models/mochi_settings.dart';
 
+/// Callback invoked whenever Atlas starts or finishes an animated act.
+///
+/// Reports the active act's `id` (`null` when back to idle), display `name`,
+/// `icon` emoji, 1-based `index`, and `total` available acts.
 typedef AtlasActStatusCallback = void Function(
   ({String? id, String name, String icon, int index, int total}) status,
 );
 
+/// Lightweight particle model representing one floating emoji in a burst.
 class _EmojiParticle {
+  /// Creates an emoji burst particle with normalized `(x, y)` coordinates,
+  /// velocity `(vx, vy)`, display `emoji`, and remaining `life` (`1.0` to `0.0`).
   _EmojiParticle({
     required this.x,
     required this.y,
@@ -24,15 +41,32 @@ class _EmojiParticle {
     required this.life,
   });
 
+  /// Horizontal position normalized to widget width (`0.0` to `1.0`).
   double x;
+
+  /// Vertical position normalized to widget height (`0.0` to `1.0`).
   double y;
+
+  /// Horizontal velocity applied per frame.
   double vx;
+
+  /// Vertical velocity applied per frame (negative moves upward).
   double vy;
+
+  /// Emoji character rendered for this particle.
   final String emoji;
+
+  /// Remaining lifetime from `1.0` (newly spawned) down to `0.0` (expired).
   double life;
 }
 
+/// Interactive companion avatar widget for the Atlas AI persona.
+///
+/// Supports tap-to-boop, double-tap random acts, pan gaze tracking / petting,
+/// reactive audio-level states, and optional 3D WebView rendering on iOS/Android
+/// with automatic fallback to a native `CustomPainter`.
 class AtlasAvatarWidget extends ConsumerStatefulWidget {
+  /// Creates an `AtlasAvatarWidget`.
   const AtlasAvatarWidget({
     super.key,
     this.size = 220,
@@ -45,30 +79,52 @@ class AtlasAvatarWidget extends ConsumerStatefulWidget {
     this.onActStatusChange,
   });
 
+  /// Width and height of the square avatar viewport in logical pixels.
   final double size;
+
+  /// Current emotional mood driving facial expression and WebView state.
   final MochiMood mood;
+
+  /// Normalized microphone or TTS audio level (`0.0` to `1.0`) for reactive motion.
   final double audioLevel;
+
+  /// Optional act identifier or trigger keyword (e.g. `'random_act'`, `'boop'`).
   final String? actId;
+
+  /// Monotonically incremented counter used by parents to replay `actId`.
   final int actTrigger;
+
+  /// Whether to show the floating status pill displaying the current act name.
   final bool showActPill;
+
+  /// Allows loading the remote 3D WebView embed on supported mobile platforms.
   final bool allowWeb3D;
+
+  /// Optional listener notified when the active animation act changes.
   final AtlasActStatusCallback? onActStatusChange;
 
+  /// Creates the mutable state managing animation ticks, gestures, and WebView.
   @override
   ConsumerState<AtlasAvatarWidget> createState() => _AtlasAvatarWidgetState();
 }
 
+/// State controller for `AtlasAvatarWidget`, handling frame-by-frame animation,
+/// gesture physics, particle bursts, and the optional mobile 3D WebView bridge.
 class _AtlasAvatarWidgetState extends ConsumerState<AtlasAvatarWidget>
     with SingleTickerProviderStateMixin {
+  // Continuous loop ticker used to advance idle breathing, acts, and bursts.
   late final AnimationController _controller;
   DateTime _lastTick = DateTime.now();
   double _elapsed = 0.0;
+
+  // Interactive gesture state (eye tracking, drag tilt, tap boop, petting).
   Offset _lookOffset = Offset.zero;
   double _dragTiltX = 0.0;
   double _dragTiltY = 0.0;
   double _boopImpulse = 0.0;
   double _petAccum = 0.0;
 
+  // Active scripted act state, auto-act timer, and active emoji particles.
   AtlasAnimationDef? _activeAct;
   double _actElapsed = 0.0;
   double _lastAutoActAt = 0.0;
@@ -78,21 +134,26 @@ class _AtlasAvatarWidgetState extends ConsumerState<AtlasAvatarWidget>
   String _statusName = 'Idle: Gentle Float';
   int _statusIndex = 0;
 
+  // Mobile WebView platform bridge state for the remote 3D embed.
   WebViewController? _webController;
   bool _webViewReady = false;
   bool _webViewFailed = false;
 
+  /// Returns `true` when running inside Flutter widget tests so infinite tickers
+  /// and platform WebViews do not hang `pumpAndSettle`.
   bool get _isTestBinding {
     final bindingName = WidgetsBinding.instance.runtimeType.toString();
     return bindingName.contains('TestWidgetsFlutterBinding');
   }
 
+  /// Returns `true` only on Android/iOS when 3D WebView is allowed and not in tests.
   bool get _supportsMobileWebView {
     if (!widget.allowWeb3D || kIsWeb || _isTestBinding) return false;
     return defaultTargetPlatform == TargetPlatform.android ||
         defaultTargetPlatform == TargetPlatform.iOS;
   }
 
+  /// Initializes the animation ticker and plays any initial `widget.actId`.
   @override
   void initState() {
     super.initState();
@@ -100,6 +161,7 @@ class _AtlasAvatarWidgetState extends ConsumerState<AtlasAvatarWidget>
       vsync: this,
       duration: const Duration(seconds: 6),
     )..addListener(_onTick);
+    // Defer initial act trigger until after the first frame is built.
     if (widget.actId != null && widget.actId!.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) playAct(widget.actId!);
@@ -107,12 +169,15 @@ class _AtlasAvatarWidgetState extends ConsumerState<AtlasAvatarWidget>
     }
   }
 
+  /// Re-evaluates whether the animation ticker should run when accessibility or
+  /// `TickerMode` inherited dependencies change.
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _syncTicker();
   }
 
+  /// Starts or pauses `_controller` based on reduced-motion, `TickerMode`, and tests.
   void _syncTicker() {
     final reducedMotion =
         MediaQuery.maybeOf(context)?.disableAnimations ?? false;
@@ -121,6 +186,7 @@ class _AtlasAvatarWidgetState extends ConsumerState<AtlasAvatarWidget>
         TickerMode.valuesOf(context).enabled;
     if (shouldRun) {
       if (!_controller.isAnimating) {
+        // Reset `_lastTick` before resuming so the pause gap does not cause a jump.
         _lastTick = DateTime.now();
         _controller.repeat();
       }
@@ -129,9 +195,11 @@ class _AtlasAvatarWidgetState extends ConsumerState<AtlasAvatarWidget>
     }
   }
 
+  /// Responds to new `actTrigger` values or live mood/audio updates from the parent.
   @override
   void didUpdateWidget(covariant AtlasAvatarWidget oldWidget) {
     super.didUpdateWidget(oldWidget);
+    // Only fire a new act when the parent bumps `actTrigger` with a non-idle ID.
     if (widget.actTrigger != oldWidget.actTrigger &&
         widget.actId != null &&
         widget.actId != 'idle') {
@@ -143,6 +211,7 @@ class _AtlasAvatarWidgetState extends ConsumerState<AtlasAvatarWidget>
         playAct(widget.actId!);
       }
     }
+    // Forward updated mood or voice audio level to the live 3D WebView if ready.
     if (_webViewReady &&
         (oldWidget.mood != widget.mood ||
             oldWidget.audioLevel != widget.audioLevel)) {
@@ -150,8 +219,10 @@ class _AtlasAvatarWidgetState extends ConsumerState<AtlasAvatarWidget>
     }
   }
 
+  /// Advances frame delta time, boop decay, act progress, auto-acts, and particles.
   void _onTick() {
     final now = DateTime.now();
+    // Clamp `dt` to 60ms max so backgrounding or frame hitches do not skip animations.
     final dt =
         (now.difference(_lastTick).inMicroseconds / 1000000.0).clamp(0.0, 0.06);
     _lastTick = now;
@@ -161,13 +232,16 @@ class _AtlasAvatarWidgetState extends ConsumerState<AtlasAvatarWidget>
         MediaQuery.maybeOf(context)?.disableAnimations ?? false;
 
     _elapsed += dt;
+    // Smoothly decay tap-boop squish impulse back to zero.
     if (_boopImpulse > 0) {
       _boopImpulse = (_boopImpulse - dt * 2.2).clamp(0.0, 1.0);
     }
 
     if (_activeAct != null) {
+      // Advance the active scripted act scaled by user's animation speed setting.
       _actElapsed += dt * config.atlasAnimSpeed;
       if (_actElapsed >= _activeAct!.durationSec) {
+        // Act finished: return avatar status to idle float.
         _activeAct = null;
         _updateStatus(null, 'Idle: Gentle Float', '✨', 0);
       }
@@ -175,9 +249,11 @@ class _AtlasAvatarWidgetState extends ConsumerState<AtlasAvatarWidget>
         !reducedMotion &&
         !_isTestBinding &&
         _elapsed - _lastAutoActAt > 10.5) {
+      // Periodically trigger a silent random idle act when auto-acts are enabled.
       playRandomAct(silent: true);
     }
 
+    // Update burst particle positions and fade them out in reverse iteration order.
     for (var i = _bursts.length - 1; i >= 0; i--) {
       final b = _bursts[i];
       b.x += b.vx * dt * 55;
@@ -187,6 +263,7 @@ class _AtlasAvatarWidgetState extends ConsumerState<AtlasAvatarWidget>
     }
   }
 
+  /// Stores the current act status and notifies `widget.onActStatusChange`.
   void _updateStatus(String? id, String name, String icon, int index) {
     _statusIcon = icon;
     _statusName = name;
@@ -200,6 +277,9 @@ class _AtlasAvatarWidgetState extends ConsumerState<AtlasAvatarWidget>
     ));
   }
 
+  /// Resolves and starts an Atlas animation act by ID or alias.
+  ///
+  /// When `silent` is `false`, triggers subtle haptic feedback on real devices.
   void playAct(String actionOrId, {bool silent = false}) {
     final def = resolveAtlasAct(actionOrId);
     if (def == null) return;
@@ -207,6 +287,7 @@ class _AtlasAvatarWidgetState extends ConsumerState<AtlasAvatarWidget>
     _activeAct = def;
     _actElapsed = 0.0;
     _lastAutoActAt = _elapsed;
+    // Keep a short rolling history so consecutive random acts stay varied.
     _recentIds.add(def.id);
     if (_recentIds.length > 5) _recentIds.removeAt(0);
     _spawnBurst(def.particle, 8);
@@ -218,11 +299,13 @@ class _AtlasAvatarWidgetState extends ConsumerState<AtlasAvatarWidget>
     if (mounted) setState(() {});
   }
 
+  /// Picks and plays a random Atlas act while avoiding recently played IDs.
   void playRandomAct({bool silent = false}) {
     final chosen = pickRandomAtlasAct(kAtlasAnimations, _recentIds);
     playAct(chosen.id, silent: silent);
   }
 
+  /// Applies a squish bounce, star burst, and haptic bump when Atlas is tapped.
   void _triggerBoop() {
     _boopImpulse = 1.0;
     _spawnBurst(AtlasParticleBurstType.stars, 7);
@@ -231,6 +314,7 @@ class _AtlasAvatarWidgetState extends ConsumerState<AtlasAvatarWidget>
     if (mounted) setState(() {});
   }
 
+  /// Spawns `count` emoji burst particles of `type` near the center of the avatar.
   void _spawnBurst(AtlasParticleBurstType type, int count) {
     final emojis = switch (type) {
       AtlasParticleBurstType.hearts => const ['💖', '💜', '💕'],
@@ -253,6 +337,7 @@ class _AtlasAvatarWidgetState extends ConsumerState<AtlasAvatarWidget>
           x: 0.5 + math.cos(ang) * 0.08,
           y: 0.46 + math.sin(ang) * 0.06,
           vx: math.cos(ang) * spd * 0.008,
+          // Rain falls downward (`+vy`), while other burst types float upward (`-vy`).
           vy: type == AtlasParticleBurstType.rain
               ? 0.012
               : -(0.007 + rnd.nextDouble() * 0.012),
@@ -261,17 +346,23 @@ class _AtlasAvatarWidgetState extends ConsumerState<AtlasAvatarWidget>
         ),
       );
     }
+    // Cap total active particles to keep painting fast on rapid taps.
     if (_bursts.length > 26) {
       _bursts.removeRange(0, _bursts.length - 26);
     }
   }
 
+  /// Lazily initializes the mobile `WebViewController` for the 3D Atlas embed.
+  ///
+  /// Falls back gracefully to the native `CustomPainter` (`_webViewFailed = true`)
+  /// if initialization throws, navigation leaves `/mochi-embed`, or loading errors.
   void _initWebViewIfNeeded(MochiConfig config) {
     if (!_supportsMobileWebView || _webController != null || _webViewFailed) {
       return;
     }
     try {
       final cfgJson = jsonEncode(config.toWebJsConfig());
+      // Pass initial persona and theme colors via query parameters for instant styling.
       final embedUrl = Uri.https(
         'workspace-campus-web.vercel.app',
         '/mochi-embed',
@@ -293,6 +384,7 @@ class _AtlasAvatarWidgetState extends ConsumerState<AtlasAvatarWidget>
         ..setNavigationDelegate(
           NavigationDelegate(
             onNavigationRequest: (req) {
+              // Block unexpected off-embed redirects and fall back to native canvas.
               if (!req.url.contains('/mochi-embed')) {
                 if (mounted) setState(() => _webViewFailed = true);
                 return NavigationDecision.prevent;
@@ -305,12 +397,14 @@ class _AtlasAvatarWidgetState extends ConsumerState<AtlasAvatarWidget>
                 setState(() => _webViewFailed = true);
                 return;
               }
+              // Fade in the WebView and push the initial Riverpod config + mood to JS.
               setState(() => _webViewReady = true);
               _webController?.runJavaScript(
                 'if (window.setMochiState) window.setMochiState({ config: $cfgJson, mood: "${widget.mood.name}" });',
               );
             },
             onWebResourceError: (_) {
+              // Network/SSL/resource error: hide WebView and stay on native painter.
               if (mounted) setState(() => _webViewFailed = true);
             },
           ),
@@ -318,10 +412,13 @@ class _AtlasAvatarWidgetState extends ConsumerState<AtlasAvatarWidget>
         ..loadRequest(embedUrl);
       _webController = ctrl;
     } catch (_) {
+      // Defensive fallback if platform WebView creation fails on a device.
       _webViewFailed = true;
     }
   }
 
+  /// Bridges updated `MochiConfig`, mood, audio level, or act triggers into the
+  /// embedded WebView page via `window.setMochiState(...)`.
   void _pushWebState(MochiConfig? cfg, String? action) {
     if (!_webViewReady || _webController == null) return;
     final payload = <String, dynamic>{
@@ -335,12 +432,14 @@ class _AtlasAvatarWidgetState extends ConsumerState<AtlasAvatarWidget>
     );
   }
 
+  /// Disposes the frame animation controller when the widget leaves the tree.
   @override
   void dispose() {
     _controller.dispose();
     super.dispose();
   }
 
+  /// Builds the background gradient decoration matching `cfg.atlasBgTheme`.
   BoxDecoration _bgDecoration(MochiConfig cfg) {
     return switch (cfg.atlasBgTheme) {
       'cosmic' => const BoxDecoration(
@@ -387,14 +486,19 @@ class _AtlasAvatarWidgetState extends ConsumerState<AtlasAvatarWidget>
     };
   }
 
+  /// Builds the themed avatar container, rendering either the 3D WebView stack
+  /// or the native painter along with the optional top act status pill.
   @override
   Widget build(BuildContext context) {
     final config = ref.watch(mochiConfigProvider);
 
+    // Sync live customization changes (colors, accessories, theme) to the WebView.
     ref.listen<MochiConfig>(mochiConfigProvider, (prev, next) {
       _pushWebState(next, null);
     });
 
+    // Use WebView 3D embed only on mobile when enabled and error-free; otherwise
+    // render purely with the native CustomPainter canvas.
     final core = _supportsMobileWebView && config.useWeb3D && !_webViewFailed
         ? _buildWebOrPainter(config)
         : _buildNativePainter(config);
@@ -407,7 +511,9 @@ class _AtlasAvatarWidgetState extends ConsumerState<AtlasAvatarWidget>
       child: Stack(
         alignment: Alignment.center,
         children: [
+          // Main avatar canvas or WebView layer.
           core,
+          // Optional top pill showing the current animation name and act counter.
           if (widget.showActPill)
             Positioned(
               top: 8,
@@ -462,6 +568,8 @@ class _AtlasAvatarWidgetState extends ConsumerState<AtlasAvatarWidget>
     );
   }
 
+  /// Renders the native painter underneath the 3D WebView so the user sees an
+  /// immediate avatar while the remote embed loads and fades in.
   Widget _buildWebOrPainter(MochiConfig config) {
     _initWebViewIfNeeded(config);
     return Stack(
@@ -477,13 +585,17 @@ class _AtlasAvatarWidgetState extends ConsumerState<AtlasAvatarWidget>
     );
   }
 
+  /// Builds the interactive native `CustomPaint` surface with tap, double-tap,
+  /// and drag/pet gesture handlers wrapped in a `RepaintBoundary`.
   Widget _buildNativePainter(MochiConfig config) {
     return GestureDetector(
       onTap: _triggerBoop,
       onDoubleTap: () => playRandomAct(),
       onPanUpdate: (details) {
+        // Normalize pointer position to [-1, 1] relative to the center for eye tracking.
         final normX = ((details.localPosition.dx / widget.size) - 0.5) * 2;
         final normY = ((details.localPosition.dy / widget.size) - 0.5) * 2;
+        // Accumulate drag distance so sustained petting triggers the love-struck act.
         _petAccum += details.delta.dx.abs() + details.delta.dy.abs();
         if (_petAccum > 160) {
           _petAccum = 0;
@@ -492,11 +604,13 @@ class _AtlasAvatarWidgetState extends ConsumerState<AtlasAvatarWidget>
         _lookOffset = Offset(normX.clamp(-1.0, 1.0), normY.clamp(-1.0, 1.0));
         _dragTiltY = (_dragTiltY + details.delta.dx * 0.01).clamp(-0.6, 0.6);
         _dragTiltX = (_dragTiltX + details.delta.dy * 0.01).clamp(-0.4, 0.4);
+        // When ticker is paused (e.g. reduced motion), request a manual repaint.
         if (!_controller.isAnimating && mounted) {
           setState(() {});
         }
       },
       onPanEnd: (_) {
+        // Spring eyes and tilt back to neutral once the finger lifts.
         _petAccum = 0;
         _lookOffset = Offset.zero;
         _dragTiltX = 0;
@@ -505,6 +619,7 @@ class _AtlasAvatarWidgetState extends ConsumerState<AtlasAvatarWidget>
           setState(() {});
         }
       },
+      // Isolate high-frequency canvas repaints from surrounding widgets.
       child: RepaintBoundary(
         child: AnimatedBuilder(
           animation: _controller,
@@ -534,7 +649,10 @@ class _AtlasAvatarWidgetState extends ConsumerState<AtlasAvatarWidget>
   }
 }
 
+/// Layered `CustomPainter` that draws Atlas's ceramic dome, orbital rings,
+/// articulated floating hands, accessories, expressions, and emoji bursts.
 class _AtlasCompanionPainter extends CustomPainter {
+  /// Creates an `_AtlasCompanionPainter` snapshot for the current frame.
   _AtlasCompanionPainter({
     required this.config,
     required this.mood,
@@ -549,18 +667,40 @@ class _AtlasCompanionPainter extends CustomPainter {
     required this.reducedMotion,
   });
 
+  /// Visual customization options (colors, ear style, accessory, particle theme).
   final MochiConfig config;
+
+  /// Current AI mood used when no scripted act overrides the expression.
   final MochiMood mood;
+
+  /// Voice/audio input level (`0.0` to `1.0`).
   final double audioLevel;
+
+  /// Total elapsed animation seconds for continuous floating and orbiting.
   final double elapsed;
+
+  /// Normalized gaze offset (`-1.0` to `1.0` per axis) from pan interaction.
   final Offset lookOffset;
+
+  /// Temporary tilt offset accumulated while the user drags across Atlas.
   final Offset dragTilt;
+
+  /// Decaying squish impulse (`1.0` to `0.0`) triggered when tapped.
   final double boopImpulse;
+
+  /// Currently playing scripted act, or `null` when idling.
   final AtlasAnimationDef? activeAct;
+
+  /// Elapsed seconds inside `activeAct`.
   final double actElapsed;
+
+  /// Active floating emoji burst particles rendered in front of Atlas.
   final List<_EmojiParticle> bursts;
+
+  /// Whether OS reduced-motion is enabled (freezes idle float and orbital loops).
   final bool reducedMotion;
 
+  /// Picks the facial expression: active act overrides boop, which overrides mood.
   AtlasExpression _resolveExpr() {
     if (activeAct != null) return activeAct!.expr;
     if (boopImpulse > 0.25) return AtlasExpression.happy;
@@ -575,24 +715,29 @@ class _AtlasCompanionPainter extends CustomPainter {
     };
   }
 
+  /// Paints Atlas back-to-front: aura particles, back ring, body, hands, front ring, and bursts.
   @override
   void paint(Canvas canvas, Size size) {
     final unit = math.min(size.width, size.height);
+    // Compute gentle idle breathing and vertical bobbing (disabled under reduced motion).
     final floatY = reducedMotion ? 0.0 : math.sin(elapsed * 2.1) * 0.05;
     final breathX = reducedMotion ? 1.0 : 1.0 - math.sin(elapsed * 2.1) * 0.018;
     final breathY = reducedMotion ? 1.0 : 1.0 + math.sin(elapsed * 2.1) * 0.022;
 
+    // Evaluate kinematic transforms from the active act if one is playing.
     AtlasKinematicFrame k = const AtlasKinematicFrame();
     if (activeAct != null) {
       final p = (actElapsed / activeAct!.durationSec).clamp(0.0, 1.0);
       k = activeAct!.evaluate(actElapsed, p);
     }
 
+    // Add elastic volume-preserving squash-and-stretch on boop taps.
     final squishBounce = boopImpulse > 0.01
         ? math.sin(boopImpulse * math.pi * 3) * boopImpulse * 0.14
         : 0.0;
     final sx = (breathX * k.sx + squishBounce) * config.atlasScale;
     final sy = (breathY * k.sy - squishBounce) * config.atlasScale;
+    // Simulate pseudo-3D Y-axis spin by compressing horizontal scale at turn edges.
     final bodyCosSpin =
         (math.cos(k.spinY).abs() * 0.72 + 0.28).clamp(0.28, 1.0);
 
@@ -657,6 +802,7 @@ class _AtlasCompanionPainter extends CustomPainter {
     );
 
     // 4. Back half of Orbital Ring
+    // Draw only the upper arc (`pi`..`2*pi`) first so the body occludes it naturally.
     final ringW = bodyR * 1.85 * k.ringScale;
     final ringH = bodyR * 0.44 * k.ringScale;
     canvas.save();
@@ -689,6 +835,7 @@ class _AtlasCompanionPainter extends CustomPainter {
     }
     canvas.restore();
 
+    // Transform canvas into Atlas's local body space for ears, dome, face, and hands.
     canvas.save();
     canvas.translate(cx, cy);
     canvas.rotate(k.rotZ + dragTilt.dy * 0.15);
@@ -832,6 +979,7 @@ class _AtlasCompanionPainter extends CustomPainter {
     canvas.restore();
 
     // 12. Front half of Orbital Ring + Orbiting Stardust Beads
+    // Draw the lower arc (`0`..`pi`) after the body so the ring wraps around Atlas.
     canvas.save();
     canvas.translate(cx, cy + bodyR * 0.08);
     canvas.rotate(-0.22 + k.rotZ * 0.4);
@@ -845,6 +993,7 @@ class _AtlasCompanionPainter extends CustomPainter {
     for (var i = 0; i < 6; i++) {
       final ba = (i / 6) * math.pi * 2 +
           (reducedMotion ? 0 : elapsed * 0.85 * k.ringSpd);
+      // Only paint stardust beads on the front half (`sin >= -0.2`) in front of the body.
       if (math.sin(ba) >= -0.2) {
         canvas.drawCircle(
           Offset(math.cos(ba) * ringW, math.sin(ba) * ringH),
@@ -879,6 +1028,8 @@ class _AtlasCompanionPainter extends CustomPainter {
     }
   }
 
+  /// Paints the selected ear/headgear style (`halo`, `antenna`, `bunny`, `bear`,
+  /// `horns`, or default `cat`) behind the head dome.
   void _paintEars(
     Canvas canvas,
     double bodyR,
@@ -918,6 +1069,7 @@ class _AtlasCompanionPainter extends CustomPainter {
       return;
     }
 
+    // Paired symmetric ears (`-1.0` = left, `1.0` = right).
     for (final side in [-1.0, 1.0]) {
       canvas.save();
       canvas.translate(side * bodyR * 0.56, -bodyR * 0.78);
@@ -963,6 +1115,7 @@ class _AtlasCompanionPainter extends CustomPainter {
     }
   }
 
+  /// Paints one floating oval hover hand with a glowing palm core at `center`.
   void _paintHand(
     Canvas canvas,
     Offset center,
@@ -1005,6 +1158,7 @@ class _AtlasCompanionPainter extends CustomPainter {
     canvas.restore();
   }
 
+  /// Paints blush cheeks, expressive eyes with gaze tracking/blinking, and mouth.
   void _paintFace(
     Canvas canvas,
     Offset center,
@@ -1015,6 +1169,7 @@ class _AtlasCompanionPainter extends CustomPainter {
   }) {
     final eyeTrackX = lookOffset.dx * bodyR * 0.09;
     final eyeTrackY = lookOffset.dy * bodyR * 0.07;
+    // Brief periodic blink every ~1.8s when idle and motion is enabled.
     final blinkWave =
         reducedMotion ? 1.0 : ((elapsed * 0.55) % 1.0 > 0.94 ? 0.15 : 1.0);
     final eyeDx = bodyR * 0.34;
@@ -1041,6 +1196,7 @@ class _AtlasCompanionPainter extends CustomPainter {
       blushP,
     );
 
+    // Choose high-contrast ink for light ceramic domes or glowing neon for dark visors.
     final inkColor = isLightBody
         ? const Color(0xFF1E1538)
         : (expr == AtlasExpression.matrix
@@ -1055,6 +1211,7 @@ class _AtlasCompanionPainter extends CustomPainter {
     for (final side in [-1.0, 1.0]) {
       final ex = center.dx + side * eyeDx + eyeTrackX;
       if (expr == AtlasExpression.happy || expr == AtlasExpression.laugh) {
+        // Upward crescent arcs (`^ ^`) for happy/laughing expressions.
         canvas.drawArc(
           Rect.fromCenter(
               center: Offset(ex, eyeY + bodyR * 0.04),
@@ -1066,6 +1223,7 @@ class _AtlasCompanionPainter extends CustomPainter {
           neonStroke,
         );
       } else if (expr == AtlasExpression.wink && side > 0) {
+        // Right eye winks while left eye falls through to normal open eye.
         canvas.drawArc(
           Rect.fromCenter(
               center: Offset(ex, eyeY + bodyR * 0.03),
@@ -1116,6 +1274,7 @@ class _AtlasCompanionPainter extends CustomPainter {
           Paint()..color = const Color(0xFF38BDF8),
         );
       } else {
+        // Standard glossy oval eye with dual specular catchlights and blink scaling.
         canvas.save();
         canvas.translate(ex, eyeY);
         canvas.scale(1.0, blinkWave);
@@ -1196,6 +1355,8 @@ class _AtlasCompanionPainter extends CustomPainter {
     }
   }
 
+  /// Paints the configured wearable accessory (`crown`, `shades`, `wizard`,
+  /// `headphones`, `bowtie`, or `hairpin`).
   void _paintAccessory(
     Canvas canvas,
     double bodyR,
@@ -1299,6 +1460,7 @@ class _AtlasCompanionPainter extends CustomPainter {
     }
   }
 
+  /// Paints a concave 4-point sparkle star centered at `center` with radius `r`.
   void _paintNorthstar(Canvas canvas, Offset center, double r, Color color) {
     final path = Path()
       ..moveTo(center.dx, center.dy - r)
@@ -1310,6 +1472,7 @@ class _AtlasCompanionPainter extends CustomPainter {
     canvas.drawPath(path, Paint()..color = color);
   }
 
+  /// Always repaints when triggered by the animation controller or gesture updates.
   @override
   bool shouldRepaint(covariant _AtlasCompanionPainter oldDelegate) => true;
 }

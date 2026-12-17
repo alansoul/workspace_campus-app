@@ -1,3 +1,13 @@
+// ============================================================================
+// public_freelancer_profile_screen.dart
+// Purpose: Displays a freelancer's public portfolio profile, including hero
+// metrics, bio/skills, case-study projects, services, work/education history,
+// client reviews, certifications, and social links.
+// Role in app: Pushed from freelance talent discovery or profile links; fetches
+// public profile data via `freelanceServiceProvider` and links owners to
+// `FreelancerProfileEditorScreen`.
+// ============================================================================
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,16 +19,21 @@ import '../../data/services/freelance_service.dart';
 import '../widgets/northstar_modal_sheet.dart';
 import 'freelancer_profile_editor_screen.dart';
 
+/// Public read-only view of a freelancer's portfolio, services, and reviews.
 class PublicFreelancerProfileScreen extends ConsumerStatefulWidget {
+  /// Creates a profile screen resolved by either a custom `slugOrUserId`.
   const PublicFreelancerProfileScreen({super.key, required this.slugOrUserId});
 
+  /// Public URL slug or raw user ID used to fetch the freelancer's portfolio.
   final String slugOrUserId;
 
+  /// Creates the mutable state that loads and renders the public profile.
   @override
   ConsumerState<PublicFreelancerProfileScreen> createState() =>
       _PublicFreelancerProfileScreenState();
 }
 
+/// Manages profile loading, active section tab selection, and project modals.
 class _PublicFreelancerProfileScreenState
     extends ConsumerState<PublicFreelancerProfileScreen> {
   Map<String, dynamic>? _profile;
@@ -26,12 +41,14 @@ class _PublicFreelancerProfileScreenState
   String? _error;
   int _tabIndex = 0;
 
+  /// Triggers the initial public profile fetch when the screen mounts.
   @override
   void initState() {
     super.initState();
     _load();
   }
 
+  /// Fetches the public portfolio payload and updates loading or error state.
   Future<void> _load() async {
     setState(() {
       _loading = true;
@@ -40,6 +57,7 @@ class _PublicFreelancerProfileScreenState
     final res = await ref
         .read(freelanceServiceProvider)
         .fetchPublicPortfolioProfile(widget.slugOrUserId);
+    // Guard against calling setState if the user navigated away mid-request.
     if (!mounted) return;
     setState(() {
       _profile = res;
@@ -51,6 +69,7 @@ class _PublicFreelancerProfileScreenState
     });
   }
 
+  /// Maps a saved banner `preset` key to its fallback gradient color stops.
   List<Color> _presetColors(String? preset) {
     switch (preset) {
       case 'mint-studio':
@@ -69,6 +88,7 @@ class _PublicFreelancerProfileScreenState
     }
   }
 
+  /// Opens a modal dialog showing the full case study for a portfolio `proj`.
   void _openProjectModal(Map<String, dynamic> proj) {
     showDialog<void>(
       context: context,
@@ -81,6 +101,7 @@ class _PublicFreelancerProfileScreenState
         body: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // Optional cover image; hidden silently if the URL fails to load.
             if ((proj['coverImageUrl'] ?? '').toString().isNotEmpty) ...[
               ClipRRect(
                 borderRadius: BorderRadius.circular(16),
@@ -114,6 +135,7 @@ class _PublicFreelancerProfileScreenState
                 color: AppColors.textMain(context),
               ),
             ),
+            // Case-study breakdown sections (Problem, Solution, Measured Outcome).
             if ((proj['problem'] ?? '').toString().isNotEmpty) ...[
               const SizedBox(height: 12),
               _DetailCallout(
@@ -136,6 +158,7 @@ class _PublicFreelancerProfileScreenState
                 highlight: true,
               ),
             ],
+            // Validated external links (live demo, GitHub, Figma, video).
             const SizedBox(height: 12),
             Wrap(
               spacing: 8,
@@ -202,6 +225,7 @@ class _PublicFreelancerProfileScreenState
     );
   }
 
+  /// Builds loading/error fallbacks or the full responsive portfolio layout.
   @override
   Widget build(BuildContext context) {
     final me = ref.watch(authControllerProvider).valueOrNull;
@@ -210,10 +234,12 @@ class _PublicFreelancerProfileScreenState
     final textMain = AppColors.textMain(context);
     final textMuted = AppColors.textMuted(context);
 
+    // Show a full-screen spinner while fetching the initial profile payload.
     if (_loading) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
+    // Show an unavailable/retry state if the profile is private or failed to load.
     if (_error != null || _profile == null) {
       return Scaffold(
         appBar: AppBar(title: const Text('Freelancer Portfolio')),
@@ -239,6 +265,7 @@ class _PublicFreelancerProfileScreenState
       );
     }
 
+    // Unpack nested profile fields, metrics, and typed lists with safe defaults.
     final p = _profile!;
     final userMap = (p['user'] as Map<String, dynamic>?) ?? const {};
     final stats = (p['stats'] as Map<String, dynamic>?) ?? const {};
@@ -287,6 +314,7 @@ class _PublicFreelancerProfileScreenState
         .map((e) => e.toString())
         .toList();
 
+    // Tab labels include live item counts so visitors can scan available sections.
     final tabs = [
       'Overview',
       'Portfolio (${projects.length})',
@@ -300,6 +328,7 @@ class _PublicFreelancerProfileScreenState
       appBar: AppBar(
         title: Text(displayName, overflow: TextOverflow.ellipsis),
         actions: [
+          // Copy the shareable web portfolio link to the device clipboard.
           IconButton(
             tooltip: 'Copy Public Portfolio URL',
             onPressed: () async {
@@ -313,6 +342,7 @@ class _PublicFreelancerProfileScreenState
             },
             icon: const Icon(Icons.share_outlined),
           ),
+          // Show the Edit button only when the signed-in user owns this profile.
           if (isOwner)
             Padding(
               padding: const EdgeInsets.only(right: 8),
@@ -323,6 +353,7 @@ class _PublicFreelancerProfileScreenState
                       builder: (_) => const FreelancerProfileEditorScreen(),
                     ),
                   );
+                  // Refresh profile data after returning from the editor screen.
                   if (mounted) _load();
                 },
                 icon: const Icon(Icons.edit_outlined, size: 16),
@@ -331,6 +362,7 @@ class _PublicFreelancerProfileScreenState
             ),
         ],
       ),
+      // Constrain width on tablet/desktop viewports while keeping mobile full-width.
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 1080),
@@ -348,6 +380,7 @@ class _PublicFreelancerProfileScreenState
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    // Banner image with gradient preset fallback on missing or failed loads.
                     SizedBox(
                       height: 155,
                       width: double.infinity,
@@ -514,6 +547,7 @@ class _PublicFreelancerProfileScreenState
                               ),
                             ),
                           ],
+                          // Primary action buttons: bookmark talent, download resume, open web URL.
                           const SizedBox(height: 14),
                           Wrap(
                             spacing: 8,
@@ -577,6 +611,7 @@ class _PublicFreelancerProfileScreenState
                               ),
                             ],
                           ),
+                          // Key performance and availability metrics strip.
                           const SizedBox(height: 14),
                           Wrap(
                             spacing: 10,
@@ -660,6 +695,7 @@ class _PublicFreelancerProfileScreenState
               ),
               const SizedBox(height: 14),
 
+              // Tab 0: Overview (bio, differentiators, and skills).
               if (_tabIndex == 0) ...[
                 _SectionCard(
                   title: 'About & Approach',
@@ -711,6 +747,7 @@ class _PublicFreelancerProfileScreenState
                             .toList(),
                   ),
                 ),
+              // Tab 1: Portfolio case studies (tapping a card opens the full modal).
               ] else if (_tabIndex == 1) ...[
                 if (projects.isEmpty)
                   const _EmptyBox('No portfolio case studies published yet.')
@@ -779,6 +816,7 @@ class _PublicFreelancerProfileScreenState
                       ),
                     ),
                   ),
+              // Tab 2: Packaged freelance services and starting prices.
               ] else if (_tabIndex == 2) ...[
                 if (services.isEmpty)
                   const _EmptyBox('No packaged services published yet.')
@@ -828,6 +866,7 @@ class _PublicFreelancerProfileScreenState
                       ),
                     ),
                   ),
+              // Tab 3: Work history and academic/university credentials.
               ] else if (_tabIndex == 3) ...[
                 _SectionCard(
                   title: 'Work History',
@@ -889,6 +928,7 @@ class _PublicFreelancerProfileScreenState
                     ],
                   ),
                 ),
+              // Tab 4: Verified client reviews and certifications/awards.
               ] else if (_tabIndex == 4) ...[
                 _SectionCard(
                   title: 'Verified Client Reviews (${reviews.length})',
@@ -951,6 +991,7 @@ class _PublicFreelancerProfileScreenState
                               .toList(),
                         ),
                 ),
+              // Tab 5: Validated external and social profile links.
               ] else ...[
                 _SectionCard(
                   title: 'Social & External Links (${socialLinks.length})',
@@ -1000,11 +1041,14 @@ class _PublicFreelancerProfileScreenState
   }
 }
 
+/// Compact metric pill displaying a single portfolio stat `label` and `value`.
 class _StatChip extends StatelessWidget {
+  /// Creates a stat chip with a muted `label` and bold `value`.
   const _StatChip({required this.label, required this.value});
   final String label;
   final String value;
 
+  /// Builds the bordered stat chip container.
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -1040,11 +1084,14 @@ class _StatChip extends StatelessWidget {
   }
 }
 
+/// Rounded card wrapper with a section `title` header and `child` body.
 class _SectionCard extends StatelessWidget {
+  /// Creates a titled section card.
   const _SectionCard({required this.title, required this.child});
   final String title;
   final Widget child;
 
+  /// Builds the section container and renders `title` above `child`.
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -1073,7 +1120,9 @@ class _SectionCard extends StatelessWidget {
   }
 }
 
+/// Highlighted callout box used inside project modals and the overview tab.
 class _DetailCallout extends StatelessWidget {
+  /// Creates a callout block, optionally accented green when `highlight` is true.
   const _DetailCallout({
     required this.title,
     required this.body,
@@ -1084,6 +1133,7 @@ class _DetailCallout extends StatelessWidget {
   final String body;
   final bool highlight;
 
+  /// Builds the callout container with neutral or highlighted styling.
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -1122,10 +1172,13 @@ class _DetailCallout extends StatelessWidget {
   }
 }
 
+/// Centered empty-state card displayed when a profile tab has no items.
 class _EmptyBox extends StatelessWidget {
+  /// Creates an empty-state placeholder displaying `text`.
   const _EmptyBox(this.text);
   final String text;
 
+  /// Builds the bordered card containing centered muted `text`.
   @override
   Widget build(BuildContext context) {
     return Container(

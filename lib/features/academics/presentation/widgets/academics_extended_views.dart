@@ -1,3 +1,11 @@
+// ============================================================================
+// academics_extended_views.dart
+// Purpose: Extended academic tab views (Tasks, Assignments, Exams & Practicals,
+//   Lecture Notes & Peer Q&A Forum, Campus Events, and Campus Directory/Desk).
+// Role in app: Rendered inside the main Academics dashboard tabs alongside
+//   timetable and attendance views, reading and mutating data via `AcademicsService`.
+// ============================================================================
+
 import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/utils/external_url_helper.dart';
@@ -6,7 +14,9 @@ import 'academic_calendar_and_exams_widgets.dart';
 import 'academic_whatsapp_and_lostfound_widgets.dart';
 import 'academics_dialogs.dart';
 
+/// Reusable empty-state placeholder card with an icon, message, and optional CTA.
 class _EmptyStateCard extends StatelessWidget {
+  /// Creates an `_EmptyStateCard` displaying `icon`, `message`, and an optional action button.
   const _EmptyStateCard({
     required this.icon,
     required this.message,
@@ -19,6 +29,7 @@ class _EmptyStateCard extends StatelessWidget {
   final String? actionLabel;
   final VoidCallback? onAction;
 
+  /// Builds the themed empty-state container and optional tonal action button.
   @override
   Widget build(BuildContext context) {
     final isDark = AppColors.isDark(context);
@@ -36,6 +47,7 @@ class _EmptyStateCard extends StatelessWidget {
           ),
         ],
       ),
+      // Centered pastel icon badge, explanatory text, and optional "+ Add" button.
       child: Column(
         children: [
           Container(
@@ -83,7 +95,9 @@ class _EmptyStateCard extends StatelessWidget {
   }
 }
 
+/// Reusable header banner for academic sections with title, subtitle, and optional "+ Add" button.
 class _SectionHeader extends StatelessWidget {
+  /// Creates a `_SectionHeader` card.
   const _SectionHeader({
     required this.title,
     required this.subtitle,
@@ -96,6 +110,7 @@ class _SectionHeader extends StatelessWidget {
   final String? actionLabel;
   final VoidCallback? onAction;
 
+  /// Builds the section header card with optional trailing primary action button.
   @override
   Widget build(BuildContext context) {
     final isDark = AppColors.isDark(context);
@@ -113,6 +128,7 @@ class _SectionHeader extends StatelessWidget {
           ),
         ],
       ),
+      // Header layout: title/subtitle column on the left, optional action button on the right.
       child: Row(
         children: [
           Expanded(
@@ -165,7 +181,9 @@ class _SectionHeader extends StatelessWidget {
   }
 }
 
+/// Animated horizontal pill switcher used to toggle between sub-tabs inside a section.
 class _SegmentedPillBar extends StatelessWidget {
+  /// Creates a `_SegmentedPillBar` for `items` highlighting `selectedIdx`.
   const _SegmentedPillBar({
     required this.items,
     required this.selectedIdx,
@@ -176,6 +194,7 @@ class _SegmentedPillBar extends StatelessWidget {
   final int selectedIdx;
   final ValueChanged<int> onSelect;
 
+  /// Builds the segmented pill container with equal-width animated tabs.
   @override
   Widget build(BuildContext context) {
     final isDark = AppColors.isDark(context);
@@ -187,6 +206,7 @@ class _SegmentedPillBar extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: AppColors.cardBorder(context)),
       ),
+      // Render equal-width tabs that smoothly animate between active and inactive states.
       child: Row(
         children: items.map((item) {
           final selected = item.idx == selectedIdx;
@@ -233,10 +253,13 @@ class _SegmentedPillBar extends StatelessWidget {
   }
 }
 
+/// Displays the student's private planner tasks with completion toggles and deletion.
 class TasksSection extends StatelessWidget {
+  /// Creates a `TasksSection` backed by `service`.
   const TasksSection({super.key, required this.service});
   final AcademicsService service;
 
+  /// Builds the personal planner section header, empty state, or task list.
   @override
   Widget build(BuildContext context) {
     final card = AppColors.card(context);
@@ -254,6 +277,7 @@ class TasksSection extends StatelessWidget {
           onAction: () => showCreateTaskDialog(context, service),
         ),
         const SizedBox(height: 12),
+        // Show an empty prompt when no tasks exist, otherwise render each task card.
         if (service.tasks.isEmpty)
           _EmptyStateCard(
             icon: Icons.check_circle_outline_rounded,
@@ -263,6 +287,7 @@ class TasksSection extends StatelessWidget {
           )
         else
           ...service.tasks.map((t) {
+            // Highlight high-priority tasks in blush and completed ones in mint.
             final tint = t.priority == 'HIGH'
                 ? AppColors.pastelBlush(context)
                 : t.isCompleted
@@ -320,17 +345,22 @@ class TasksSection extends StatelessWidget {
   }
 }
 
+/// Interactive coursework assignments view with status filtering, attachments, and progress chips.
 class AssignmentsSection extends StatefulWidget {
+  /// Creates an `AssignmentsSection` backed by `service`.
   const AssignmentsSection({super.key, required this.service});
   final AcademicsService service;
 
+  /// Creates mutable state for tracking the selected status filter chip.
   @override
   State<AssignmentsSection> createState() => _AssignmentsSectionState();
 }
 
+/// State for `AssignmentsSection` managing the active `_statusFilter`.
 class _AssignmentsSectionState extends State<AssignmentsSection> {
   String _statusFilter = 'All';
 
+  /// Builds the coursework filter bar and filtered assignment cards.
   @override
   Widget build(BuildContext context) {
     final card = AppColors.card(context);
@@ -338,6 +368,7 @@ class _AssignmentsSectionState extends State<AssignmentsSection> {
     final textMain = AppColors.textMain(context);
     final textMuted = AppColors.textMuted(context);
 
+    // Filter assignments to match the active status chip ('All' shows every item).
     final filtered = widget.service.assignments
         .where((a) => _statusFilter == 'All' || a.status == _statusFilter)
         .toList();
@@ -352,6 +383,7 @@ class _AssignmentsSectionState extends State<AssignmentsSection> {
           onAction: () => showCreateAssignmentDialog(context, widget.service),
         ),
         const SizedBox(height: 10),
+        // Horizontally scrollable status filter chips.
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
@@ -377,6 +409,7 @@ class _AssignmentsSectionState extends State<AssignmentsSection> {
           )
         else
           ...filtered.map((a) {
+            // Color-code submitted work in mint and high-priority pending work in apricot.
             final submitted = a.status == 'Submitted';
             final bg = submitted
                 ? AppColors.pastelMint(context)
@@ -436,6 +469,7 @@ class _AssignmentsSectionState extends State<AssignmentsSection> {
                     ),
                   ],
                   const SizedBox(height: 10),
+                  // Render Open/Save buttons when an authorized attachment URL is available.
                   if (a.attachmentUrl != null && a.attachmentUrl!.isNotEmpty) ...[
                     Wrap(
                       spacing: 8,
@@ -480,6 +514,7 @@ class _AssignmentsSectionState extends State<AssignmentsSection> {
                     ),
                     const SizedBox(height: 6),
                   ],
+                  // Inline status chips allowing quick one-tap status updates.
                   Wrap(
                     spacing: 6,
                     children: ['Not Started', 'In Progress', 'Submitted']
@@ -500,7 +535,9 @@ class _AssignmentsSectionState extends State<AssignmentsSection> {
   }
 }
 
+/// Wrapper switching `RichExamsBoard` between Exams (`0`) and Practicals (`1`).
 class ExamsAndPracticalsSection extends StatefulWidget {
+  /// Creates an `ExamsAndPracticalsSection` starting on `initialSubTab`.
   const ExamsAndPracticalsSection({
     super.key,
     required this.service,
@@ -509,20 +546,24 @@ class ExamsAndPracticalsSection extends StatefulWidget {
   final AcademicsService service;
   final int initialSubTab;
 
+  /// Creates mutable state for tracking the active exam/practical sub-tab.
   @override
   State<ExamsAndPracticalsSection> createState() =>
       _ExamsAndPracticalsSectionState();
 }
 
+/// State for `ExamsAndPracticalsSection` keeping `_subTab` synchronized with parent updates.
 class _ExamsAndPracticalsSectionState extends State<ExamsAndPracticalsSection> {
   late int _subTab;
 
+  /// Initializes the local sub-tab from `widget.initialSubTab`.
   @override
   void initState() {
     super.initState();
     _subTab = widget.initialSubTab;
   }
 
+  /// Updates `_subTab` if the parent widget navigates directly to a different sub-tab.
   @override
   void didUpdateWidget(covariant ExamsAndPracticalsSection oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -531,11 +572,13 @@ class _ExamsAndPracticalsSectionState extends State<ExamsAndPracticalsSection> {
     }
   }
 
+  /// Builds the Exams/Practicals toggle chips above `RichExamsBoard`.
   @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // Mode selector chips driving `RichExamsBoard` (`0` = Exams, `1` = Practicals).
         Row(
           children: [
             ChoiceChip(
@@ -558,14 +601,18 @@ class _ExamsAndPracticalsSectionState extends State<ExamsAndPracticalsSection> {
   }
 }
 
+/// Combined Lecture Drive (Notes & PYQs) and Peer Q&A Forum section.
 class NotesAndForumSection extends StatefulWidget {
+  /// Creates a `NotesAndForumSection` backed by `service`.
   const NotesAndForumSection({super.key, required this.service});
   final AcademicsService service;
 
+  /// Creates mutable state for sub-tab selection, category filtering, and search.
   @override
   State<NotesAndForumSection> createState() => _NotesAndForumSectionState();
 }
 
+/// State for `NotesAndForumSection` managing Notes vs Forum tabs and search/category filters.
 class _NotesAndForumSectionState extends State<NotesAndForumSection> {
   int _subTab = 0; // 0: Notes & PYQs, 1: Forum Q&A
   String _selectedCategory = 'All';
@@ -580,6 +627,7 @@ class _NotesAndForumSectionState extends State<NotesAndForumSection> {
     'Question Papers',
   ];
 
+  /// Strips encoded HTML whitespace/entity artifacts and collapses repeated spaces.
   String _cleanText(String raw) {
     return raw
         .replaceAll(RegExp(r'&#(?:8199|65279|847|8203|8204|8205|160);?'), ' ')
@@ -591,6 +639,7 @@ class _NotesAndForumSectionState extends State<NotesAndForumSection> {
         .trim();
   }
 
+  /// Derives a short format badge (`PPT`, `DOC`, `IMG`, or `PDF`) from `title` and `url`.
   String _fileTypeLabel(String title, String url) {
     final probe = '$title $url'.toLowerCase();
     if (probe.contains('.ppt')) return 'PPT';
@@ -599,6 +648,7 @@ class _NotesAndForumSectionState extends State<NotesAndForumSection> {
     return 'PDF';
   }
 
+  /// Produces a filesystem-safe download filename with a valid extension fallback.
   String _safeSaveFileName(String title, String url) {
     final cleaned = _cleanText(title).replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
     final lower = '$title $url'.toLowerCase();
@@ -609,6 +659,7 @@ class _NotesAndForumSectionState extends State<NotesAndForumSection> {
     return '$cleaned.pdf';
   }
 
+  /// Builds either the Lecture Drive notes browser or the Peer Q&A list.
   @override
   Widget build(BuildContext context) {
     final card = AppColors.card(context);
@@ -617,6 +668,7 @@ class _NotesAndForumSectionState extends State<NotesAndForumSection> {
     final textMuted = AppColors.textMuted(context);
     final qLower = _searchQuery.trim().toLowerCase();
 
+    // Apply both category chip selection and free-text search across title/subject/author.
     final filteredNotes = widget.service.notes.where((n) {
       final matchesCat = _selectedCategory == 'All' ||
           n.category.toLowerCase() == _selectedCategory.toLowerCase();
@@ -656,6 +708,7 @@ class _NotesAndForumSectionState extends State<NotesAndForumSection> {
           ],
         ),
         const SizedBox(height: 12),
+        // Sub-tab 0: Lecture Drive with category chips, search input, and note cards.
         if (_subTab == 0) ...[
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
@@ -800,6 +853,7 @@ class _NotesAndForumSectionState extends State<NotesAndForumSection> {
                         Expanded(
                           child: FilledButton.tonalIcon(
                             onPressed: () async {
+                              // Record download analytics and sign the file URL before launching.
                               await widget.service.recordNoteDownload(n.id);
                               final authorized = await widget.service
                                   .buildAuthorizedFileUrl(n.fileUrl);
@@ -854,6 +908,7 @@ class _NotesAndForumSectionState extends State<NotesAndForumSection> {
                 ),
               );
             }),
+        // Sub-tab 1: Peer Q&A Forum showing course questions.
         ] else ...[
           if (widget.service.questions.isEmpty)
             _EmptyStateCard(
@@ -923,10 +978,13 @@ class _NotesAndForumSectionState extends State<NotesAndForumSection> {
   }
 }
 
+/// Displays campus events and fests with WhatsApp import and RSVP toggling.
 class EventsSection extends StatelessWidget {
+  /// Creates an `EventsSection` backed by `service`.
   const EventsSection({super.key, required this.service});
   final AcademicsService service;
 
+  /// Builds the events header, WhatsApp import action, and RSVP event cards.
   @override
   Widget build(BuildContext context) {
     final border = AppColors.cardBorder(context);
@@ -943,6 +1001,7 @@ class EventsSection extends StatelessWidget {
           onAction: () => showCreateEventDialog(context, service),
         ),
         const SizedBox(height: 8),
+        // Secondary action to parse event notices from exported WhatsApp group chats.
         Align(
           alignment: Alignment.centerLeft,
           child: OutlinedButton.icon(
@@ -961,6 +1020,7 @@ class EventsSection extends StatelessWidget {
             onAction: () => showCreateEventDialog(context, service),
           )
         else
+          // Render each event card, tinted mint if the student has RSVP'd or blush otherwise.
           ...service.events.map((evt) => Container(
                 margin: const EdgeInsets.only(bottom: 12),
                 padding: const EdgeInsets.all(16),
@@ -1067,17 +1127,22 @@ class EventsSection extends StatelessWidget {
   }
 }
 
+/// Three-tab Campus Directory & Help Desk covering Faculty, Lost & Found, and Support Tickets.
 class CampusDeskSection extends StatefulWidget {
+  /// Creates a `CampusDeskSection` backed by `service`.
   const CampusDeskSection({super.key, required this.service});
   final AcademicsService service;
 
+  /// Creates mutable state for switching between the three Campus Desk sub-tabs.
   @override
   State<CampusDeskSection> createState() => _CampusDeskSectionState();
 }
 
+/// State for `CampusDeskSection` tracking `_subTab` (`0`: Faculty, `1`: Lost & Found, `2`: Help Desk).
 class _CampusDeskSectionState extends State<CampusDeskSection> {
   int _subTab = 0; // 0: Faculty, 1: Lost & Found, 2: Complaints
 
+  /// Builds the Campus Desk header, segmented switcher, and active directory/ticket list.
   @override
   Widget build(BuildContext context) {
     final card = AppColors.card(context);
@@ -1125,6 +1190,7 @@ class _CampusDeskSectionState extends State<CampusDeskSection> {
           ],
         ),
         const SizedBox(height: 12),
+        // Sub-tab 0: Faculty cabins, office hours, and contact details.
         if (_subTab == 0) ...[
           if (widget.service.facultyList.isEmpty)
             _EmptyStateCard(
@@ -1191,11 +1257,13 @@ class _CampusDeskSectionState extends State<CampusDeskSection> {
                     ],
                   ),
                 )),
+        // Sub-tab 1: Enhanced Lost & Found board widget.
         ] else if (_subTab == 1) ...[
           EnhancedLostFoundBoard(
             service: widget.service,
             defaultReporterName: 'Campus Student',
           ),
+        // Sub-tab 2: Hostel, mess, and academic grievance tickets.
         ] else ...[
           if (widget.service.complaints.isEmpty)
             _EmptyStateCard(

@@ -1,3 +1,14 @@
+// ============================================================================
+// northstar_contract_room_sheet.dart
+// Purpose: Interactive contract room UI for managing escrow milestones,
+//          deliverable uploads and reviews, Kanban sprint tasks, time logs,
+//          disputes, and verified ratings.
+// Role in app: Presented as a draggable bottom sheet on compact screens via
+//              `openContractRoomSheet`, or embedded inline on wider screens via
+//              `NorthstarContractRoomPanel`, reading state from
+//              `freelanceServiceProvider` and `authControllerProvider`.
+// ============================================================================
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
@@ -10,6 +21,7 @@ import '../../data/services/freelance_service.dart';
 import 'deliverable_attachments_widgets.dart';
 import 'northstar_modal_sheet.dart';
 
+/// Opens the contract room in a draggable modal bottom sheet for `contractId`.
 void openContractRoomSheet(BuildContext context, String contractId) {
   showModalBottomSheet<void>(
     context: context,
@@ -32,7 +44,13 @@ void openContractRoomSheet(BuildContext context, String contractId) {
   );
 }
 
+/// Full-featured contract workspace panel for milestones, tasks, time logs,
+/// and verified reviews.
+///
+/// Can be rendered either inside a `DraggableScrollableSheet` (`isBottomSheet: true`)
+/// or directly inside a card/side-panel container on wider layouts.
 class NorthstarContractRoomPanel extends ConsumerStatefulWidget {
+  /// Creates a `NorthstarContractRoomPanel` bound to `contractId`.
   const NorthstarContractRoomPanel({
     super.key,
     required this.contractId,
@@ -40,10 +58,16 @@ class NorthstarContractRoomPanel extends ConsumerStatefulWidget {
     this.isBottomSheet = false,
   });
 
+  /// Unique ID of the escrow contract to display and manage.
   final String contractId;
+
+  /// Optional external `ScrollController` provided by `DraggableScrollableSheet`.
   final ScrollController? scrollController;
+
+  /// Whether this panel is rendered inside a modal bottom sheet instead of an inline card.
   final bool isBottomSheet;
 
+  /// Creates the mutable state for `NorthstarContractRoomPanel`.
   @override
   ConsumerState<NorthstarContractRoomPanel> createState() =>
       _NorthstarContractRoomPanelState();
@@ -58,6 +82,7 @@ class _NorthstarContractRoomPanelState
   int _reviewRating = 5;
   String _selectedTab = 'milestones';
 
+  /// Disposes all text controllers owned by this contract room panel.
   @override
   void dispose() {
     _taskCtrl.dispose();
@@ -67,11 +92,14 @@ class _NorthstarContractRoomPanelState
     super.dispose();
   }
 
+  /// Shows a brief status `SnackBar` if the widget is still mounted.
   void _showSnack(String msg) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
+  /// Opens the deliverable submission dialog for milestone `ms`, allowing the
+  /// freelancer to attach notes, external links, and uploaded device media.
   Future<void> _openDeliverableDialog(
     FreelanceService service,
     EscrowMilestoneModel ms,
@@ -129,6 +157,7 @@ class _NorthstarContractRoomPanelState
                     onPressed: () {
                       final raw = linkUrlCtrl.text.trim();
                       if (raw.isEmpty) return;
+                      // Prepend `https://` when the user omits a URL scheme.
                       final normalized =
                           raw.startsWith('http://') ||
                               raw.startsWith('https://')
@@ -138,6 +167,7 @@ class _NorthstarContractRoomPanelState
                       final label = linkLabelCtrl.text.trim().isNotEmpty
                           ? linkLabelCtrl.text.trim()
                           : provider;
+                      // Stage the normalized link and clear the input fields.
                       setDialogState(() {
                         staged.add(
                           DeliverableAttachmentItem(
@@ -160,6 +190,7 @@ class _NorthstarContractRoomPanelState
                 onPressed: uploading
                     ? null
                     : () async {
+                        // Pick a photo or video from the device and upload it to backend storage.
                         final picked = await ImagePicker().pickMedia();
                         if (picked == null) return;
                         setDialogState(() => uploading = true);
@@ -167,6 +198,7 @@ class _NorthstarContractRoomPanelState
                           picked.path,
                           picked.name,
                         );
+                        // Add the uploaded file metadata to staged attachments on success.
                         setDialogState(() {
                           uploading = false;
                           if (uploaded != null &&
@@ -235,12 +267,14 @@ class _NorthstarContractRoomPanelState
                   ? null
                   : () async {
                       final rawNotes = notesCtrl.text.trim();
+                      // Require either meaningful notes or at least one staged link/file.
                       if (rawNotes.length < 2 && staged.isEmpty) {
                         _showSnack(
                           'Add deliverable notes, a link, or an uploaded file.',
                         );
                         return;
                       }
+                      // Fall back to an auto-generated summary when only attachments were provided.
                       final notes = rawNotes.length >= 2
                           ? rawNotes
                           : 'Submitted ${staged.length} deliverable item(s).';
@@ -265,6 +299,8 @@ class _NorthstarContractRoomPanelState
     linkLabelCtrl.dispose();
   }
 
+  /// Opens a modal dialog to escalate an escrow dispute for `contract` to
+  /// marketplace governance with a reason and supporting evidence notes.
   Future<void> _openDisputeDialog(
     FreelanceService service,
     EscrowContractModel contract,
@@ -326,12 +362,15 @@ class _NorthstarContractRoomPanelState
     evidenceCtrl.dispose();
   }
 
+  /// Builds the contract header, tab bar, and active section content (`milestones`,
+  /// `tasks`, `time`, or `review`).
   @override
   Widget build(BuildContext context) {
     final service = ref.watch(freelanceServiceProvider);
     final contract = service.contracts
         .where((c) => c.id == widget.contractId)
         .firstOrNull;
+    // Fallback state if the contract has not loaded yet or was removed.
     if (contract == null) {
       return const Padding(
         padding: EdgeInsets.all(24),
@@ -343,6 +382,8 @@ class _NorthstarContractRoomPanelState
     final textMuted = AppColors.textMuted(context);
     final card = AppColors.card(context);
     final border = AppColors.cardBorder(context);
+    // Avoid reading `authControllerProvider` inside widget tests where it may not be initialized,
+    // and determine whether the current viewer acts as client or freelancer for this contract.
     final isTestEnv = WidgetsBinding.instance.runtimeType.toString().contains(
       'Test',
     );
@@ -357,6 +398,7 @@ class _NorthstarContractRoomPanelState
         ? contract.freelancerId == authUserId
         : !isClientMode;
 
+    // Style the outer container as a modal sheet on mobile or a bordered card inline.
     return Container(
       decoration: BoxDecoration(
         color: widget.isBottomSheet ? AppColors.bg(context) : card,
@@ -369,6 +411,7 @@ class _NorthstarContractRoomPanelState
         controller: widget.scrollController,
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
         children: [
+          // Drag handle indicator shown only when presented as a bottom sheet.
           if (widget.isBottomSheet)
             Center(
               child: Container(
@@ -381,6 +424,7 @@ class _NorthstarContractRoomPanelState
                 ),
               ),
             ),
+          // Contract category/status pill paired with total escrow amount.
           Row(
             children: [
               Expanded(
@@ -434,6 +478,7 @@ class _NorthstarContractRoomPanelState
             style: TextStyle(fontSize: 12, color: textMuted),
           ),
           const SizedBox(height: 10),
+          // Quick actions: open contract chat thread, show settled badge, or file a dispute.
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -473,6 +518,7 @@ class _NorthstarContractRoomPanelState
             ],
           ),
           const SizedBox(height: 14),
+          // Horizontal section switcher across Milestones, Kanban Tasks, Time Logs, and Review.
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
@@ -494,6 +540,7 @@ class _NorthstarContractRoomPanelState
             ),
           ),
           const SizedBox(height: 14),
+          // --- Section 1: Escrow Milestones & Deliverable Workflow ---
           if (_selectedTab == 'milestones') ...[
             if (contract.milestones.isEmpty)
               Text(
@@ -548,10 +595,12 @@ class _NorthstarContractRoomPanelState
                       style: TextStyle(fontSize: 11.5, color: textMuted),
                     ),
                     const SizedBox(height: 10),
+                    // Role- and status-gated milestone state transition buttons.
                     Wrap(
                       spacing: 8,
                       runSpacing: 8,
                       children: [
+                        // Client/agency funds an unpaid milestone into sandbox escrow.
                         if ((ms.status == 'CREATED' ||
                                 ms.status == 'FUNDING_PENDING') &&
                             (isClientMode ||
@@ -568,6 +617,7 @@ class _NorthstarContractRoomPanelState
                             },
                             child: const Text('Fund Escrow'),
                           ),
+                        // Freelancer moves a funded milestone to IN_PROGRESS.
                         if (ms.status == 'FUNDED' && isFreelancerParty)
                           OutlinedButton(
                             onPressed: () async {
@@ -580,6 +630,7 @@ class _NorthstarContractRoomPanelState
                             },
                             child: const Text('Start Work'),
                           ),
+                        // Freelancer submits work when funded, in progress, or after revision request.
                         if ((ms.status == 'FUNDED' ||
                                 ms.status == 'IN_PROGRESS' ||
                                 ms.status == 'REVISION_REQUESTED') &&
@@ -589,6 +640,7 @@ class _NorthstarContractRoomPanelState
                                 _openDeliverableDialog(service, ms),
                             child: const Text('Submit Deliverable'),
                           ),
+                        // Client/agency approves submitted deliverables for payout release.
                         if ((ms.status == 'SUBMITTED' ||
                                 ms.status == 'UNDER_REVIEW') &&
                             (isClientMode ||
@@ -603,6 +655,7 @@ class _NorthstarContractRoomPanelState
                             },
                             child: const Text('Approve'),
                           ),
+                        // Client/agency requests revisions with feedback on submitted work.
                         if ((ms.status == 'SUBMITTED' ||
                                 ms.status == 'UNDER_REVIEW') &&
                             (isClientMode ||
@@ -619,6 +672,7 @@ class _NorthstarContractRoomPanelState
                             },
                             child: const Text('Revision'),
                           ),
+                        // Client/agency releases escrow funds once the milestone is approved.
                         if (ms.status == 'APPROVED' &&
                             (isClientMode ||
                                 service.activeWorkspaceMode == 'AGENCY'))
@@ -635,6 +689,7 @@ class _NorthstarContractRoomPanelState
                           ),
                       ],
                     ),
+                    // Preview of the most recently submitted deliverable and any client review note.
                     if (ms.deliverables.isNotEmpty) ...[
                       const SizedBox(height: 12),
                       Container(
@@ -685,6 +740,7 @@ class _NorthstarContractRoomPanelState
                 ),
               );
             }),
+          // --- Section 2: Kanban Sprint Tasks ---
           ] else if (_selectedTab == 'tasks') ...[
             if (contract.status != 'COMPLETED' &&
                 contract.status != 'CANCELLED')
@@ -728,6 +784,7 @@ class _NorthstarContractRoomPanelState
                 style: TextStyle(fontSize: 12.5, color: textMuted),
               ),
             ...contract.tasks.map((task) {
+              // Tapping a task chip cycles its status forward through the 4-stage Kanban flow.
               const states = ['TODO', 'IN_PROGRESS', 'REVIEW', 'DONE'];
               final nextIdx = (states.indexOf(task.status) + 1) % states.length;
               final nextStatus = states[nextIdx];
@@ -781,6 +838,7 @@ class _NorthstarContractRoomPanelState
                 ),
               );
             }),
+          // --- Section 3: Work Session Time Logs ---
           ] else if (_selectedTab == 'time') ...[
             if (contract.status != 'COMPLETED' &&
                 contract.status != 'CANCELLED')
@@ -812,6 +870,7 @@ class _NorthstarContractRoomPanelState
                   const SizedBox(width: 8),
                   FilledButton(
                     onPressed: () async {
+                      // Parse duration with a 60-minute fallback and clamp to 1..1440 mins (24 hours).
                       final mins =
                           int.tryParse(_timeMinutesCtrl.text.trim()) ?? 60;
                       final note = _timeNoteCtrl.text;
@@ -850,6 +909,7 @@ class _NorthstarContractRoomPanelState
                 ),
               ),
             ),
+          // --- Section 4: Verified Contract Star Rating & Review ---
           ] else ...[
             Text(
               'Verified Contract Rating',
@@ -885,6 +945,7 @@ class _NorthstarContractRoomPanelState
             const SizedBox(height: 10),
             FilledButton(
               onPressed: () async {
+                // Allow star-only ratings (empty comment) or require at least 5 characters when typed.
                 final trimmed = _reviewCtrl.text.trim();
                 if (trimmed.isNotEmpty && trimmed.length < 5) {
                   _showSnack(

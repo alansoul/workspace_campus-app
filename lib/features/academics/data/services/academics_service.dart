@@ -1,3 +1,12 @@
+// ============================================================================
+// academics_service.dart
+// Purpose: Central state manager and REST API client for the Academics module,
+//          covering timetable, attendance, coursework, exams, notes, events,
+//          campus services, Gmail/Drive OAuth sync, and the student profile.
+// Role in app: Exposed via `academicsServiceProvider` (Riverpod) and consumed
+//              by Academics screens across mobile and desktop layouts.
+// ============================================================================
+
 import 'package:dio/dio.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,20 +16,26 @@ import '../../../../core/network/api_client.dart';
 import '../../../../core/storage/secure_storage_service.dart';
 import '../models/academics_models.dart';
 
+/// Riverpod provider that supplies the shared `AcademicsService` wired with
+/// the app's configured `Dio` HTTP client (`apiClientProvider`).
 final academicsServiceProvider = ChangeNotifierProvider<AcademicsService>((ref) {
   return AcademicsService(dio: ref.watch(apiClientProvider));
 });
 
+/// `ChangeNotifier` managing cached academic data, active branch/semester/batch
+/// filters, institutional Gmail/Drive integration status, and API mutations.
 class AcademicsService extends ChangeNotifier {
   final Dio dio;
   bool _disposed = false;
   String? lastUploadError;
 
+  // Active academic matrix filters used when querying timetable and subjects.
   String selectedBranch = 'CSE';
   int selectedSemester = 1;
   String selectedBatch = 'All';
   String roomNo = 'Room 138';
 
+  // Cached collections hydrated by `fetchAll()` and updated optimistically on edits.
   List<TimetableDayModel> timetable = const [];
   List<AttendanceSubjectModel> attendance = const [];
   List<CampusNoticeModel> notices = const [];
@@ -36,6 +51,7 @@ class AcademicsService extends ChangeNotifier {
   List<ComplaintModel> complaints = const [];
   AcademicOverviewModel overview = const AcademicOverviewModel();
 
+  // Institutional Gmail / Google Drive sync state, catalog, and student profile.
   bool gmailConnected = false;
   String? gmailEmail;
   bool driveConnected = false;
@@ -45,9 +61,12 @@ class AcademicsService extends ChangeNotifier {
   StudentProfileFullModel? studentProfile;
   String? lastSyncStatus;
 
+  // View-level loading and error banner state.
   bool isLoading = false;
   String? errorMessage;
 
+  /// Creates an `AcademicsService` and automatically triggers `fetchAll()` when
+  /// `autoInit` is `true`, skipping auto-fetch inside Flutter widget tests.
   AcademicsService({
     required this.dio,
     bool autoInit = true,
@@ -57,6 +76,8 @@ class AcademicsService extends ChangeNotifier {
     }
   }
 
+  /// Detects whether code is running under a Flutter widget test binding so the
+  /// constructor does not fire live network calls during UI tests.
   static bool _isWidgetTestEnvironment() {
     try {
       return WidgetsBinding.instance.runtimeType.toString().contains('Test');
@@ -65,6 +86,8 @@ class AcademicsService extends ChangeNotifier {
     }
   }
 
+  /// Unpacks backend list payloads whether returned as a top-level JSON array
+  /// or wrapped inside `{ data: ... }`, converting each map via `mapper`.
   List<T> _parseList<T>(dynamic raw, T Function(Map<String, dynamic>) mapper) {
     if (raw is List) {
       return raw.whereType<Map<String, dynamic>>().map(mapper).toList();
@@ -78,6 +101,8 @@ class AcademicsService extends ChangeNotifier {
     return const [];
   }
 
+  /// Extracts a human-readable `message` from a `DioException` response body,
+  /// returning `fallback` if none is available.
   String _extractDioError(Object error, String fallback) {
     if (error is DioException) {
       final data = error.response?.data;
@@ -88,6 +113,8 @@ class AcademicsService extends ChangeNotifier {
     return fallback;
   }
 
+  /// Performs a `GET` request and swallows errors by returning `null`, allowing
+  /// parallel workspace refreshes to succeed partially if one endpoint fails.
   Future<Response<dynamic>?> _safeGet(
     String path, {
     Map<String, dynamic>? query,
@@ -99,12 +126,17 @@ class AcademicsService extends ChangeNotifier {
     }
   }
 
+  /// Refreshes the entire Academics workspace in three parallel batches:
+  /// core schedule/attendance/notices, extended campus modules, and
+  /// Drive/subjects/student profile data.
   Future<void> fetchAll() async {
+    // Transition UI to loading state and clear any stale error banner.
     isLoading = true;
     errorMessage = null;
     _safeNotify();
 
     try {
+      // Stage 1: Fetch core timetable, attendance, and notices concurrently.
       final coreResults = await Future.wait([
         _safeGet(
           ApiEndpoints.timetable,
@@ -118,6 +150,7 @@ class AcademicsService extends ChangeNotifier {
         _safeGet(ApiEndpoints.notices),
       ]);
 
+      // Parse timetable schedule days and fallback room number if present.
       final ttData = coreResults[0]?.data;
       if (ttData is Map<String, dynamic>) {
         final rawSchedule = ttData['schedule'];
@@ -148,6 +181,7 @@ class AcademicsService extends ChangeNotifier {
       }
 
       // Parallel fetch of complete PostgreSQL university workspace
+      // Stage 2: Fetch coursework, exams, notes, events, services, summary, and Gmail state.
       final extResults = await Future.wait([
         _safeGet(ApiEndpoints.assignments),
         _safeGet(ApiEndpoints.practicals),
@@ -162,6 +196,7 @@ class AcademicsService extends ChangeNotifier {
         _safeGet(ApiEndpoints.gmailStatus),
       ]);
 
+      // Unpack each parallel response safely when present.
       if (extResults[0]?.data != null) {
         assignments = _parseList(extResults[0]!.data, AssignmentModel.fromJson);
       }
@@ -183,6 +218,7 @@ class AcademicsService extends ChangeNotifier {
       if (extResults[6]?.data != null) {
         questions = _parseList(extResults[6]!.data, QuestionForumModel.fromJson);
       }
+      // `/resources` bundles both faculty directory and lost-and-found items.
       final resData = extResults[7]?.data;
       if (resData is Map<String, dynamic>) {
         facultyList = _parseList(resData['faculty'], FacultyModel.fromJson);
@@ -212,13 +248,16 @@ class AcademicsService extends ChangeNotifier {
         fetchMyStudentProfile(),
       ]);
     } catch (_) {
+      // Fallback error message shown on pull-to-refresh failure.
       errorMessage = 'Could not sync live academic data. Pull down to retry.';
     } finally {
+      // Always clear loading spinner and push updated state to listeners.
       isLoading = false;
       _safeNotify();
     }
   }
 
+  /// Updates the active `branch`, `semester`, or `batch` filter and reloads data.
   Future<void> updateMatrix({String? branch, int? semester, String? batch}) async {
     if (branch != null) selectedBranch = branch;
     if (semester != null) selectedSemester = semester;
@@ -227,7 +266,10 @@ class AcademicsService extends ChangeNotifier {
   }
 
   // --- ATTENDANCE ---
+  /// Optimistically logs a single attended or missed class for `subjectName`,
+  /// then syncs with the backend (or rolls back via `fetchAll()` on error).
   Future<void> logClassAttendance(String subjectName, bool attended) async {
+    // Apply immediate optimistic update so UI counters respond without lag.
     final exists = attendance.any((item) => item.subject == subjectName);
     if (exists) {
       attendance = attendance.map((item) {
@@ -256,6 +298,7 @@ class AcademicsService extends ChangeNotifier {
     _safeNotify();
 
     try {
+      // Reconcile local state with the server's authoritative calculation.
       final res = await dio.post<dynamic>(
         ApiEndpoints.logAttendance,
         data: {'subjectName': subjectName, 'attended': attended},
@@ -269,10 +312,13 @@ class AcademicsService extends ChangeNotifier {
         _safeNotify();
       }
     } catch (_) {
+      // Roll back optimistic state by re-fetching from server on error.
       await fetchAll();
     }
   }
 
+  /// Manually sets `attended` and `total` class counts for `subjectName`.
+  /// Returns `null` on success or an error message string on failure.
   Future<String?> adjustAttendance({
     required String subjectName,
     required int attended,
@@ -303,6 +349,8 @@ class AcademicsService extends ChangeNotifier {
     }
   }
 
+  /// Optimistically deletes attendance tracking for `subjectName`, rolling back
+  /// via `fetchAll()` if the server `DELETE` fails.
   Future<void> deleteAttendance(String subjectName) async {
     attendance = attendance.where((a) => a.subject != subjectName).toList();
     _safeNotify();
@@ -314,6 +362,8 @@ class AcademicsService extends ChangeNotifier {
   }
 
   // --- NOTICES & EMAIL SYNC ---
+  /// Posts a new campus notice and prepends it to `notices`.
+  /// Returns `null` on success or an error message on failure.
   Future<String?> createNotice({
     required String title,
     required String summary,
@@ -344,6 +394,8 @@ class AcademicsService extends ChangeNotifier {
     }
   }
 
+  /// Triggers a backend Gmail inbox scan for campus emails and PDFs, updating
+  /// `lastSyncStatus` and reloading workspace data when successful.
   Future<String> runGmailInboxSync() async {
     try {
       final res = await dio.post<dynamic>(ApiEndpoints.emailSyncRun, data: {});
@@ -368,6 +420,8 @@ class AcademicsService extends ChangeNotifier {
   }
 
   // --- ASSIGNMENTS ---
+  /// Creates a new coursework assignment and prepends it to `assignments`.
+  /// Returns `null` on success or an error message on failure.
   Future<String?> createAssignment({
     required String title,
     required String subject,
@@ -400,6 +454,8 @@ class AcademicsService extends ChangeNotifier {
     }
   }
 
+  /// Optimistically updates an assignment's `status` (`Not Started`,
+  /// `In Progress`, `Submitted`, etc.) and reverts via `fetchAll()` on error.
   Future<void> updateAssignmentStatus(String id, String status) async {
     assignments = assignments
         .map((a) => a.id == id ? a.copyWith(status: status) : a)
@@ -416,6 +472,8 @@ class AcademicsService extends ChangeNotifier {
   }
 
   // --- PRACTICALS ---
+  /// Creates a new lab practical entry with optional due date and attachment link.
+  /// Returns `null` on success or an error message on failure.
   Future<String?> createPractical({
     required String title,
     required String subject,
@@ -458,6 +516,8 @@ class AcademicsService extends ChangeNotifier {
     }
   }
 
+  /// Optimistically toggles a practical's `completed` state and rolls back via
+  /// `fetchAll()` if the `PATCH` request fails.
   Future<void> togglePracticalComplete(String id, bool completed) async {
     practicals = practicals
         .map((p) => p.id == id ? p.copyWith(completed: completed) : p)
@@ -474,6 +534,8 @@ class AcademicsService extends ChangeNotifier {
   }
 
   // --- EXAMS ---
+  /// Schedules a new examination entry and prepends it to `exams`.
+  /// Returns `null` on success or an error message on failure.
   Future<String?> createExam({
     required String title,
     required String subject,
@@ -511,6 +573,8 @@ class AcademicsService extends ChangeNotifier {
   }
 
   // --- NOTES & FORUM QUESTIONS ---
+  /// Shares a study note link tagged with `selectedBranch` and `selectedSemester`.
+  /// Returns `null` on success or an error message on failure.
   Future<String?> createNote({
     required String title,
     required String subject,
@@ -546,6 +610,8 @@ class AcademicsService extends ChangeNotifier {
     }
   }
 
+  /// Optimistically increments a note's `downloads` counter and sends a
+  /// best-effort telemetry `POST` (ignoring network failures).
   Future<void> recordNoteDownload(String id) async {
     notes = notes
         .map((n) => n.id == id ? n.copyWith(downloads: n.downloads + 1) : n)
@@ -556,6 +622,8 @@ class AcademicsService extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// Publishes a new Q&A forum thread and prepends it to `questions`.
+  /// Returns `null` on success or an error message on failure.
   Future<String?> createQuestion({
     required String title,
     required String subject,
@@ -585,6 +653,8 @@ class AcademicsService extends ChangeNotifier {
   }
 
   // --- PERSONAL STUDENT TASKS ---
+  /// Creates a personal academic to-do task and prepends it to `tasks`.
+  /// Returns `null` on success or an error message on failure.
   Future<String?> createTask({
     required String title,
     String category = 'Academic',
@@ -616,6 +686,7 @@ class AcademicsService extends ChangeNotifier {
     }
   }
 
+  /// Optimistically toggles task completion and rolls back via `fetchAll()` on error.
   Future<void> toggleTask(String id, bool completed) async {
     tasks = tasks
         .map((t) => t.id == id ? t.copyWith(isCompleted: completed) : t)
@@ -631,6 +702,7 @@ class AcademicsService extends ChangeNotifier {
     }
   }
 
+  /// Optimistically removes a task by `id` and rolls back via `fetchAll()` on error.
   Future<void> deleteTask(String id) async {
     tasks = tasks.where((t) => t.id != id).toList();
     _safeNotify();
@@ -642,6 +714,8 @@ class AcademicsService extends ChangeNotifier {
   }
 
   // --- CAMPUS EVENTS ---
+  /// Publishes a new campus event and prepends it to `events`.
+  /// Returns `null` on success or an error message on failure.
   Future<String?> createEvent({
     required String title,
     required String description,
@@ -674,6 +748,8 @@ class AcademicsService extends ChangeNotifier {
     }
   }
 
+  /// Toggles the user's RSVP/interest for `evt` on the server and updates
+  /// `events` with the returned count, falling back to `fetchAll()` on error.
   Future<void> toggleEventRsvp(CampusEventModel evt) async {
     final nextInterested = !evt.isInterested;
     try {
@@ -693,6 +769,8 @@ class AcademicsService extends ChangeNotifier {
   }
 
   // --- FACULTY, LOST & FOUND, COMPLAINTS ---
+  /// Adds a faculty contact entry to `facultyList`.
+  /// Returns `null` on success or an error message on failure.
   Future<String?> addFaculty({
     required String name,
     required String department,
@@ -725,6 +803,8 @@ class AcademicsService extends ChangeNotifier {
     }
   }
 
+  /// Submits a lost or found item report and prepends it to `lostItems`.
+  /// Returns `null` on success or an error message on failure.
   Future<String?> createLostFound({
     required String title,
     required String location,
@@ -770,6 +850,8 @@ class AcademicsService extends ChangeNotifier {
     }
   }
 
+  /// Optimistically updates a lost-and-found item's `status` (default `'Claimed'`)
+  /// and rolls back via `fetchAll()` if the server `PATCH` fails.
   Future<void> markLostFoundClaimed(String id, {String status = 'Claimed'}) async {
     lostItems = lostItems
         .map((i) => i.id == id ? i.copyWith(status: status) : i)
@@ -785,6 +867,8 @@ class AcademicsService extends ChangeNotifier {
     }
   }
 
+  /// Files a new campus support complaint/ticket and prepends it to `complaints`.
+  /// Returns `null` on success or an error message on failure.
   Future<String?> createComplaint({
     required String title,
     required String description,
@@ -813,6 +897,8 @@ class AcademicsService extends ChangeNotifier {
     }
   }
 
+  /// Optimistically updates a complaint ticket's `status` and reverts via
+  /// `fetchAll()` if the `PATCH` fails.
   Future<void> updateComplaintStatus(String id, String status) async {
     complaints = complaints
         .map((c) => c.id == id ? c.copyWith(status: status) : c)
@@ -828,6 +914,8 @@ class AcademicsService extends ChangeNotifier {
     }
   }
 
+  /// Appends a single class slot to `dayName` in the active timetable and persists
+  /// the full schedule to the backend. Returns `null` on success or error text.
   Future<String?> addTimetableSlot({
     required String dayName,
     required String subjectName,
@@ -837,6 +925,7 @@ class AcademicsService extends ChangeNotifier {
     String room = '',
     String faculty = '',
   }) async {
+    // Construct the new slot, defaulting empty room/faculty to active defaults.
     final slot = TimetableSlotModel(
       id: 'slot-${DateTime.now().millisecondsSinceEpoch}',
       subjectName: subjectName.trim(),
@@ -847,6 +936,7 @@ class AcademicsService extends ChangeNotifier {
       faculty: faculty.trim().isEmpty ? 'Faculty' : faculty.trim(),
     );
 
+    // Clone the schedule list and append the slot to the matching day (or create it).
     final updatedDays = List<TimetableDayModel>.from(timetable);
     final idx = updatedDays.indexWhere(
       (d) => d.day.toLowerCase() == dayName.toLowerCase(),
@@ -866,6 +956,7 @@ class AcademicsService extends ChangeNotifier {
     }
 
     try {
+      // Persist the entire updated weekly schedule so backend remains authoritative.
       await dio.post<dynamic>(
         ApiEndpoints.timetable,
         data: {
@@ -912,6 +1003,7 @@ class AcademicsService extends ChangeNotifier {
     String batch = 'All',
   }) async {
     try {
+      // Step 1: Send the base64 file to OCR parsing with an extended 35s timeout.
       final parseRes = await dio.post<dynamic>(
         '${ApiEndpoints.timetable}/parse-document',
         options: Options(receiveTimeout: const Duration(seconds: 35)),
@@ -923,6 +1015,7 @@ class AcademicsService extends ChangeNotifier {
           'batch': batch,
         },
       );
+      // Step 2: Validate OCR success and unwrap `data` if envelope-wrapped.
       final raw = parseRes.data;
       if (raw is! Map<String, dynamic> || raw['success'] != true) {
         final serverErr = raw is Map<String, dynamic>
@@ -942,6 +1035,7 @@ class AcademicsService extends ChangeNotifier {
       final resolvedRoom = payload['roomNo']?.toString() ?? roomNo;
       final resolvedDate = payload['effectiveDate']?.toString() ?? '';
 
+      // Step 3: Save extracted timetable and catalog subjects, then refresh state.
       await dio.post<dynamic>(
         ApiEndpoints.timetable,
         data: {
@@ -966,6 +1060,7 @@ class AcademicsService extends ChangeNotifier {
   }
 
   // --- GOOGLE GMAIL & DRIVE OAUTH (INSTITUTIONAL DOMAIN LOCKED) ---
+  /// Fetches the OAuth consent URL for connecting institutional Gmail.
   Future<String?> getGmailConnectUrl({String returnTo = 'mobile'}) async {
     try {
       final res = await dio.get<dynamic>(
@@ -981,6 +1076,7 @@ class AcademicsService extends ChangeNotifier {
     }
   }
 
+  /// Disconnects institutional Gmail and clears cached connection flags.
   Future<void> disconnectGmail() async {
     try {
       await dio.delete<void>(ApiEndpoints.gmailDisconnect);
@@ -990,6 +1086,7 @@ class AcademicsService extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// Fetches Google Drive OAuth status and populates `expectedDomains` if empty.
   Future<void> fetchDriveStatus() async {
     try {
       final res = await dio.get<dynamic>(ApiEndpoints.driveStatus);
@@ -1007,6 +1104,7 @@ class AcademicsService extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// Fetches the OAuth consent URL for connecting institutional Google Drive.
   Future<String?> getDriveConnectUrl({String returnTo = 'mobile'}) async {
     try {
       final res = await dio.get<dynamic>(
@@ -1022,6 +1120,7 @@ class AcademicsService extends ChangeNotifier {
     }
   }
 
+  /// Disconnects institutional Google Drive and resets Drive connection state.
   Future<void> disconnectDrive() async {
     try {
       await dio.delete<void>(ApiEndpoints.driveDisconnect);
@@ -1031,6 +1130,8 @@ class AcademicsService extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// Runs institutional Google Drive sync for the active branch and semester,
+  /// reloading workspace data if documents were synced.
   Future<String> runDriveSync() async {
     try {
       final res = await dio.post<dynamic>(
@@ -1051,6 +1152,7 @@ class AcademicsService extends ChangeNotifier {
   }
 
   // --- SUBJECTS CATALOG CRUD ---
+  /// Fetches the subjects catalog for `selectedBranch` and `selectedSemester`.
   Future<void> fetchSubjectsCatalog() async {
     try {
       final res = await dio.get<dynamic>(
@@ -1064,6 +1166,8 @@ class AcademicsService extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// Adds a subject to the catalog for the active branch and semester, then
+  /// refreshes `subjectsCatalog`. Returns `null` on success or error text.
   Future<String?> createSubject({
     required String code,
     required String name,
@@ -1093,6 +1197,7 @@ class AcademicsService extends ChangeNotifier {
     }
   }
 
+  /// Deletes a subject by `id` from the server and removes it from `subjectsCatalog`.
   Future<void> deleteSubject(String id) async {
     try {
       await dio.delete<void>(ApiEndpoints.subjectById(id));
@@ -1102,6 +1207,8 @@ class AcademicsService extends ChangeNotifier {
   }
 
   // --- WHATSAPP SELECTIVE GROUP SYNC ---
+  /// Sends raw WhatsApp export text (optionally filtered to `selectedGroups`)
+  /// for parsing; reloads all academic data unless `previewOnly` is `true`.
   Future<Map<String, dynamic>?> parseAndSyncWhatsApp({
     required String rawText,
     List<String>? selectedGroups,
@@ -1128,6 +1235,8 @@ class AcademicsService extends ChangeNotifier {
   }
 
   // --- ASSETS UPLOAD & 10-SECTION STUDENT PROFILE ---
+  /// Uploads a base64-encoded student/university asset (`kind`, `fileName`,
+  /// `mimeType`) with a 45s timeout, storing any failure text in `lastUploadError`.
   Future<Map<String, dynamic>?> uploadUniversityAsset({
     required String kind,
     required String fileName,
@@ -1155,6 +1264,7 @@ class AcademicsService extends ChangeNotifier {
     }
   }
 
+  /// Loads the authenticated user's 10-section student profile into `studentProfile`.
   Future<StudentProfileFullModel?> fetchMyStudentProfile() async {
     try {
       final res = await dio.get<dynamic>(ApiEndpoints.studentProfileMe);
@@ -1168,6 +1278,8 @@ class AcademicsService extends ChangeNotifier {
     return null;
   }
 
+  /// Sends partial profile updates via `PATCH` and syncs `studentProfile` from
+  /// the response. Returns `null` on success or an error message on failure.
   Future<String?> updateMyStudentProfile(Map<String, dynamic> payload) async {
     try {
       final res = await dio.patch<dynamic>(
@@ -1185,6 +1297,8 @@ class AcademicsService extends ChangeNotifier {
     }
   }
 
+  /// Submits student ID card images and enrollment info for OCR verification
+  /// (25s timeout) and refreshes `studentProfile` afterwards.
   Future<String?> submitStudentVerification({
     String? idCardFrontUrl,
     String? idCardBackUrl,
@@ -1214,18 +1328,24 @@ class AcademicsService extends ChangeNotifier {
     }
   }
 
+  /// Resolves `rawUrl` into a browser/downloader-safe URL, routing Cloudinary
+  /// PDFs or forced Drive downloads through the backend proxy and attaching the
+  /// user's JWT `token` query parameter for protected `/api/` file endpoints.
   Future<String> buildAuthorizedFileUrl(
     String rawUrl, {
     bool forceDownload = false,
   }) async {
     var trimmed = rawUrl.trim();
     if (trimmed.isEmpty) return '';
+    // Step 1: Expand relative API/server paths into absolute URLs.
     if (trimmed.startsWith('/api/')) {
       trimmed = '${ApiEndpoints.socketUrl}$trimmed';
     } else if (trimmed.startsWith('/')) {
       trimmed = '${ApiEndpoints.baseUrl}$trimmed';
     }
 
+    // Step 2: Proxy Cloudinary PDFs/raw uploads and forced Google Drive downloads
+    // through `/api/chat/proxy-file` so headers and CORS/auth work cleanly.
     final lower = trimmed.toLowerCase();
     final isCloudinary = lower.contains('res.cloudinary.com/') || lower.contains('cloudinary.com/');
     final isDriveOrCloud = lower.contains('drive.google.com') ||
@@ -1239,6 +1359,8 @@ class AcademicsService extends ChangeNotifier {
           '${ApiEndpoints.socketUrl}/api/chat/proxy-file?url=${Uri.encodeQueryComponent(trimmed)}$dlFlag';
     }
 
+    // Step 3: Append the stored access token to protected backend file routes
+    // because external viewers/launchers cannot set custom Authorization headers.
     if (trimmed.contains('/api/chat/files/') ||
         trimmed.contains('/api/chat/proxy-file') ||
         trimmed.contains('/api/universities/drive/files/') ||
@@ -1259,12 +1381,15 @@ class AcademicsService extends ChangeNotifier {
     return trimmed;
   }
 
+  /// Calls `notifyListeners()` only if this service has not yet been disposed,
+  /// preventing errors when async requests finish after screen unmount.
   void _safeNotify() {
     if (!_disposed) {
       notifyListeners();
     }
   }
 
+  /// Marks the service as disposed before delegating to `super.dispose()`.
   @override
   void dispose() {
     if (_disposed) return;

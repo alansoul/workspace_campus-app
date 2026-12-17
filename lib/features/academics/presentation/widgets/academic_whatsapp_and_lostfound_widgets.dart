@@ -1,3 +1,15 @@
+// ============================================================================
+// academic_whatsapp_and_lostfound_widgets.dart
+// Purpose: Provides the 2-step WhatsApp group chat circular importer dialog
+//   (`showWhatsAppGroupImportDialog`) and the interactive campus Lost & Found
+//   board (`EnhancedLostFoundBoard`) with photo upload/preview, search, and
+//   status/category filtering.
+// Role in app: Invoked from the Academics Notices tab and Campus Desk /
+//   Resources view (`campus_academics_screen.dart` and
+//   `academics_extended_views.dart`). Uses `AcademicsService` for WhatsApp
+//   parsing, asset uploads, and Lost & Found reporting/claiming APIs.
+// ============================================================================
+
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:dio/dio.dart';
@@ -8,14 +20,18 @@ import '../../../../core/utils/external_url_helper.dart';
 import '../../data/models/academics_models.dart';
 import '../../data/services/academics_service.dart';
 
+/// Opens a dialog previewing the photo attached to a `LostFoundModel` item,
+/// fetching authorized image bytes with `service.dio` and offering download/browser fallbacks.
 Future<void> _showLostFoundPhotoDialog(
   BuildContext context,
   AcademicsService service,
   LostFoundModel item,
 ) async {
+  // Skip opening the modal if the item has no valid photo path.
   final rawUrl = (item.photoUrl ?? '').trim();
   if (rawUrl.isEmpty) return;
 
+  // Authorize the protected upload path before displaying or downloading.
   final authorizedUrl = await service.buildAuthorizedFileUrl(rawUrl);
   if (!context.mounted) return;
 
@@ -83,6 +99,7 @@ Future<void> _showLostFoundPhotoDialog(
               child: Container(
                 color: Colors.black,
                 alignment: Alignment.center,
+                // Fetch image bytes directly via Dio so auth headers apply, with a browser fallback if loading fails.
                 child: FutureBuilder<Response<List<int>>>(
                   future: service.dio.get<List<int>>(
                     authorizedUrl,
@@ -96,6 +113,7 @@ Future<void> _showLostFoundPhotoDialog(
                       );
                     }
                     final bytes = snap.data?.data;
+                    // Render zoomable image preview when bytes downloaded cleanly.
                     if (bytes != null && bytes.isNotEmpty) {
                       return InteractiveViewer(
                         child: Image.memory(
@@ -104,6 +122,7 @@ Future<void> _showLostFoundPhotoDialog(
                         ),
                       );
                     }
+                    // Error fallback letting the user open the image URL in an external browser.
                     return Padding(
                       padding: const EdgeInsets.all(24),
                       child: Column(
@@ -141,10 +160,14 @@ Future<void> _showLostFoundPhotoDialog(
 }
 
 /// 2-Step WhatsApp Selective Group Chat Importer (Excludes personal/DM chats)
+///
+/// Step `0` pastes raw chat exports and runs a `previewOnly` scan via `service`;
+/// Step `1` lets the user toggle detected campus groups before importing notices, events, and exams.
 Future<void> showWhatsAppGroupImportDialog(
   BuildContext context,
   AcademicsService service,
 ) async {
+  // Local modal state shared across the two importer steps inside StatefulBuilder.
   final textCtrl = TextEditingController();
   List<Map<String, dynamic>> detectedGroups = [];
   Set<String> selected = {};
@@ -161,6 +184,7 @@ Future<void> showWhatsAppGroupImportDialog(
         content: SizedBox(
           width: 480,
           child: SingleChildScrollView(
+            // Step 0: paste exported text; Step 1: pick which detected groups to import.
             child: step == 0
                 ? Column(
                     mainAxisSize: MainAxisSize.min,
@@ -236,6 +260,7 @@ Future<void> showWhatsAppGroupImportDialog(
                 : () async {
                     if (step == 0) {
                       if (textCtrl.text.trim().isEmpty) return;
+                      // Preview mode detects multi-member campus groups without writing to the database yet.
                       setModalState(() => scanning = true);
                       final res = await service.parseAndSyncWhatsApp(
                         rawText: textCtrl.text,
@@ -246,6 +271,7 @@ Future<void> showWhatsAppGroupImportDialog(
                       final groups = raw is List
                           ? raw.whereType<Map<String, dynamic>>().toList()
                           : <Map<String, dynamic>>[];
+                      // Select all discovered groups by default and advance to Step 1.
                       setModalState(() {
                         scanning = false;
                         detectedGroups = groups;
@@ -257,6 +283,7 @@ Future<void> showWhatsAppGroupImportDialog(
                         step = 1;
                       });
                     } else {
+                      // Step 1: commit only the user-checked groups and summarize created items.
                       setModalState(() => scanning = true);
                       final res = await service.parseAndSyncWhatsApp(
                         rawText: textCtrl.text,
@@ -292,24 +319,36 @@ Future<void> showWhatsAppGroupImportDialog(
 
 /// Enhanced Lost & Found Board with photos, status/category filters, search & student reporter details
 class EnhancedLostFoundBoard extends StatefulWidget {
+  /// Creates an `EnhancedLostFoundBoard` connected to `service`.
   const EnhancedLostFoundBoard({
     super.key,
     required this.service,
     required this.defaultReporterName,
   });
 
+  /// Academics service managing Lost & Found items and photo uploads.
   final AcademicsService service;
+
+  /// Pre-filled student name used in the new Lost/Found report form.
   final String defaultReporterName;
 
+  /// Creates the mutable state object tracking active search and chip filters.
   @override
   State<EnhancedLostFoundBoard> createState() => _EnhancedLostFoundBoardState();
 }
 
+/// State for `EnhancedLostFoundBoard`, managing filters, search input, and report creation modal.
 class _EnhancedLostFoundBoardState extends State<EnhancedLostFoundBoard> {
+  /// Active status filter (`'All'`, `'Found'`, `'Lost'`, or `'Claimed'`).
   String _statusFilter = 'All';
+
+  /// Active item category filter (`'All'` or one of `_categories`).
   String _categoryFilter = 'All';
+
+  /// Controller for live free-text search across item title, location, description, and reporter.
   final _searchCtrl = TextEditingController();
 
+  /// Supported Lost & Found item categories shown in the filter dropdown and report modal.
   static const _categories = [
     'All',
     'ID Card',
@@ -320,13 +359,16 @@ class _EnhancedLostFoundBoardState extends State<EnhancedLostFoundBoard> {
     'Other',
   ];
 
+  /// Disposes the search input controller when the widget leaves the tree.
   @override
   void dispose() {
     _searchCtrl.dispose();
     super.dispose();
   }
 
+  /// Opens a form dialog to report a new lost or found item with an optional uploaded photo.
   Future<void> _openCreateModal() async {
+    // Initialize form controllers and temporary upload/submission flags for the dialog.
     final titleCtrl = TextEditingController();
     final locCtrl = TextEditingController();
     final descCtrl = TextEditingController();
@@ -420,6 +462,7 @@ class _EnhancedLostFoundBoardState extends State<EnhancedLostFoundBoard> {
                         labelText: 'Extra Student Details (Branch / Hostel)'),
                   ),
                   const SizedBox(height: 12),
+                  // Optional photo picker: encodes selected image bytes as base64 and uploads to campus storage.
                   OutlinedButton.icon(
                     onPressed: uploading
                         ? null
@@ -466,6 +509,7 @@ class _EnhancedLostFoundBoardState extends State<EnhancedLostFoundBoard> {
               onPressed: saving || uploading
                   ? null
                   : () async {
+                      // Require at least a title and location before submitting to the backend.
                       if (titleCtrl.text.trim().isEmpty ||
                           locCtrl.text.trim().isEmpty) {
                         return;
@@ -484,6 +528,7 @@ class _EnhancedLostFoundBoardState extends State<EnhancedLostFoundBoard> {
                       );
                       if (!ctx.mounted) return;
                       Navigator.of(ctx).pop();
+                      // Surface backend error feedback if report creation failed.
                       if (err != null && mounted) {
                         ScaffoldMessenger.of(context)
                             .showSnackBar(SnackBar(content: Text(err)));
@@ -497,6 +542,7 @@ class _EnhancedLostFoundBoardState extends State<EnhancedLostFoundBoard> {
     );
   }
 
+  /// Builds the Lost & Found header, status/category filters, search bar, and item cards.
   @override
   Widget build(BuildContext context) {
     final card = AppColors.card(context);
@@ -505,6 +551,7 @@ class _EnhancedLostFoundBoardState extends State<EnhancedLostFoundBoard> {
     final textMuted = AppColors.textMuted(context);
     final q = _searchCtrl.text.trim().toLowerCase();
 
+    // Filter reported items client-side by status chip, category dropdown, and search query.
     final items = widget.service.lostItems.where((item) {
       if (_statusFilter != 'All' && item.status != _statusFilter) return false;
       if (_categoryFilter != 'All' && item.category != _categoryFilter) {
@@ -522,6 +569,7 @@ class _EnhancedLostFoundBoardState extends State<EnhancedLostFoundBoard> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // Board title + button to open the report creation modal.
         Row(
           children: [
             Expanded(
@@ -539,6 +587,7 @@ class _EnhancedLostFoundBoardState extends State<EnhancedLostFoundBoard> {
           ],
         ),
         const SizedBox(height: 8),
+        // Status filter chips (All, Found, Lost, Claimed).
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
@@ -555,6 +604,7 @@ class _EnhancedLostFoundBoardState extends State<EnhancedLostFoundBoard> {
           ),
         ),
         const SizedBox(height: 8),
+        // Free-text search box paired with category dropdown filter.
         Row(
           children: [
             Expanded(
@@ -586,6 +636,7 @@ class _EnhancedLostFoundBoardState extends State<EnhancedLostFoundBoard> {
           ],
         ),
         const SizedBox(height: 10),
+        // Empty fallback when filters match no items, else render each Lost & Found card.
         if (items.isEmpty)
           Container(
             padding: const EdgeInsets.all(22),
@@ -704,6 +755,7 @@ class _EnhancedLostFoundBoardState extends State<EnhancedLostFoundBoard> {
                         ),
                       ),
                     const SizedBox(height: 8),
+                    // Toggle item status between active Found/Lost and Claimed.
                     Row(
                       mainAxisAlignment: MainAxisAlignment.end,
                       children: [

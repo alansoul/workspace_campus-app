@@ -1,18 +1,45 @@
+// ============================================================================
+// capsule_card.dart
+// Purpose: Reusable pill-shaped gradient launcher card for workspace modules.
+// Role in app: Rendered inside `MobilePastelHome` for Academics, Channels &
+//              Spaces, and Freelance Hub entries.
+// ============================================================================
+
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:campus_mobile/core/constants/app_colors.dart';
 
+/// Gradient module launcher card featuring a category pill, title, subtitle,
+/// and a trailing SVG illustration or circular icon badge.
 class CapsuleCard extends StatelessWidget {
+  /// Short label displayed inside the top uppercase capsule badge.
   final String badgeText;
+
+  /// Primary module heading displayed on the card.
   final String title;
+
+  /// Secondary description summarizing the module's features.
   final String subtitle;
+
+  /// Fallback Material icon used when `svgAssetPath` is null.
   final IconData icon;
+
+  /// Foreground color applied to the fallback `icon`.
   final Color iconColor;
+
+  /// Circular badge fill behind `icon` when no SVG asset is supplied.
   final Color iconBackgroundColor;
+
+  /// Diagonal linear gradient colors for the card surface and drop shadow.
   final List<Color> gradientColors;
+
+  /// Optional SVG asset path rendered on the right side instead of `icon`.
   final String? svgAssetPath;
+
+  /// Callback invoked when the user taps the card.
   final VoidCallback onTap;
 
+  /// Creates a `CapsuleCard` with gradient styling and tap feedback.
   const CapsuleCard({
     super.key,
     required this.badgeText,
@@ -26,9 +53,11 @@ class CapsuleCard extends StatelessWidget {
     required this.onTap,
   });
 
+  /// Builds the rounded gradient card with ink ripple feedback and trailing artwork.
   @override
   Widget build(BuildContext context) {
     final isDark = AppColors.isDark(context);
+    // Outer container handles rounded corners, diagonal gradient, and soft shadow.
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
       decoration: BoxDecoration(
@@ -46,6 +75,7 @@ class CapsuleCard extends StatelessWidget {
           ),
         ],
       ),
+      // Transparent Material + InkWell keeps ripple highlights clipped to the 28px radius.
       child: Material(
         color: Colors.transparent,
         child: InkWell(
@@ -116,6 +146,7 @@ class CapsuleCard extends StatelessWidget {
                 ),
                 const SizedBox(width: 16),
                 // Right Character / Icon Illustration Badge
+                // Prefer custom SVG artwork when provided; otherwise show a circular icon badge.
                 svgAssetPath != null
                     ? ClipRRect(
                         borderRadius: BorderRadius.circular(18),

@@ -1,3 +1,16 @@
+// ============================================================================
+// atlas_copilot_screen.dart
+// Purpose: Full-featured Atlas AI & Mochi Copilot workspace screen with
+//          multimodal chat, 56+ choreographed avatar acts, appearance studio,
+//          scheduled routines, media library, bookmarks, and prompt history.
+// Role in app: Rendered as a standalone screen or inside `MochiCopilotSheet`
+//              (`isModal: true`). Reads Riverpod providers (`mochiConfigProvider`,
+//              `academicsServiceProvider`, `authControllerProvider`,
+//              `workspaceActivityProvider`, `apiClientProvider`) and adapts
+//              between a 248px desktop sidebar (`width >= 900`) and
+//              scrollable mobile pill tabs (`width < 900`).
+// ============================================================================
+
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -20,19 +33,31 @@ import '../widgets/atlas_avatar_widget.dart';
 import '../widgets/atlas_markdown_view.dart';
 import '../widgets/mochi_avatar_widget.dart';
 
+/// Workspace tabs available in the desktop sidebar and mobile pill bar.
 enum AtlasSidebarSection {
+  /// Main multimodal chat canvas and prompt composer.
   orchestrator,
+  /// One-tap recurring study routines and attendance checks.
   scheduled,
+  /// Previously attached images, videos, and files.
   library,
+  /// Interactive browser of 56+ choreographed companion animations.
   acts,
+  /// Companion appearance customizer (persona, theme, ears, accessories, aura).
   studio,
+  /// Overview of live academic signals synced from Campus Mind.
   campusMind,
+  /// Study notes synced from Academics Drive.
   materials,
+  /// Saved AI answers pinned by the user.
   bookmarks,
+  /// Searchable log of past tracked prompts.
   history,
 }
 
+/// Local representation of an image, video, or file attached to a prompt.
 class _CopilotAttachment {
+  /// Creates a `_CopilotAttachment` with optional raw bytes or extracted text.
   const _CopilotAttachment({
     required this.id,
     required this.name,
@@ -44,15 +69,24 @@ class _CopilotAttachment {
     this.extractedText,
   });
 
+  /// Unique local identifier for this attachment.
   final String id;
+  /// Display filename shown in composer chips and the media library.
   final String name;
+  /// MIME type sent to the backend (for example, `image/jpeg`).
   final String mimeType;
+  /// High-level media category (`image`, `video`, `document`, or `file`).
   final String kind; // image | video | document | file
+  /// File size in bytes.
   final int size;
+  /// Base64 data URL used for API upload and lightweight persistence.
   final String? base64DataUrl;
+  /// In-memory file bytes for immediate image thumbnail rendering.
   final Uint8List? bytes;
+  /// Textual fallback description or extracted preview text for non-image files.
   final String? extractedText;
 
+  /// Converts this attachment into the JSON format expected by `ApiEndpoints.copilotChat`.
   Map<String, dynamic> toApiJson() => {
         'name': name,
         'mimeType': mimeType,
@@ -62,6 +96,7 @@ class _CopilotAttachment {
         if (extractedText != null) 'extractedText': extractedText,
       };
 
+  /// Converts this attachment for `SharedPreferences`, skipping large base64 strings (>= 140000 bytes).
   Map<String, dynamic> toStorageJson() => {
         'id': id,
         'name': name,
@@ -72,6 +107,7 @@ class _CopilotAttachment {
         if (base64DataUrl != null && size < 140000) 'base64DataUrl': base64DataUrl,
       };
 
+  /// Restores an attachment from stored JSON, safely ignoring malformed base64 data.
   factory _CopilotAttachment.fromJson(Map<String, dynamic> map) {
     final dataUrl = map['base64DataUrl'] as String?;
     Uint8List? decoded;
@@ -93,7 +129,9 @@ class _CopilotAttachment {
   }
 }
 
+/// Single user or assistant chat message displayed in the copilot thread.
 class _CopilotMsg {
+  /// Creates a `_CopilotMsg` bubble entry.
   const _CopilotMsg({
     required this.id,
     required this.isUser,
@@ -108,18 +146,30 @@ class _CopilotMsg {
     this.activeModel,
   });
 
+  /// Unique message identifier used for bookmarking and deduplication.
   final String id;
+  /// True when authored by the student; false for Atlas AI replies.
   final bool isUser;
+  /// Plain text (user) or Markdown (assistant) message body.
   final String text;
+  /// Formatted time label or `'Now'` fallback.
   final String timestamp;
+  /// Emoji icon of the avatar act triggered alongside this reply.
   final String? actIcon;
+  /// Display name of the triggered avatar act.
   final String? actName;
+  /// Writing style preset active when this reply was generated.
   final String? writingStyle;
+  /// Source labels or citations returned by the AI backend.
   final List<String> citations;
+  /// Clickable follow-up prompt chips offered below the latest assistant reply.
   final List<String> followUps;
+  /// Media attachments sent with this user message.
   final List<_CopilotAttachment> attachments;
+  /// Name of the backend model that produced this response.
   final String? activeModel;
 
+  /// Serializes this message so bookmarked answers can be saved to `SharedPreferences`.
   Map<String, dynamic> toJson() => {
         'id': id,
         'isUser': isUser,
@@ -133,6 +183,7 @@ class _CopilotMsg {
         'activeModel': activeModel,
       };
 
+  /// Reconstructs a `_CopilotMsg` from a persisted JSON map.
   factory _CopilotMsg.fromJson(Map<String, dynamic> map) => _CopilotMsg(
         id: map['id'] as String? ?? '${DateTime.now().millisecondsSinceEpoch}',
         isUser: map['isUser'] as bool? ?? false,
@@ -153,17 +204,23 @@ class _CopilotMsg {
       );
 }
 
+/// Starter prompt suggestion shown before a conversation starts.
 class _CopilotSuggestion {
+  /// Creates a `_CopilotSuggestion` with prompt text and category tag.
   const _CopilotSuggestion({
     required this.text,
     required this.category,
   });
 
+  /// Full prompt string sent to Atlas when tapped.
   final String text;
+  /// Short category label (its first letter renders inside the circular badge).
   final String category;
 }
 
+/// One-tap recurring prompt routine displayed in the Scheduled section.
 class _ScheduledPromptItem {
+  /// Creates a `_ScheduledPromptItem`.
   const _ScheduledPromptItem({
     required this.id,
     required this.title,
@@ -172,12 +229,18 @@ class _ScheduledPromptItem {
     required this.enabled,
   });
 
+  /// Unique identifier for the routine.
   final String id;
+  /// Short routine title shown in the list card.
   final String title;
+  /// Prompt text executed when the user taps Run.
   final String prompt;
+  /// Human-readable schedule cadence (for example, `'Weekdays'` or `'Weekly'`).
   final String cadence;
+  /// Whether this routine is currently enabled.
   final bool enabled;
 
+  /// Returns a copy of this routine with an updated `enabled` flag.
   _ScheduledPromptItem copyWith({bool? enabled}) => _ScheduledPromptItem(
         id: id,
         title: title,
@@ -186,6 +249,7 @@ class _ScheduledPromptItem {
         enabled: enabled ?? this.enabled,
       );
 
+  /// Serializes this routine to JSON for local storage.
   Map<String, dynamic> toJson() => {
         'id': id,
         'title': title,
@@ -194,6 +258,7 @@ class _ScheduledPromptItem {
         'enabled': enabled,
       };
 
+  /// Reconstructs a `_ScheduledPromptItem` from stored JSON with safe defaults.
   factory _ScheduledPromptItem.fromJson(Map<String, dynamic> m) => _ScheduledPromptItem(
         id: m['id'] as String? ?? '${DateTime.now().millisecondsSinceEpoch}',
         title: m['title'] as String? ?? 'Routine',
@@ -203,24 +268,32 @@ class _ScheduledPromptItem {
       );
 }
 
+/// User-created folder shown in the desktop sidebar for organizing topics.
 class _CopilotFolder {
+  /// Creates a `_CopilotFolder`.
   const _CopilotFolder({
     required this.id,
     required this.name,
   });
 
+  /// Unique folder identifier.
   final String id;
+  /// User-provided folder name.
   final String name;
 
+  /// Serializes this folder to JSON for `SharedPreferences`.
   Map<String, dynamic> toJson() => {'id': id, 'name': name};
 
+  /// Reconstructs a `_CopilotFolder` from stored JSON.
   factory _CopilotFolder.fromJson(Map<String, dynamic> m) => _CopilotFolder(
         id: m['id'] as String? ?? '',
         name: m['name'] as String? ?? 'Project',
       );
 }
 
+/// Selectable AI model entry shown in the model configuration sheet.
 class _CopilotModelOption {
+  /// Creates a `_CopilotModelOption`.
   const _CopilotModelOption({
     required this.id,
     required this.label,
@@ -228,12 +301,17 @@ class _CopilotModelOption {
     required this.badge,
   });
 
+  /// Backend model identifier (or `'auto'` for the cascade router).
   final String id;
+  /// Human-friendly model name shown in the AppBar and selector chips.
   final String label;
+  /// Provider key (`system`, `gemini`, `groq`, `huggingface`, or `openai`).
   final String provider;
+  /// Short capability badge shown next to the model name.
   final String badge;
 }
 
+/// Supported AI engines ranging from Northstar Auto Cascade to BYOK Omni.
 const List<_CopilotModelOption> _kModelOptions = [
   _CopilotModelOption(
     id: 'auto',
@@ -285,19 +363,28 @@ const List<_CopilotModelOption> _kModelOptions = [
   ),
 ];
 
+/// Full-screen Atlas AI & Mochi Copilot workspace widget.
 class AtlasCopilotScreen extends ConsumerStatefulWidget {
+  /// Creates an `AtlasCopilotScreen`.
+  ///
+  /// Set `isModal` to `true` when presenting inside a bottom sheet so a close
+  /// button appears in the AppBar.
   const AtlasCopilotScreen({
     super.key,
     this.isModal = false,
   });
 
+  /// True when presented inside `MochiCopilotSheet` rather than a full route.
   final bool isModal;
 
+  /// Creates the state managing copilot chat, companion acts, and settings.
   @override
   ConsumerState<AtlasCopilotScreen> createState() => _AtlasCopilotScreenState();
 }
 
+/// State for `AtlasCopilotScreen`, handling persistence, API calls, and layout.
 class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
+  // SharedPreferences keys used to persist workspace data locally across launches.
   static const _bookmarksKey = 'atlas_copilot_bookmarks_v2';
   static const _libraryKey = 'atlas_copilot_library_v1';
   static const _scheduledKey = 'atlas_copilot_scheduled_v1';
@@ -305,6 +392,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
   static const _modelKey = 'atlas_copilot_model_v1';
   static const _providerKey = 'atlas_copilot_provider_v1';
 
+  // Response formatting presets selectable from the bottom composer bar.
   static const _writingStyles = [
     (id: 'balanced', label: 'Clarity: Balanced'),
     (id: 'concise', label: 'Clarity: Concise'),
@@ -313,12 +401,14 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
     (id: 'tutor', label: 'Clarity: Step Tutor'),
   ];
 
+  // Text input, filter search, scroll, and native media picker controllers.
   final _inputCtrl = TextEditingController();
   final _actSearchCtrl = TextEditingController();
   final _threadSearchCtrl = TextEditingController();
   final _scrollCtrl = ScrollController();
   final _picker = ImagePicker();
 
+  // Active workspace tab, selected AI model/provider, BYOK key, and request flags.
   AtlasSidebarSection _section = AtlasSidebarSection.orchestrator;
   String _writingStyle = 'balanced';
   String _selectedProvider = 'system';
@@ -330,15 +420,18 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
   bool _loadingSuggestions = false;
   int _suggestionSeed = 0;
 
+  // Live companion avatar mood and choreographed animation act state.
   MochiMood _mood = MochiMood.happy;
   String? _actId;
   int _actTrigger = 0;
   String _actStatusLabel = '✨ Ready · 56+ Acts';
 
+  // Search/category filter queries for the Acts grid and History list.
   String _actCategory = 'All';
   String _actSearch = '';
   String _threadSearch = '';
 
+  // In-memory conversation thread and persisted workspace collections.
   final List<_CopilotMsg> _messages = [];
   final List<_CopilotAttachment> _pendingAttachments = [];
   List<_CopilotAttachment> _library = [];
@@ -361,12 +454,15 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
       enabled: false,
     ),
   ];
+  // Rolling history of recently played act IDs so consecutive picks stay varied.
   final List<String> _recentActIds = [];
 
+  /// Loads cached state and fetches dynamic starter suggestions on startup.
   @override
   void initState() {
     super.initState();
     _loadPersisted();
+    // Skip network calls under Flutter widget tests to avoid pending timer failures.
     final isTest =
         WidgetsBinding.instance.runtimeType.toString().contains('TestWidgetsFlutterBinding');
     if (!isTest) {
@@ -374,6 +470,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
     }
   }
 
+  /// Restores saved bookmarks, library attachments, routines, folders, and model choice.
   Future<void> _loadPersisted() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -384,6 +481,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
       final savedModel = prefs.getString(_modelKey);
       final savedProv = prefs.getString(_providerKey);
 
+      // Guard against widget disposal while reading SharedPreferences asynchronously.
       if (!mounted) return;
       setState(() {
         if (savedModel != null && savedModel.isNotEmpty) _selectedModelId = savedModel;
@@ -417,9 +515,12 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
               .toList();
         }
       });
-    } catch (_) {}
+    } catch (_) {
+      // Ignore corrupt or incompatible local cache so the screen still boots cleanly.
+    }
   }
 
+  /// Encodes `data` as JSON and saves it under `key` in `SharedPreferences`.
   Future<void> _saveJsonList(String key, List<Map<String, dynamic>> data) async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -427,6 +528,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
     } catch (_) {}
   }
 
+  /// Fetches personalized starter prompts from the backend with short timeouts.
   Future<void> _fetchServerSuggestions({String mode = 'telemetry'}) async {
     setState(() {
       _loadingSuggestions = true;
@@ -434,6 +536,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
     });
     try {
       final dio = ref.read(apiClientProvider);
+      // Use tight timeouts so cold-booting servers do not stall the empty state.
       final res = await dio.get<dynamic>(
         ApiEndpoints.copilotSuggestions,
         queryParameters: {'seed': '$_suggestionSeed', 'mode': mode},
@@ -465,15 +568,18 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
     }
   }
 
+  /// Returns up to 4 starter prompts from server results or live local `academics` telemetry.
   List<_CopilotSuggestion> _buildDynamicStarterSuggestions(
     AcademicsService academics,
     String branch,
     int semester,
     List<String> skills,
   ) {
+    // Prefer AI-generated server suggestions once available.
     if (_serverSuggestions.isNotEmpty) return _serverSuggestions;
 
     final list = <_CopilotSuggestion>[];
+    // Highlight the lowest-attendance subject first to surface urgent risks.
     if (academics.attendance.isNotEmpty) {
       final sorted = [...academics.attendance]
         ..sort((a, b) => a.attendancePct.compareTo(b.attendancePct));
@@ -515,6 +621,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
       );
     }
 
+    // Backfill up to 4 tiles using today's timetable and a rotating user skill.
     final dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
     final today = dayNames[DateTime.now().weekday % 7];
     final skill = skills.isNotEmpty ? skills[_suggestionSeed % skills.length] : branch;
@@ -545,6 +652,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
     return list.take(4).toList();
   }
 
+  /// Adds or removes `msg` from saved bookmarks and persists the updated list.
   void _toggleBookmark(_CopilotMsg msg) {
     final exists = _bookmarks.any((b) => b.id == msg.id);
     setState(() {
@@ -563,6 +671,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
     );
   }
 
+  /// Triggers the avatar animation `id` by incrementing the trigger counter.
   void _triggerAct(String id) {
     setState(() {
       _actId = id;
@@ -570,15 +679,18 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
     });
   }
 
+  /// Picks and plays a context-appropriate avatar act for `text` without immediate repeats.
   AtlasAnimationDef _triggerPromptMatchedAct(String text) {
     final pool = matchAtlasActsForPrompt(text);
     final chosen = pickRandomAtlasAct(pool, _recentActIds);
+    // Keep a rolling window of the last 6 acts so animations stay varied.
     _recentActIds.add(chosen.id);
     if (_recentActIds.length > 6) _recentActIds.removeAt(0);
     _triggerAct(chosen.id);
     return chosen;
   }
 
+  /// Formats live timetable, attendance, task, exam, and notice data into prompt context.
   String _buildAttachedAcademicContext(AcademicsService academics) {
     if (!_attachContext) return '';
     final now = DateTime.now();
@@ -622,6 +734,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
     ].join('\n');
   }
 
+  /// Opens the platform gallery or camera to stage an image or video attachment.
   Future<void> _pickMedia({required bool isVideo, bool fromCamera = false}) async {
     try {
       if (isVideo) {
@@ -643,6 +756,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
         return;
       }
 
+      // Downscale images slightly (`maxWidth: 1280`) to keep base64 uploads fast.
       final XFile? img = await _picker.pickImage(
         source: fromCamera ? ImageSource.camera : ImageSource.gallery,
         maxWidth: 1280,
@@ -663,6 +777,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
       setState(() => _pendingAttachments.add(att));
       _triggerPromptMatchedAct('photo picture');
     } catch (e) {
+      // Fall back gracefully on desktop/web environments lacking native pickers.
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Media picker unavailable on this platform ($e)')),
@@ -670,6 +785,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
     }
   }
 
+  /// Displays a bottom sheet for picking photos, videos, camera shots, or live telemetry.
   void _openAttachSheet() {
     showModalBottomSheet<void>(
       context: context,
@@ -727,11 +843,13 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
     );
   }
 
+  /// Opens a modal sheet to pick the AI provider/model and optional BYOK key.
   void _openModelSelectorSheet() {
     final keyCtrl = TextEditingController(text: _userApiKey);
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      // StatefulBuilder lets ChoiceChips inside the sheet repaint immediately on tap.
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) => SafeArea(
           child: Padding(
@@ -770,6 +888,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
                             _selectedModelId = opt.id;
                             _selectedProvider = opt.provider;
                           });
+                          // Keep parent state synchronized so the AppBar chip updates immediately.
                           setState(() {
                             _selectedModelId = opt.id;
                             _selectedProvider = opt.provider;
@@ -813,6 +932,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
     );
   }
 
+  /// Switches Atlas to listening mood and opens a keyboard voice-dictation sheet.
   void _openVoiceTalkSheet() {
     final dictateCtrl = TextEditingController(text: _inputCtrl.text);
     setState(() => _mood = MochiMood.listening);
@@ -875,6 +995,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
                     onPressed: () {
                       final txt = dictateCtrl.text.trim();
                       Navigator.pop(ctx);
+                      // Dispatch dictated text if present; otherwise return avatar to idle.
                       if (txt.isNotEmpty) {
                         _send(txt);
                       } else {
@@ -893,8 +1014,10 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
     );
   }
 
+  /// Sends the prompt (and any staged attachments) to the AI backend and appends the reply.
   Future<void> _send([String? overrideText]) async {
     final rawText = (overrideText ?? _inputCtrl.text).trim();
+    // Ignore empty submissions and prevent overlapping requests while already sending.
     if ((rawText.isEmpty && _pendingAttachments.isEmpty) || _sending) return;
 
     final text = rawText.isNotEmpty
@@ -902,6 +1025,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
         : 'Analyze these ${_pendingAttachments.length} attached media file(s) clearly.';
 
     if (overrideText == null) _inputCtrl.clear();
+    // Move staged attachments into the persisted Media Library (capped at 24 entries).
     final sentAttachments = List<_CopilotAttachment>.from(_pendingAttachments);
     if (sentAttachments.isNotEmpty) {
       setState(() {
@@ -911,6 +1035,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
       _saveJsonList(_libraryKey, _library.map((a) => a.toStorageJson()).toList());
     }
 
+    // Ensure the user sees the chat canvas when triggering prompts from another sidebar tab.
     if (_section != AtlasSidebarSection.orchestrator) {
       setState(() => _section = AtlasSidebarSection.orchestrator);
     }
@@ -921,8 +1046,10 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
     final nowStr =
         '${DateTime.now().hour.toString().padLeft(2, '0')}:${DateTime.now().minute.toString().padLeft(2, '0')}';
 
+    // Record the prompt in global workspace analytics/history.
     ref.read(workspaceActivityProvider.notifier).recordQuestion(text);
 
+    // Append the user's bubble optimistically and enter the loading state.
     setState(() {
       _messages.add(
         _CopilotMsg(
@@ -946,6 +1073,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
       String? modelUsed;
 
       try {
+        // Send only the first/recent window of 10 turns plus active workspace options.
         final historyPayload = _messages
             .take(10)
             .map((m) => {'role': m.isUser ? 'user' : 'assistant', 'content': m.text})
@@ -967,6 +1095,8 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
           },
         };
 
+        // Call the primary copilot endpoint, retrying once on transient gateway/timeout errors
+        // (common when the backend is waking up from cold sleep).
         Response<dynamic> res;
         try {
           res = await dio.post<dynamic>(
@@ -1001,6 +1131,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
           modelUsed = data['activeModel']?.toString();
         }
       } on DioException catch (e) {
+        // Fallback path: if the newer copilot endpoint returns 404/502/503, try legacy `aiChat`.
         final code = e.response?.statusCode ?? 0;
         if (code == 404 || code == 502 || code == 503) {
           try {
@@ -1054,6 +1185,8 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
       });
     } catch (err) {
       if (!mounted) return;
+      // Offline/cold-boot fallback: answer date queries from the local clock, otherwise
+      // surface a clear status message explaining the HTTP/timeout failure.
       final isDateQuery = RegExp(
         r"\b(today'?s date|current date|what date|what day|today is|time now)\b",
         caseSensitive: false,
@@ -1100,6 +1233,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
         );
       });
     } finally {
+      // Clear the spinner and smoothly scroll the thread to the new reply after layout.
       if (mounted) {
         setState(() => _sending = false);
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1115,6 +1249,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
     }
   }
 
+  /// Copies an assistant reply `m` with its preceding prompt and sources as formatted Markdown.
   void _copyMarkdownExport(_CopilotMsg m, int idx) {
     final prevQuestion = idx > 0 ? _messages[idx - 1].text : 'Atlas AI Insight';
     final md = '# $prevQuestion\n\n> Generated by Atlas AI (${m.activeModel ?? _selectedModelId})\n\n${m.text}${m.citations.isNotEmpty ? '\n\n## Sources\n- ${m.citations.join('\n- ')}' : ''}';
@@ -1127,6 +1262,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
     );
   }
 
+  /// Opens a quick-reference dialog describing companion gestures and upload shortcuts.
   void _showHelpDialog() {
     showDialog<void>(
       context: context,
@@ -1155,6 +1291,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
     );
   }
 
+  /// Disposes all text editing and scroll controllers when the screen unmounts.
   @override
   void dispose() {
     _inputCtrl.dispose();
@@ -1164,13 +1301,16 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
     super.dispose();
   }
 
+  /// Builds the adaptive copilot workspace with desktop sidebar or mobile pill navigation.
   @override
   Widget build(BuildContext context) {
+    // Subscribe to companion config, live academic telemetry, user profile, and prompt history.
     final cfg = ref.watch(mochiConfigProvider);
     final cfgNotifier = ref.read(mochiConfigProvider.notifier);
     final academics = ref.watch(academicsServiceProvider);
     final user = ref.watch(authControllerProvider).value;
     final activity = ref.watch(workspaceActivityProvider);
+    // Responsive breakpoint: >= 900px shows a 248px left sidebar; < 900px uses top pill tabs.
     final isDesktop = MediaQuery.sizeOf(context).width >= 900;
     final isDark = AppColors.isDark(context);
     final bg = AppColors.bg(context);
@@ -1179,6 +1319,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
     final textMain = AppColors.textMain(context);
     final textMuted = AppColors.textMuted(context);
 
+    // Prepare dynamic starter prompts from backend suggestions or local user telemetry.
     final starterSuggestions = _buildDynamicStarterSuggestions(
       academics,
       user?.branch ?? academics.selectedBranch,
@@ -1186,6 +1327,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
       user?.skills ?? const [],
     );
 
+    // Look up the human-readable model label shown in the AppBar and status strip.
     final activeModelLabel = _kModelOptions
         .firstWhere(
           (m) => m.id == _selectedModelId && m.provider == _selectedProvider,
@@ -1193,6 +1335,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
         )
         .label;
 
+    // Navigation entries shared between the desktop sidebar and mobile AppBar pill strip.
     final sidebarItems = [
       (sec: AtlasSidebarSection.orchestrator, icon: Icons.auto_awesome, label: 'Orchestrator', badge: null),
       (sec: AtlasSidebarSection.acts, icon: Icons.theater_comedy_outlined, label: '56+ Acts', badge: '${kAtlasAnimations.length}'),
@@ -1205,9 +1348,11 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
       (sec: AtlasSidebarSection.history, icon: Icons.history_rounded, label: 'History', badge: activity.questions.isEmpty ? null : '${activity.questions.length}'),
     ];
 
+    // Local helper: builds the persistent left sidebar (brand header, tabs, folders, actions).
     Widget buildSidebarList({bool closeDrawer = false}) {
       return Column(
         children: [
+          // Brand header
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 10),
             child: Row(
@@ -1298,6 +1443,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
                   );
                 }),
                 const SizedBox(height: 8),
+                // User-created project folders header with inline creation dialog.
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
@@ -1365,6 +1511,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
             ),
           ),
           Divider(height: 1, color: border),
+          // Sidebar footer actions: quick guide modal and start-fresh thread button.
           Padding(
             padding: const EdgeInsets.all(10),
             child: Row(
@@ -1397,8 +1544,10 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
       );
     }
 
+    // Local helper: builds the active content pane for the chosen sidebar section.
     Widget buildBody() {
       switch (_section) {
+        // Section 1: One-tap scheduled study routines.
         case AtlasSidebarSection.scheduled:
           return ListView(
             padding: const EdgeInsets.all(16),
@@ -1430,6 +1579,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
             ],
           );
 
+        // Section 2: Persisted media and file attachments library.
         case AtlasSidebarSection.library:
           return ListView(
             padding: const EdgeInsets.all(16),
@@ -1483,6 +1633,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
             ],
           );
 
+        // Section 3: Searchable gallery of 56+ choreographed companion acts.
         case AtlasSidebarSection.acts:
           final acts = kAtlasAnimations.where((a) {
             final matchesCat = _actCategory == 'All' || a.category == _actCategory;
@@ -1495,6 +1646,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
 
           return Column(
             children: [
+              // Live companion preview + Surprise Me randomizer button.
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
                 child: Row(
@@ -1581,6 +1733,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
               ),
               const SizedBox(height: 8),
               Expanded(
+                // Responsive grid: 4 columns on desktop (>= 900px), 2 columns on mobile.
                 child: GridView.builder(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
                   gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
@@ -1647,6 +1800,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
             ],
           );
 
+        // Section 4: Companion customization studio (persona, colors, accessories, motion).
         case AtlasSidebarSection.studio:
           return ListView(
             padding: const EdgeInsets.all(16),
@@ -1806,6 +1960,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
             ],
           );
 
+        // Section 5: Live Campus Mind academic telemetry overview.
         case AtlasSidebarSection.campusMind:
           return ListView(
             padding: const EdgeInsets.all(16),
@@ -1855,6 +2010,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
             ],
           );
 
+        // Section 6: Study notes and documents synced from Academics Drive.
         case AtlasSidebarSection.materials:
           return ListView(
             padding: const EdgeInsets.all(16),
@@ -1898,6 +2054,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
             ],
           );
 
+        // Section 7: Saved Markdown answers bookmarked by the user.
         case AtlasSidebarSection.bookmarks:
           return ListView(
             padding: const EdgeInsets.all(16),
@@ -1947,6 +2104,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
             ],
           );
 
+        // Section 8: Searchable history of past user prompts.
         case AtlasSidebarSection.history:
           final qFilter = _threadSearch.trim().toLowerCase();
           final items = activity.questions
@@ -1999,6 +2157,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
             ],
           );
 
+        // Section 9: Main multimodal AI chat canvas, hero avatar, and prompt composer.
         case AtlasSidebarSection.orchestrator:
           return Stack(
             children: [
@@ -2089,6 +2248,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
 
                   Expanded(
                     child: _messages.isEmpty
+                        // Empty state: hero avatar, greeting, and refreshable starter prompt tiles.
                         ? Center(
                             child: SingleChildScrollView(
                               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
@@ -2197,6 +2357,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
                                     const SizedBox(height: 10),
                                     LayoutBuilder(
                                       builder: (ctx, box) {
+                                        // Use two starter columns when available width is >= 540px.
                                         final twoCols = box.maxWidth >= 540;
                                         final tileWidth = twoCols
                                             ? (box.maxWidth - 10) / 2
@@ -2289,6 +2450,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
                               ),
                             ),
                           )
+                        // Active conversation thread (plus a trailing loading row while `_sending`).
                         : Center(
                             child: ConstrainedBox(
                               constraints: const BoxConstraints(maxWidth: 740),
@@ -2297,6 +2459,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
                                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                                 itemCount: _messages.length + (_sending ? 1 : 0),
                                 itemBuilder: (_, idx) {
+                                  // Extra final slot displays the live thinking indicator.
                                   if (idx == _messages.length) {
                                     return Padding(
                                       padding: const EdgeInsets.symmetric(vertical: 8),
@@ -2317,6 +2480,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
                                   final m = _messages[idx];
                                   final isBookmarked = _bookmarks.any((b) => b.id == m.id);
                                   final isLatest = idx == _messages.length - 1;
+                                  // Align student prompts to the right and Atlas replies to the left.
                                   return Align(
                                     alignment:
                                         m.isUser ? Alignment.centerRight : Alignment.centerLeft,
@@ -2332,6 +2496,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
                                       child: Column(
                                         crossAxisAlignment: CrossAxisAlignment.start,
                                         children: [
+                                          // User bubble: optional attachment previews followed by prompt text.
                                           if (m.isUser) ...[
                                             if (m.attachments.isNotEmpty) ...[
                                               Wrap(
@@ -2365,6 +2530,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
                                                 color: Colors.white,
                                               ),
                                             ),
+                                          // Assistant bubble: rich Markdown body, source pills, actions, and follow-ups.
                                           ] else ...[
                                             AtlasMarkdownView(
                                               content: m.text,
@@ -2375,6 +2541,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
                                             ),
                                             if (m.citations.isNotEmpty) ...[
                                               const SizedBox(height: 10),
+                                              // Citation pills returned by the backend.
                                               Wrap(
                                                 spacing: 6,
                                                 runSpacing: 6,
@@ -2401,6 +2568,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
                                               ),
                                             ],
                                             const SizedBox(height: 10),
+                                            // Reply action bar: copy plain text, export .md, retry, bookmark, model tag.
                                             Wrap(
                                               spacing: 10,
                                               runSpacing: 4,
@@ -2486,6 +2654,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
                                                   ),
                                               ],
                                             ),
+                                            // Clickable follow-up prompts displayed only on the latest reply.
                                             if (isLatest && m.followUps.isNotEmpty) ...[
                                               const SizedBox(height: 10),
                                               Wrap(
@@ -2537,6 +2706,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
                           mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
+                            // Staged attachment chips that can be removed before sending.
                             if (_pendingAttachments.isNotEmpty) ...[
                               SingleChildScrollView(
                                 scrollDirection: Axis.horizontal,
@@ -2587,6 +2757,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
                                 ),
                               ),
                             ],
+                            // Prompt option bar: campus telemetry toggle, citations toggle, and writing style.
                             SingleChildScrollView(
                               scrollDirection: Axis.horizontal,
                               child: Row(
@@ -2647,6 +2818,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
                               ),
                             ),
                             const SizedBox(height: 8),
+                            // Capsule prompt bar: attachment sheet (+), text input, voice dictation, and send.
                             Container(
                               padding: const EdgeInsets.fromLTRB(6, 5, 6, 5),
                               decoration: BoxDecoration(
@@ -2737,6 +2909,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
 
     final titleLabel = sidebarItems.firstWhere((e) => e.sec == _section).label;
     final screenW = MediaQuery.sizeOf(context).width;
+    // Narrow viewports (< 600px) condense the AppBar title and model chip into an icon.
     final isCompactBar = screenW < 600;
 
     return Scaffold(
@@ -2773,6 +2946,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
             ),
           ],
         ),
+        // Actions adapt to narrow screens and include a close button when displayed modally.
         actions: [
           if (isCompactBar)
             IconButton(
@@ -2818,6 +2992,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
               onPressed: () => Navigator.pop(context),
             ),
         ],
+        // On mobile/tablet (< 900px), render workspace tabs as scrollable AppBar pills.
         bottom: isDesktop
             ? null
             : PreferredSize(
@@ -2910,6 +3085,7 @@ class _AtlasCopilotScreenState extends ConsumerState<AtlasCopilotScreen> {
                 ),
               ),
       ),
+      // Responsive shell: 248px fixed sidebar + body on desktop (>= 900px), full-width body on mobile.
       body: isDesktop
           ? Row(
               children: [

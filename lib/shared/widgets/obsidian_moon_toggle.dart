@@ -1,3 +1,12 @@
+// ============================================================================
+// obsidian_moon_toggle.dart
+// Purpose: Animated 3D liquid-chrome to glowing-obsidian crescent moon switch
+//   for toggling light and dark themes.
+// Role in app: Shared theme switch in `shared/widgets/` connected to
+//   `appThemeProvider` (or controlled via `checked`/`onChanged`) on both
+//   desktop navigation bars and mobile settings/headers.
+// ============================================================================
+
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,6 +15,7 @@ import 'package:campus_mobile/core/theme/app_theme.dart';
 /// 3D Brushed Liquid-Chrome <-> Depressed Obsidian Crescent Pill Toggle
 /// Matches the Obsidian Chrome Toggle Studio visual spec across Desktop & Mobile.
 class ObsidianMoonToggle extends ConsumerStatefulWidget {
+  /// Creates an `ObsidianMoonToggle`.
   const ObsidianMoonToggle({
     super.key,
     this.width = 76,
@@ -13,20 +23,28 @@ class ObsidianMoonToggle extends ConsumerStatefulWidget {
     this.onChanged,
   });
 
+  /// Horizontal width of the toggle; height is derived from the studio aspect ratio.
   final double width;
+
+  /// Optional controlled value; when `null`, reads directly from `appThemeProvider`.
   final bool? checked;
+
+  /// Optional callback when tapped; when `null`, toggles `appThemeProvider`.
   final ValueChanged<bool>? onChanged;
 
+  /// Creates the state managing the chrome-to-obsidian transition animation.
   @override
   ConsumerState<ObsidianMoonToggle> createState() =>
       _ObsidianMoonToggleState();
 }
 
+/// State driving the spring-press and crescent glow `AnimationController`.
 class _ObsidianMoonToggleState extends ConsumerState<ObsidianMoonToggle>
     with SingleTickerProviderStateMixin {
   late AnimationController _ctrl;
   bool _igniteFlash = false;
 
+  /// Initializes the 520ms transition animation controller.
   @override
   void initState() {
     super.initState();
@@ -36,6 +54,7 @@ class _ObsidianMoonToggleState extends ConsumerState<ObsidianMoonToggle>
     );
   }
 
+  /// Animates smoothly whenever a controlled `checked` prop flips externally.
   @override
   void didUpdateWidget(covariant ObsidianMoonToggle oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -46,6 +65,8 @@ class _ObsidianMoonToggleState extends ConsumerState<ObsidianMoonToggle>
     }
   }
 
+  /// Runs or snaps the transition animation according to theme speed and
+  /// accessibility reduced-motion settings.
   void _runTransition(bool toDark) {
     final disableAnimations =
         MediaQuery.maybeOf(context)?.disableAnimations ?? false;
@@ -54,6 +75,7 @@ class _ObsidianMoonToggleState extends ConsumerState<ObsidianMoonToggle>
         ? Duration.zero
         : Duration(milliseconds: (420 / speed).round());
     setState(() => _igniteFlash = toDark);
+    // Jump straight to target state when reduced motion is enabled.
     if (disableAnimations) {
       _ctrl.value = toDark ? 1.0 : 0.0;
       return;
@@ -65,17 +87,21 @@ class _ObsidianMoonToggleState extends ConsumerState<ObsidianMoonToggle>
     }
   }
 
+  /// Disposes the underlying `AnimationController`.
   @override
   void dispose() {
     _ctrl.dispose();
     super.dispose();
   }
 
+  /// Builds the accessible gesture target and hardware-isolated `CustomPaint`.
   @override
   Widget build(BuildContext context) {
+    // Watch theme configuration so accent color, speed, and dark state stay synced.
     final themeCfg = ref.watch(appThemeProvider);
     final isDark = widget.checked ?? themeCfg.isDark;
 
+    // Snap controller progress when idle and out of sync (for example, on first build).
     if (!_ctrl.isAnimating) {
       final target = isDark ? 1.0 : 0.0;
       if ((_ctrl.value - target).abs() > 0.01) {
@@ -83,6 +109,7 @@ class _ObsidianMoonToggleState extends ConsumerState<ObsidianMoonToggle>
       }
     }
 
+    // Choose either the full 560x360 studio stage or compact 316x176 pill bounds.
     final height = themeCfg.studioBackdrop
         ? widget.width * (360 / 560)
         : widget.width * (176 / 316);
@@ -123,7 +150,9 @@ class _ObsidianMoonToggleState extends ConsumerState<ObsidianMoonToggle>
   }
 }
 
+/// CustomPainter rendering the brushed-chrome pill, obsidian socket, and glowing moon.
 class _ObsidianMoonPainter extends CustomPainter {
+  /// Creates an `_ObsidianMoonPainter` at a given transition `progress`.
   _ObsidianMoonPainter({
     required this.progress,
     required this.accent,
@@ -136,8 +165,10 @@ class _ObsidianMoonPainter extends CustomPainter {
   final bool studioBackdrop;
   final bool igniteFlash;
 
+  /// Paints the optional studio backdrop, recessed socket, pill body, and moon.
   @override
   void paint(Canvas canvas, Size size) {
+    // Scale from virtual 560x360 studio coordinates (or crop tightly to pill).
     final double sx;
     final double sy;
     if (studioBackdrop) {
@@ -155,6 +186,7 @@ class _ObsidianMoonPainter extends CustomPainter {
 
     final glowColor = Color(accent.glow.toARGB32() | 0xFF000000);
 
+    // Optional studio stage card crossfading between brushed silver and dark obsidian.
     if (studioBackdrop) {
       final bgRect = const Rect.fromLTWH(0, 0, 560, 360);
       final lightBg = Paint()
@@ -380,6 +412,7 @@ class _ObsidianMoonPainter extends CustomPainter {
     canvas.restore();
   }
 
+  /// Repaints whenever animation progress, accent color, or backdrop mode changes.
   @override
   bool shouldRepaint(covariant _ObsidianMoonPainter oldDelegate) =>
       oldDelegate.progress != progress ||

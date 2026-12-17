@@ -1,3 +1,12 @@
+// ============================================================================
+// rich_media_sheets.dart
+// Purpose: Attachment bottom sheets, creation dialogs, and rich chat card UIs.
+// Role in app: Used by the chat composer to pick/upload media, documents,
+//              locations, contacts, polls, and stickers, and by chat message
+//              bubbles to render rich cards (GIF, sticker, location, contact,
+//              poll, payment request, and event).
+// ============================================================================
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -12,6 +21,11 @@ import '../../data/services/chat_service.dart';
 import 'campus_map_viewer_screen.dart';
 import 'commerce_event_widgets.dart';
 
+/// Opens the "Share to Northstar Circle" modal bottom sheet with all attachment options.
+///
+/// Uses `chat` to upload files or send rich messages, toggles `setUploading` during
+/// file transfers, optionally attaches `replyToId`, and calls `onSentClearReply`
+/// once a message is sent.
 Future<void> showAttachmentTraySheet({
   required BuildContext context,
   required ChatService chat,
@@ -37,6 +51,7 @@ Future<void> showAttachmentTraySheet({
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // Drag handle indicator at the top of the bottom sheet.
               Center(
                 child: Container(
                   width: 40,
@@ -55,6 +70,7 @@ Future<void> showAttachmentTraySheet({
               const SizedBox(height: 14),
               LayoutBuilder(
                 builder: (ctx, box) {
+                  // Responsive breakpoint: 5 columns on wide screens (>= 500px), 4 on narrow phones.
                   final cols = box.maxWidth >= 500 ? 5 : 4;
                   final tileWidth =
                       (box.maxWidth - (cols - 1) * 10) / cols;
@@ -62,6 +78,7 @@ Future<void> showAttachmentTraySheet({
                     spacing: 10,
                     runSpacing: 14,
                     children: [
+                      // Media and file attachments (Gallery, Camera, Document).
                       SizedBox(
                         width: tileWidth,
                         child: _TrayOption(
@@ -116,6 +133,7 @@ Future<void> showAttachmentTraySheet({
                           },
                         ),
                       ),
+                      // Campus sharing actions (Location, Contact, Poll).
                       SizedBox(
                         width: tileWidth,
                         child: _TrayOption(
@@ -162,6 +180,7 @@ Future<void> showAttachmentTraySheet({
                           },
                         ),
                       ),
+                      // Commerce, events, and custom sticker options.
                       SizedBox(
                         width: tileWidth,
                         child: _TrayOption(
@@ -219,12 +238,21 @@ Future<void> showAttachmentTraySheet({
   );
 }
 
+/// Circular icon tile with a label shown inside the attachment tray grid.
 class _TrayOption extends StatelessWidget {
+  /// Icon rendered inside the circular colored badge.
   final IconData icon;
+
+  /// Short single-line caption displayed beneath the badge.
   final String label;
+
+  /// Background fill color of the circular icon badge.
   final Color color;
+
+  /// Callback invoked when the user taps this attachment option.
   final VoidCallback onTap;
 
+  /// Creates an attachment tray option tile.
   const _TrayOption({
     required this.icon,
     required this.label,
@@ -232,6 +260,7 @@ class _TrayOption extends StatelessWidget {
     required this.onTap,
   });
 
+  /// Builds the circular icon badge stacked above its truncated label.
   @override
   Widget build(BuildContext context) {
     return InkWell(
@@ -259,6 +288,7 @@ class _TrayOption extends StatelessWidget {
   }
 }
 
+/// Asks the user to choose Photo or Video, picks from the gallery, and uploads it.
 Future<void> _pickAndUploadGallery({
   required BuildContext context,
   required ChatService chat,
@@ -266,6 +296,7 @@ Future<void> _pickAndUploadGallery({
   String? replyToId,
   VoidCallback? onSentClearReply,
 }) async {
+  // Prompt the user to choose between picking a still image or a video clip.
   final kind = await showDialog<String>(
     context: context,
     builder: (ctx) => AlertDialog(
@@ -288,6 +319,7 @@ Future<void> _pickAndUploadGallery({
   );
   if (kind == null || !context.mounted) return;
   try {
+    // Open the device gallery picker (compressing photos to 85% JPEG quality).
     final picker = ImagePicker();
     final XFile? picked = kind == 'video'
         ? await picker.pickVideo(source: ImageSource.gallery)
@@ -295,6 +327,7 @@ Future<void> _pickAndUploadGallery({
     if (picked == null) return;
     final bytes = await picked.readAsBytes();
     if (!context.mounted) return;
+    // Toggle uploading state and send the file bytes with an explicit media type.
     setUploading(true);
     final err = await chat.uploadAndSendAttachment(
       bytes: bytes,
@@ -311,6 +344,7 @@ Future<void> _pickAndUploadGallery({
       onSentClearReply?.call();
     }
   } catch (e) {
+    // Show a fallback SnackBar if gallery access or reading the file fails.
     if (context.mounted) {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text('Could not pick media: $e')));
@@ -320,6 +354,7 @@ Future<void> _pickAndUploadGallery({
   }
 }
 
+/// Opens a bottom sheet letting the user pick Rear/Front camera and take a photo or video.
 Future<void> showCameraOptionsSheet({
   required BuildContext context,
   required ChatService chat,
@@ -327,6 +362,7 @@ Future<void> showCameraOptionsSheet({
   String? replyToId,
   VoidCallback? onSentClearReply,
 }) async {
+  // Default to the rear camera; updated locally inside the StatefulBuilder.
   CameraDevice device = CameraDevice.rear;
   await showModalBottomSheet<void>(
     context: context,
@@ -347,6 +383,7 @@ Future<void> showCameraOptionsSheet({
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 12),
+              // Camera lens selector (Back vs. Front).
               SegmentedButton<CameraDevice>(
                 segments: const [
                   ButtonSegment(
@@ -365,6 +402,7 @@ Future<void> showCameraOptionsSheet({
                     setModalState(() => device = s.first),
               ),
               const SizedBox(height: 16),
+              // Capture actions: still photo (outlined) or video recording (filled).
               Row(
                 children: [
                   Expanded(
@@ -414,6 +452,7 @@ Future<void> showCameraOptionsSheet({
   );
 }
 
+/// Captures a photo or up to 2-minute video from `device` and uploads it to `chat`.
 Future<void> _captureFromCamera({
   required BuildContext context,
   required ChatService chat,
@@ -424,6 +463,7 @@ Future<void> _captureFromCamera({
   VoidCallback? onSentClearReply,
 }) async {
   try {
+    // Launch the native camera UI for photo or capped 2-minute video capture.
     final picker = ImagePicker();
     final XFile? captured = isVideo
         ? await picker.pickVideo(
@@ -439,6 +479,7 @@ Future<void> _captureFromCamera({
     if (captured == null) return;
     final bytes = await captured.readAsBytes();
     if (!context.mounted) return;
+    // Upload the captured media bytes and surface any error in a SnackBar.
     setUploading(true);
     final err = await chat.uploadAndSendAttachment(
       bytes: bytes,
@@ -456,6 +497,7 @@ Future<void> _captureFromCamera({
       onSentClearReply?.call();
     }
   } catch (e) {
+    // Show a fallback SnackBar if the camera is unavailable or fails.
     if (context.mounted) {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text('Camera unavailable: $e')));
@@ -465,6 +507,7 @@ Future<void> _captureFromCamera({
   }
 }
 
+/// Opens a dialog to upload a local device file or send an external document link.
 Future<void> _showDocumentSheet({
   required BuildContext context,
   required ChatService chat,
@@ -491,6 +534,7 @@ Future<void> _showDocumentSheet({
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              // Option 1: Pick a file from device storage and upload its bytes.
               FilledButton.icon(
                 style: FilledButton.styleFrom(
                   backgroundColor: const Color(0xFF7C3AED),
@@ -557,6 +601,7 @@ Future<void> _showDocumentSheet({
                 ),
               ),
               const SizedBox(height: 14),
+              // Divider separating device upload from the manual link fallback.
               Row(
                 children: [
                   Expanded(child: Divider(color: AppColors.cardBorder(ctx))),
@@ -604,6 +649,7 @@ Future<void> _showDocumentSheet({
             onPressed: uploadingFile
                 ? null
                 : () async {
+                    // Send a FILE message with the entered title and optional URL.
                     final name = titleCtrl.text.trim();
                     final url = linkCtrl.text.trim();
                     if (name.isEmpty) return;
@@ -624,10 +670,15 @@ Future<void> _showDocumentSheet({
       ),
     ),
   );
+  // Dispose dialog controllers after the modal closes.
   titleCtrl.dispose();
   linkCtrl.dispose();
 }
 
+/// Opens a sheet to pick a GPS/landmark/coordinate pin and send it to chats or peers.
+///
+/// Supports `preselectedUsers` when launched from a contact/directory flow and
+/// `initialLocation` when forwarding or re-sharing an existing location card.
 Future<void> showLocationShareSheet({
   required BuildContext context,
   required ChatService chat,
@@ -636,6 +687,7 @@ Future<void> showLocationShareSheet({
   List<CircleSearchUserModel> preselectedUsers = const [],
   Map<String, dynamic>? initialLocation,
 }) async {
+  // Default campus landmarks used both as quick presets and offline search fallbacks.
   const presets = [
     (
       label: 'Academic Block A',
@@ -664,6 +716,7 @@ Future<void> showLocationShareSheet({
   ];
 
   final hasActiveChannel = chat.currentChannel != null;
+  // Open directly on the coordinate/link tab when re-sharing an existing pin.
   int modeIndex = initialLocation != null
       ? 2
       : 0; // 0: My, 1: Search, 2: Coords
@@ -720,6 +773,7 @@ Future<void> showLocationShareSheet({
     ),
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setModalState) {
+        // Bootstrap the peer directory once on first build so recipient search is ready.
         if (!usersBootstrapped) {
           usersBootstrapped = true;
           unawaited(
@@ -729,6 +783,7 @@ Future<void> showLocationShareSheet({
           );
         }
 
+        // Helper: records the chosen coordinates and updates all editable pin fields.
         void selectPin({
           required String label,
           required String address,
@@ -752,6 +807,7 @@ Future<void> showLocationShareSheet({
           });
         }
 
+        // Helper: detects live device coordinates and falls back to server IP geolocation.
         Future<void> detectMyLocation() async {
           setModalState(() {
             locating = true;
@@ -759,6 +815,7 @@ Future<void> showLocationShareSheet({
           });
           DeviceLocationFix? fix = await detectDeviceLocation(dio: chat.dio);
           if (fix == null) {
+            // Fall back to server-side IP geolocation when device GPS/OS location is unavailable.
             final serverIp = await chat.detectIpLocation();
             final lat = (serverIp?['lat'] as num?)?.toDouble();
             final lng = (serverIp?['lng'] as num?)?.toDouble();
@@ -782,6 +839,7 @@ Future<void> showLocationShareSheet({
             });
             return;
           }
+          // Best-effort reverse geocode to replace generic coordinates with a readable address.
           var resolvedLabel = fix.suggestedLabel ?? 'My Current Live Location';
           var resolvedAddr = fix.suggestedAddress ?? 'Detected from device';
           final rev = await chat.reverseLocation(fix.lat, fix.lng);
@@ -808,6 +866,7 @@ Future<void> showLocationShareSheet({
           setModalState(() => locating = false);
         }
 
+        // Helper: debounces place search queries and parses pasted coordinates/map URLs first.
         void runPlaceQuery(String q) {
           placeDebounce?.cancel();
           placeDebounce = Timer(const Duration(milliseconds: 280), () async {
@@ -842,6 +901,7 @@ Future<void> showLocationShareSheet({
               if (hits.isNotEmpty) {
                 placeResults = hits;
               } else {
+                // Fall back to filtering preset campus landmarks if remote search yields no matches.
                 final ql = q.trim().toLowerCase();
                 placeResults = [
                   for (final p in presets)
@@ -861,6 +921,7 @@ Future<void> showLocationShareSheet({
           });
         }
 
+        // Allow sending once a valid pin or >= 2-char place query and >= 1 recipient exist.
         final typedSearchPlace = modeIndex == 1 ? placeSearchCtrl.text.trim() : '';
         final hasValidPin =
             selectedLat != null &&
@@ -887,6 +948,7 @@ Future<void> showLocationShareSheet({
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  // Sheet header with pin icon, subtitle, and dismiss button.
                   Row(
                     children: [
                       const Icon(
@@ -928,6 +990,7 @@ Future<void> showLocationShareSheet({
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          // Mode switcher: 0 = GPS/Presets, 1 = Place search, 2 = Coordinates/URL.
                           SegmentedButton<int>(
                             segments: const [
                               ButtonSegment(value: 0, label: Text('My Location')),
@@ -941,6 +1004,7 @@ Future<void> showLocationShareSheet({
                           const SizedBox(height: 12),
 
                   if (modeIndex == 0) ...[
+                    // Mode 0: Current GPS button plus quick campus landmark presets.
                     SizedBox(
                       width: double.infinity,
                       child: FilledButton.icon(
@@ -1009,6 +1073,7 @@ Future<void> showLocationShareSheet({
                       ),
                     ),
                   ] else if (modeIndex == 1) ...[
+                    // Mode 1: Debounced place search field and clickable location results.
                     TextField(
                       controller: placeSearchCtrl,
                       onChanged: runPlaceQuery,
@@ -1080,6 +1145,7 @@ Future<void> showLocationShareSheet({
                         );
                       }),
                   ] else ...[
+                    // Mode 2: Google Maps URL parser and manual latitude/longitude inputs.
                     TextField(
                       controller: manualInputCtrl,
                       onChanged: (val) {
@@ -1176,6 +1242,7 @@ Future<void> showLocationShareSheet({
                     ),
                   ],
 
+                  // Inline error banner for invalid coordinates or failed location lookup.
                   if (statusError != null) ...[
                     const SizedBox(height: 8),
                     Container(
@@ -1196,6 +1263,7 @@ Future<void> showLocationShareSheet({
                     ),
                   ],
 
+                  // Active pin summary card with map preview button and editable title/address.
                   if (selectedLat != null && selectedLng != null) ...[
                     const SizedBox(height: 10),
                     Container(
@@ -1268,6 +1336,7 @@ Future<void> showLocationShareSheet({
                   ],
 
                   const SizedBox(height: 10),
+                  // Recipient selector: current chat, peer search, chips, and directory list.
                   const Text(
                     'Send To (This Chat or Any Person)',
                     style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
@@ -1372,6 +1441,7 @@ Future<void> showLocationShareSheet({
             ),
           ),
                   const SizedBox(height: 10),
+                  // Footer actions: Cancel and Send Location.
                   Row(
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: [
@@ -1406,6 +1476,7 @@ Future<void> showLocationShareSheet({
                                     targetLng != null &&
                                     (targetLat - presets.first.lat).abs() < 0.0002 &&
                                     (targetLng - presets.first.lng).abs() < 0.0002;
+                                // If the user typed a place query without tapping a result, resolve it before sending.
                                 if (typed.length >= 2 &&
                                     (targetLat == null ||
                                         targetLng == null ||
@@ -1452,6 +1523,7 @@ Future<void> showLocationShareSheet({
                                   }
                                 }
 
+                                // Reject invalid or missing coordinates before sending the message.
                                 if (targetLat == null ||
                                     targetLng == null ||
                                     !isValidLatLng(targetLat, targetLng)) {
@@ -1525,6 +1597,7 @@ Future<void> showLocationShareSheet({
     ),
   );
 
+  // Clean up debounce timers and form controllers after the modal closes.
   placeDebounce?.cancel();
   userDebounce?.cancel();
   labelCtrl.dispose();
@@ -1536,12 +1609,14 @@ Future<void> showLocationShareSheet({
   userSearchCtrl.dispose();
 }
 
+/// Opens a searchable peer list sheet and sends the chosen user as a `CONTACT` message.
 Future<void> _showContactSheet({
   required BuildContext context,
   required ChatService chat,
   String? replyToId,
   VoidCallback? onSentClearReply,
 }) async {
+  // Fetch initial directory results before opening the sheet.
   await chat.searchUsers('');
   if (!context.mounted) return;
   final searchCtrl = TextEditingController();
@@ -1574,6 +1649,7 @@ Future<void> _showContactSheet({
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 8),
+              // Live peer search input updating `chat.directoryUsers`.
               TextField(
                 controller: searchCtrl,
                 onChanged: (v) async {
@@ -1587,6 +1663,7 @@ Future<void> _showContactSheet({
                 ),
               ),
               const SizedBox(height: 10),
+              // Empty state or peer list; tapping a peer sends their contact card immediately.
               Expanded(
                 child: chat.directoryUsers.isEmpty
                     ? Center(
@@ -1646,10 +1723,12 @@ Future<void> _showContactSheet({
   searchCtrl.dispose();
 }
 
+/// Opens a bottom sheet to compose and publish a poll in `chat.currentChannel`.
 Future<void> _showPollSheet({
   required BuildContext context,
   required ChatService chat,
 }) async {
+  // A poll can only be posted inside an active channel.
   final channel = chat.currentChannel;
   if (channel == null) return;
   final questionCtrl = TextEditingController();
@@ -1690,6 +1769,7 @@ Future<void> _showPollSheet({
                 ),
               ),
               const SizedBox(height: 10),
+              // Editable poll options (minimum 2, up to 6 via "Add option").
               ...List.generate(optionCtrls.length, (i) {
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 8),
@@ -1743,6 +1823,7 @@ Future<void> _showPollSheet({
                   onPressed: submitting
                       ? null
                       : () async {
+                          // Require a non-empty question and at least two filled options.
                           final q = questionCtrl.text.trim();
                           final opts = optionCtrls
                               .map((c) => c.text.trim())
@@ -1786,6 +1867,7 @@ Future<void> _showPollSheet({
   }
 }
 
+/// Opens a dialog to pick an image, save it as a custom sticker, and send it to `chat`.
 Future<void> showCreateStickerDialog({
   required BuildContext context,
   required ChatService chat,
@@ -1843,6 +1925,7 @@ Future<void> showCreateStickerDialog({
                 : () async {
                     setDialogState(() => saving = true);
                     try {
+                      // Upload image bytes first, register the custom sticker, then send it.
                       final bytes = await chosen!.readAsBytes();
                       setUploading(true);
                       final uploaded = await chat.uploadAttachmentBytes(
@@ -1897,12 +1980,21 @@ Future<void> showCreateStickerDialog({
   labelCtrl.dispose();
 }
 
+/// Renders rich message content cards (payments, events, polls, locations, contacts, stickers, GIFs).
 class RichMessageCardWidget extends StatelessWidget {
+  /// Chat service used to resolve media URLs and handle poll/payment/event actions.
   final ChatService chat;
+
+  /// Chat message whose `messageType` and metadata drive the rendered card.
   final ChatMessageModel msg;
+
+  /// Whether this message was sent by the current user (adjusts bubble contrast).
   final bool isMe;
+
+  /// Optional callback triggered when tapping "Message Peer" on a contact card.
   final VoidCallback? onOpenDirectPeer;
 
+  /// Creates a rich message card widget for `msg`.
   const RichMessageCardWidget({
     super.key,
     required this.chat,
@@ -1911,6 +2003,7 @@ class RichMessageCardWidget extends StatelessWidget {
     this.onOpenDirectPeer,
   });
 
+  /// Returns `true` when this message type replaces plain-text body rendering with a card.
   bool get handlesBodySuppression => const {
     'GIF',
     'STICKER',
@@ -1921,6 +2014,7 @@ class RichMessageCardWidget extends StatelessWidget {
     'EVENT',
   }.contains(msg.messageType.toUpperCase());
 
+  /// Dispatches rendering to the matching rich-card builder based on `msg.messageType`.
   @override
   Widget build(BuildContext context) {
     final type = msg.messageType.toUpperCase();
@@ -1954,6 +2048,7 @@ class RichMessageCardWidget extends StatelessWidget {
     return const SizedBox.shrink();
   }
 
+  /// Builds an inline GIF preview card with a bottom-left `GIF` badge overlay.
   Widget _buildGifCard(BuildContext context, Map<String, dynamic> meta) {
     final url = chat.resolveMediaUrl((meta['url'] as String?) ?? msg.fileUrl);
     if (url == null || url.isEmpty) return const SizedBox.shrink();
@@ -1992,6 +2087,7 @@ class RichMessageCardWidget extends StatelessWidget {
     );
   }
 
+  /// Builds a sticker bubble showing either a network image or an emoji sticker badge.
   Widget _buildStickerCard(BuildContext context, Map<String, dynamic> meta) {
     final imgUrl = chat.resolveMediaUrl(
       (meta['imageUrl'] as String?) ?? msg.fileUrl,
@@ -1999,6 +2095,7 @@ class RichMessageCardWidget extends StatelessWidget {
     final label = (meta['label'] as String?) ?? msg.content;
     final emoji = meta['emoji'] as String?;
 
+    // Render image-based custom stickers directly; otherwise fall back to an emoji card.
     if (imgUrl != null && imgUrl.isNotEmpty) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.center,
@@ -2056,6 +2153,7 @@ class RichMessageCardWidget extends StatelessWidget {
     );
   }
 
+  /// Builds a shared location pin card with optional `LIVE` badge and quick actions.
   Widget _buildLocationCard(BuildContext context, Map<String, dynamic> meta) {
     final lat = (meta['lat'] as num?)?.toDouble() ?? 0.0;
     final lng = (meta['lng'] as num?)?.toDouble() ?? 0.0;
@@ -2166,6 +2264,7 @@ class RichMessageCardWidget extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 8),
+          // Quick actions: open interactive campus map, copy coordinates, or forward pin.
           Row(
             children: [
               Expanded(
@@ -2284,6 +2383,7 @@ class RichMessageCardWidget extends StatelessWidget {
     );
   }
 
+  /// Builds a peer contact card with initials avatar, handle, and optional DM shortcut.
   Widget _buildContactCard(BuildContext context, Map<String, dynamic> meta) {
     final fullName = (meta['fullName'] as String?) ?? msg.content;
     final username = (meta['username'] as String?) ?? '';
@@ -2369,6 +2469,7 @@ class RichMessageCardWidget extends StatelessWidget {
     );
   }
 
+  /// Builds an interactive poll card with live percentages, tap-to-vote, and close controls.
   Widget _buildPollCard(BuildContext context, ChatPollModel poll) {
     return Container(
       width: 256,
@@ -2491,6 +2592,7 @@ class RichMessageCardWidget extends StatelessWidget {
               ),
             );
           }),
+          // Only the poll creator can close an open poll.
           if (!poll.isClosed && msg.senderId == chat.circleMe?.userId)
             Align(
               alignment: Alignment.centerRight,

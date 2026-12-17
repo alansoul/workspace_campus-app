@@ -1,3 +1,14 @@
+// ============================================================================
+// dashboard_shell.dart
+// Purpose: Main authenticated navigation scaffold hosting the Home hub,
+//          mobile Academics tab, Admin Console, Profile view, AI copilot sheet,
+//          and quick-create modal sheet.
+// Role in app: Root shell rendered after sign-in; watches `bottomNavIndexProvider`
+//              and `authControllerProvider` and adapts between mobile
+//              `FloatingPastelDock` + `EdgeSwitcherOverlay` (`width < 900`) and
+//              desktop AppBar navigation (`width >= 900`).
+// ============================================================================
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:campus_mobile/core/constants/app_colors.dart';
@@ -19,14 +30,23 @@ import '../widgets/edge_switcher_overlay.dart';
 import '../widgets/mobile_pastel_home.dart';
 import 'module_screens.dart';
 
+/// Active tab index for the `IndexedStack` inside `DashboardShell`.
+///
+/// Index `0` is always the Home hub; subsequent indices shift dynamically based on
+/// viewport width (mobile adds Academics) and user admin permissions.
 final bottomNavIndexProvider = StateProvider<int>((ref) => 0);
 
+/// Top-level responsive navigation shell for authenticated Campus users.
 class DashboardShell extends ConsumerWidget {
+  /// Creates a `DashboardShell`.
   const DashboardShell({super.key});
 
+  /// Pushes a dedicated full-screen workspace module (`0` Academics, `1` Chat, `2` Freelance)
+  /// and logs the visit in `workspaceActivityProvider`.
   void _navigateToModule(BuildContext context, WidgetRef ref, int index) {
     Widget screen;
     String category;
+    // Map numeric module index to its dedicated route widget and activity category.
     switch (index) {
       case 0:
         screen = const DedicatedAcademicsScreen();
@@ -43,6 +63,7 @@ class DashboardShell extends ConsumerWidget {
         break;
     }
 
+    // Record usage for the dashboard pulse chart before pushing the route.
     ref.read(workspaceActivityProvider.notifier).recordCategoryEvent(category);
 
     Navigator.push(
@@ -51,6 +72,7 @@ class DashboardShell extends ConsumerWidget {
     );
   }
 
+  /// Logs an `'AI'` activity event and opens `MochiCopilotSheet` as a modal bottom sheet.
   void _openAiSheet(BuildContext context, WidgetRef ref) {
     ref.read(workspaceActivityProvider.notifier).recordCategoryEvent('AI');
     showModalBottomSheet(
@@ -61,7 +83,9 @@ class DashboardShell extends ConsumerWidget {
     );
   }
 
+  /// Opens the mobile "Create & Sync" quick-action bottom sheet from the dock center button.
   void _openQuickHubSheet(BuildContext context, WidgetRef ref) {
+    // Read the academics service once outside `build` to supply creation dialogs.
     final academics = ref.read(academicsServiceProvider);
     showModalBottomSheet<void>(
       context: context,
@@ -75,6 +99,7 @@ class DashboardShell extends ConsumerWidget {
           child: Wrap(
             runSpacing: 6,
             children: [
+              // Drag handle indicator for the modal bottom sheet.
               Center(
                 child: Container(
                   width: 40,
@@ -94,6 +119,7 @@ class DashboardShell extends ConsumerWidget {
                   color: AppColors.textMain(ctx),
                 ),
               ),
+              // Close the bottom sheet first (`Navigator.pop`) before opening each dialog or route.
               ListTile(
                 leading: const Icon(Icons.task_alt_rounded),
                 title: const Text('Add Personal Task'),
@@ -149,10 +175,13 @@ class DashboardShell extends ConsumerWidget {
     );
   }
 
+  /// Builds the responsive `Scaffold` wrapped in `EdgeSwitcherOverlay` on mobile.
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Watch active tab index and current user state from Riverpod.
     final bottomIndex = ref.watch(bottomNavIndexProvider);
     final user = ref.watch(authControllerProvider).value;
+    // Allow admin console access when explicitly flagged or assigned an operator/admin role.
     final isAdmin = (user?.isAdminCapable == true) ||
         const [
           'ADMIN',
@@ -161,6 +190,7 @@ class DashboardShell extends ConsumerWidget {
           'FINANCE_OPERATOR',
           'SUPPORT_OPERATOR',
         ].contains(user?.role ?? '');
+    // Responsive breakpoint: >= 900px renders desktop AppBar navigation without the mobile dock.
     final isDesktop = MediaQuery.sizeOf(context).width >= 900;
     final isDark = AppColors.isDark(context);
     final bg = AppColors.bg(context);
@@ -169,6 +199,7 @@ class DashboardShell extends ConsumerWidget {
     final textMain = AppColors.textMain(context);
     final textMuted = AppColors.textMuted(context);
 
+    // Dynamically assemble `IndexedStack` children: Home, mobile-only Academics, optional Admin Console, and Profile.
     final List<Widget> bottomTabs = [
       _HomeHubView(
         onOpenModule: (idx) => _navigateToModule(context, ref, idx),
@@ -188,6 +219,7 @@ class DashboardShell extends ConsumerWidget {
       _ProfileView(user: user),
     ];
 
+    // Mobile bottom dock destinations; index 2 ('Circle') pushes the Chat route instead of switching tabs.
     final dockItems = const [
       DockNavItem(
         icon: Icons.home_outlined,
@@ -211,6 +243,7 @@ class DashboardShell extends ConsumerWidget {
       ),
     ];
 
+    // Map the dynamic `bottomTabs` index back to the 4-item mobile dock selection state.
     final profileTabIdx = bottomTabs.length - 1;
     final activeDockIndex = bottomIndex == 0
         ? 0
@@ -220,12 +253,14 @@ class DashboardShell extends ConsumerWidget {
                 ? 3
                 : 0;
 
+    // Wrap with the right-edge quick-switcher overlay on mobile viewports only.
     return EdgeSwitcherOverlay(
       enabled: !isDesktop,
       onSelectApp: (idx) => _navigateToModule(context, ref, idx),
       onOpenAi: () => _openAiSheet(context, ref),
       child: Scaffold(
         backgroundColor: bg,
+        // Extend body behind the floating bottom dock on mobile so lists scroll smoothly underneath.
         extendBody: !isDesktop,
         appBar: AppBar(
           title: Row(
@@ -251,6 +286,7 @@ class DashboardShell extends ConsumerWidget {
           elevation: 0,
           shape: Border(bottom: BorderSide(color: border)),
           actions: [
+            // Light/dark theme switcher isolated in a `RepaintBoundary` for smooth animation.
             Center(
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 4),
@@ -260,6 +296,7 @@ class DashboardShell extends ConsumerWidget {
               ),
             ),
             const SizedBox(width: 2),
+            // Desktop-only header button to toggle between Home Hub and the Profile view.
             if (isDesktop)
               IconButton(
                 tooltip:
@@ -307,10 +344,12 @@ class DashboardShell extends ConsumerWidget {
             const SizedBox(width: 8),
           ],
         ),
+        // Preserve scroll/state across tab switches; clamp index safely if tabs shrink on resize or role change.
         body: IndexedStack(
           index: bottomIndex.clamp(0, bottomTabs.length - 1),
           children: bottomTabs,
         ),
+        // Show the floating bottom dock on mobile; tapping 'Circle' (`idx == 2`) pushes Chat as a dedicated route.
         bottomNavigationBar: isDesktop
             ? null
             : FloatingPastelDock(
@@ -331,12 +370,22 @@ class DashboardShell extends ConsumerWidget {
   }
 }
 
+/// Responsive Home tab body that switches between `DesktopBentoDashboard`
+/// and `MobilePastelHome` at the `900px` width breakpoint.
 class _HomeHubView extends ConsumerWidget {
+  /// Callback to push a dedicated module route (`0` Academics, `1` Chat, `2` Freelance).
   final ValueChanged<int> onOpenModule;
+
+  /// Callback to open the Mochi/Atlas AI copilot sheet.
   final VoidCallback onOpenAi;
+
+  /// Optional callback for admin users to switch to the Admin Console tab.
   final VoidCallback? onSelectAdmin;
+
+  /// Current authenticated user object (may be null during loading/sign-out).
   final dynamic user;
 
+  /// Creates a `_HomeHubView`.
   const _HomeHubView({
     required this.onOpenModule,
     required this.onOpenAi,
@@ -344,10 +393,12 @@ class _HomeHubView extends ConsumerWidget {
     this.user,
   });
 
+  /// Chooses the desktop bento workspace when `maxWidth >= 900`, otherwise the mobile pastel feed.
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return LayoutBuilder(
       builder: (context, constraints) {
+        // Responsive breakpoint (`width >= 900`): desktop sidebar+bento vs mobile vertical feed.
         if (constraints.maxWidth >= 900) {
           return DesktopBentoDashboard(
             user: user,
@@ -366,11 +417,18 @@ class _HomeHubView extends ConsumerWidget {
   }
 }
 
+/// Profile tab showing the user's academic identity, profile editor dialog,
+/// Mochi appearance settings shortcut, and sign-out action.
 class _ProfileView extends ConsumerWidget {
+  /// Current authenticated user object (renders empty space if null).
   final dynamic user;
+
+  /// Creates a `_ProfileView`.
   const _ProfileView({this.user});
 
+  /// Opens a modal dialog pre-populated with academic profile fields and saves updates via `authControllerProvider`.
   Future<void> _openEditProfileDialog(BuildContext context, WidgetRef ref) async {
+    // Initialize form controllers from existing user attributes with safe fallbacks.
     final nameCtrl = TextEditingController(text: (user.fullName as String?) ?? '');
     final branchCtrl = TextEditingController(text: (user.branch as String?) ?? 'CSE');
     final semCtrl = TextEditingController(
@@ -387,6 +445,7 @@ class _ProfileView extends ConsumerWidget {
 
     await showDialog<void>(
       context: context,
+      // StatefulBuilder scopes loading spinner and validation error updates to the dialog.
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
           backgroundColor: AppColors.card(ctx),
@@ -475,6 +534,7 @@ class _ProfileView extends ConsumerWidget {
                         saving = true;
                         err = null;
                       });
+                      // Parse optional numeric fields safely; invalid values become null and are omitted.
                       final sem = int.tryParse(semCtrl.text.trim());
                       final cgpa = double.tryParse(cgpaCtrl.text.trim());
                       final error = await ref
@@ -492,6 +552,7 @@ class _ProfileView extends ConsumerWidget {
                         'cgpa': ?cgpa,
                         'bio': bioCtrl.text.trim(),
                       });
+                      // Avoid calling Navigator or setDialogState if the dialog was already dismissed.
                       if (!ctx.mounted) return;
                       if (error == null) {
                         Navigator.pop(ctx);
@@ -508,6 +569,7 @@ class _ProfileView extends ConsumerWidget {
         ),
       ),
     );
+    // Dispose all text controllers after the dialog closes to free resources.
     nameCtrl.dispose();
     branchCtrl.dispose();
     semCtrl.dispose();
@@ -517,8 +579,10 @@ class _ProfileView extends ConsumerWidget {
     bioCtrl.dispose();
   }
 
+  /// Builds the profile identity card, appearance settings shortcut, and sign-out button.
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Guard against unauthenticated transitions where `user` may temporarily be null.
     if (user == null) return const SizedBox.shrink();
 
     final isDark = AppColors.isDark(context);
@@ -530,6 +594,7 @@ class _ProfileView extends ConsumerWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 118),
       children: [
+        // Academic identity header card with avatar, role/branch chips, and edit trigger.
         Container(
           padding: const EdgeInsets.all(22),
           decoration: BoxDecoration(
@@ -611,6 +676,7 @@ class _ProfileView extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: 16),
+        // Shortcut card to Mochi AI & visual shader/theme settings.
         Card(
           color: card,
           elevation: 0,
@@ -639,6 +705,7 @@ class _ProfileView extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: 20),
+        // Sign-out action clears session state through `authControllerProvider`.
         OutlinedButton.icon(
           icon: const Icon(Icons.logout),
           label: const Text('Sign Out'),

@@ -1,3 +1,12 @@
+// ============================================================================
+// forgot_password_flow.dart
+// Purpose: Two-step inline password recovery flow (request reset OTP, then
+//          verify code and set a new password).
+// Role in app: Displayed inside the auth screen when the user taps "Forgot
+//              password"; coordinates OTP and reset calls with
+//              `authFlowControllerProvider` and returns via `onCancel`.
+// ============================================================================
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
@@ -9,35 +18,56 @@ import 'password_strength_checklist.dart';
 
 /// Two-step password recovery flow: send reset OTP -> verify code & set password.
 class ForgotPasswordFlow extends ConsumerStatefulWidget {
+  /// Email address pre-filled from the parent sign-in form, if any.
   final String initialEmail;
+
+  /// Callback invoked when the user exits recovery to return to Sign In.
   final VoidCallback onCancel;
 
+  /// Creates a `ForgotPasswordFlow` widget.
   const ForgotPasswordFlow({
     super.key,
     required this.initialEmail,
     required this.onCancel,
   });
 
+  /// Creates the mutable state managing the two-step reset flow.
   @override
   ConsumerState<ForgotPasswordFlow> createState() => _ForgotPasswordFlowState();
 }
 
+/// State for `ForgotPasswordFlow` handling validation, OTP step transition,
+/// password visibility toggles, and submission to `authFlowControllerProvider`.
 class _ForgotPasswordFlowState extends ConsumerState<ForgotPasswordFlow> {
+  /// Controller for the account email input, seeded from `initialEmail`.
   late final TextEditingController _emailController;
+
+  /// Controller for the new password input in step 2.
   final _newPasswordController = TextEditingController();
+
+  /// Controller for confirming the new password in step 2.
   final _confirmPasswordController = TextEditingController();
 
+  /// Tracks whether the reset OTP was sent (`false` = step 1, `true` = step 2).
   bool _codeSent = false;
+
+  /// Current 6-digit OTP string entered by the user in step 2.
   String _otpCode = '';
+
+  /// Whether the new password field hides characters.
   bool _obscureNew = true;
+
+  /// Whether the confirm password field hides characters.
   bool _obscureConfirm = true;
 
+  /// Seeds the email field with `widget.initialEmail` when mounted.
   @override
   void initState() {
     super.initState();
     _emailController = TextEditingController(text: widget.initialEmail);
   }
 
+  /// Disposes all text editing controllers to prevent memory leaks.
   @override
   void dispose() {
     _emailController.dispose();
@@ -46,20 +76,26 @@ class _ForgotPasswordFlowState extends ConsumerState<ForgotPasswordFlow> {
     super.dispose();
   }
 
+  /// Validates the email address and requests a `OtpPurpose.resetPassword` code.
   Future<void> _sendResetCode() async {
+    // Normalize email casing and whitespace before validation and API call.
     final email = _emailController.text.trim().toLowerCase();
     final notifier = ref.read(authFlowControllerProvider.notifier);
 
+    // Basic client-side email check before contacting the backend.
     if (email.isEmpty || !email.contains('@')) {
       notifier.setValidationError('Please enter your registered email address.');
       return;
     }
 
+    // Keep `advanceToVerifyStep: false` so this widget stays mounted and handles
+    // its own transition to step 2 instead of navigating the parent auth screen.
     final ok = await notifier.requestOtp(
       email: email,
       purpose: OtpPurpose.resetPassword,
       advanceToVerifyStep: false,
     );
+    // Advance to the OTP + new-password step only if the request succeeded.
     if (ok && mounted) {
       setState(() {
         _codeSent = true;
@@ -68,12 +104,14 @@ class _ForgotPasswordFlowState extends ConsumerState<ForgotPasswordFlow> {
     }
   }
 
+  /// Validates the OTP and new passwords, then submits the password reset request.
   Future<void> _submitReset() async {
     final notifier = ref.read(authFlowControllerProvider.notifier);
     final email = _emailController.text.trim().toLowerCase();
     final newPassword = _newPasswordController.text;
     final confirmPassword = _confirmPasswordController.text;
 
+    // Guard against incomplete OTP, short password, or mismatched confirmation.
     if (_otpCode.length < 6) {
       notifier.setValidationError('Enter the 6-digit verification code.');
       return;
@@ -94,15 +132,19 @@ class _ForgotPasswordFlowState extends ConsumerState<ForgotPasswordFlow> {
     );
   }
 
+  /// Builds either the email-entry step or the OTP-and-new-password step.
   @override
   Widget build(BuildContext context) {
+    // Watch auth controller loading state to disable controls while requests run.
     final flowState = ref.watch(authFlowControllerProvider);
     final isLoading = flowState.isLoading;
 
+    // Step 1: Collect registered email and request a 6-digit reset code.
     if (!_codeSent) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // Informational callout explaining the recovery flow.
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
@@ -159,6 +201,7 @@ class _ForgotPasswordFlowState extends ConsumerState<ForgotPasswordFlow> {
       );
     }
 
+    // Step 2: Enter the 6-digit code and choose/confirm a new password.
     final email = _emailController.text.trim().toLowerCase();
     final newPass = _newPasswordController.text;
     final confirmPass = _confirmPasswordController.text;
@@ -175,6 +218,7 @@ class _ForgotPasswordFlowState extends ConsumerState<ForgotPasswordFlow> {
           ),
         ),
         const SizedBox(height: 14),
+        // Six-box OTP input; clears old error banners as soon as user edits.
         OtpCodeBoxes(
           value: _otpCode,
           enabled: !isLoading,
@@ -184,11 +228,13 @@ class _ForgotPasswordFlowState extends ConsumerState<ForgotPasswordFlow> {
           },
         ),
         const SizedBox(height: 8),
+        // Cooldown bar allowing the user to request another reset code.
         OtpResendBar(
           isLoading: isLoading,
           onResend: _sendResetCode,
         ),
         const SizedBox(height: 12),
+        // New password input; `setState` updates the live checklist and CTA below.
         FluidTextField(
           controller: _newPasswordController,
           label: 'New password',
@@ -212,6 +258,7 @@ class _ForgotPasswordFlowState extends ConsumerState<ForgotPasswordFlow> {
           ),
         ),
         const SizedBox(height: 12),
+        // Confirm password input; triggers `_submitReset` on keyboard Done.
         FluidTextField(
           controller: _confirmPasswordController,
           label: 'Confirm new password',
@@ -237,11 +284,13 @@ class _ForgotPasswordFlowState extends ConsumerState<ForgotPasswordFlow> {
           ),
         ),
         const SizedBox(height: 12),
+        // Live visual feedback on password length, character mix, and match.
         PasswordStrengthChecklist(
           password: newPass,
           confirmPassword: confirmPass,
         ),
         const SizedBox(height: 18),
+        // Submit button stays disabled until OTP length and password rules pass.
         FluidPrimaryButton(
           label: 'Reset Password & Sign In',
           isLoading: isLoading,

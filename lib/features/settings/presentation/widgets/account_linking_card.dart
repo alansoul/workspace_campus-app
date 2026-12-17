@@ -1,22 +1,39 @@
+// ============================================================================
+// account_linking_card.dart
+// Purpose: Interactive settings card allowing students to verify an official
+//   university email via OTP and link/remove additional Gmail sign-in aliases.
+// Role in app: Embedded inside `MochiSettingsScreen`; reads auth state from
+//   `authControllerProvider` and calls `authApiServiceProvider` endpoints.
+// ============================================================================
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:campus_mobile/core/constants/app_colors.dart';
 import '../../../auth/data/services/auth_api_service.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 
+/// Settings card for verifying a campus identity and managing linked Gmail logins.
+///
+/// Supports two OTP-verified flows: linking an institutional `.edu` email to
+/// unlock university workspace features, and connecting/removing backup Gmails.
 class AccountLinkingCard extends ConsumerStatefulWidget {
+  /// Creates the account linking settings card.
   const AccountLinkingCard({super.key});
 
+  /// Creates the mutable Riverpod state managing OTP inputs and alias lists.
   @override
   ConsumerState<AccountLinkingCard> createState() => _AccountLinkingCardState();
 }
 
+/// State for `AccountLinkingCard`, handling OTP workflows and linked email CRUD.
 class _AccountLinkingCardState extends ConsumerState<AccountLinkingCard> {
+  // Text controllers for campus and backup Gmail addresses and their 6-digit OTPs.
   final _campusEmailController = TextEditingController();
   final _campusOtpController = TextEditingController();
   final _gmailController = TextEditingController();
   final _gmailOtpController = TextEditingController();
 
+  // UI flow flags: active OTP step, in-flight request spinners, and feedback banners.
   bool _campusOtpSent = false;
   bool _campusBusy = false;
   bool _gmailOtpSent = false;
@@ -27,12 +44,15 @@ class _AccountLinkingCardState extends ConsumerState<AccountLinkingCard> {
   String? _primaryEmail;
   List<Map<String, dynamic>> _linkedEmails = const [];
 
+  /// Schedules the initial fetch of linked emails once the widget mounts.
   @override
   void initState() {
     super.initState();
+    // Defer the network call until after initState completes so ref/mounted are ready.
     Future.microtask(_loadLinkedEmails);
   }
 
+  /// Disposes all four text controllers to prevent memory leaks.
   @override
   void dispose() {
     _campusEmailController.dispose();
@@ -42,16 +62,20 @@ class _AccountLinkingCardState extends ConsumerState<AccountLinkingCard> {
     super.dispose();
   }
 
+  /// Fetches the primary email and any linked alias emails from the auth API.
   Future<void> _loadLinkedEmails() async {
+    // Skip fetching when no user session is active.
     final user = ref.read(authControllerProvider).valueOrNull;
     if (user == null) return;
     setState(() => _loadingAliases = true);
     try {
       final res = await ref.read(authApiServiceProvider).listLinkedEmails();
       final rawList = res['linkedEmails'];
+      // Guard against calling setState if the user navigated away mid-request.
       if (!mounted) return;
       setState(() {
         _primaryEmail = res['primaryEmail'] as String?;
+        // Normalize raw JSON maps from the API into typed String-keyed maps.
         _linkedEmails = rawList is List
             ? rawList
                 .whereType<Map>()
@@ -66,6 +90,7 @@ class _AccountLinkingCardState extends ConsumerState<AccountLinkingCard> {
     }
   }
 
+  /// Validates the university email input and requests a 6-digit campus OTP.
   Future<void> _requestCampusOtp() async {
     final email = _campusEmailController.text.trim().toLowerCase();
     if (email.isEmpty || !email.contains('@')) {
@@ -78,6 +103,7 @@ class _AccountLinkingCardState extends ConsumerState<AccountLinkingCard> {
       _statusMessage = null;
     });
     try {
+      // Ask backend to send OTP; handle the case where this email is already linked.
       final res = await ref.read(authApiServiceProvider).requestLinkCampus(email);
       if (!mounted) return;
       if (res['alreadyLinkedToSelf'] == true) {
@@ -90,6 +116,7 @@ class _AccountLinkingCardState extends ConsumerState<AccountLinkingCard> {
             'Verification code sent to $email.';
       });
     } catch (e) {
+      // Surface server or network error message cleanly in the card banner.
       if (!mounted) return;
       setState(() {
         _errorMessage = AuthApiService.extractErrorMessage(
@@ -102,6 +129,7 @@ class _AccountLinkingCardState extends ConsumerState<AccountLinkingCard> {
     }
   }
 
+  /// Submits the 6-digit campus OTP to verify and activate the university email.
   Future<void> _verifyCampusOtp() async {
     final email = _campusEmailController.text.trim().toLowerCase();
     final otp = _campusOtpController.text.trim();
@@ -115,6 +143,7 @@ class _AccountLinkingCardState extends ConsumerState<AccountLinkingCard> {
       _statusMessage = null;
     });
     try {
+      // Verify via AuthController so global user state updates across the app.
       await ref
           .read(authControllerProvider.notifier)
           .verifyLinkCampus(institutionalEmail: email, otp: otp);
@@ -126,6 +155,7 @@ class _AccountLinkingCardState extends ConsumerState<AccountLinkingCard> {
         _statusMessage =
             'Campus email verified and synced! Your university workspace is active.';
       });
+      // Refresh the displayed alias list after linking succeeds.
       await _loadLinkedEmails();
     } catch (e) {
       if (!mounted) return;
@@ -140,6 +170,7 @@ class _AccountLinkingCardState extends ConsumerState<AccountLinkingCard> {
     }
   }
 
+  /// Validates a secondary Gmail address and requests an OTP to link it.
   Future<void> _requestGmailOtp() async {
     final email = _gmailController.text.trim().toLowerCase();
     if (email.isEmpty || !email.contains('@')) {
@@ -176,6 +207,7 @@ class _AccountLinkingCardState extends ConsumerState<AccountLinkingCard> {
     }
   }
 
+  /// Verifies the 6-digit Gmail OTP and adds the address as a connected alias.
   Future<void> _verifyGmailOtp() async {
     final email = _gmailController.text.trim().toLowerCase();
     final otp = _gmailOtpController.text.trim();
@@ -214,6 +246,7 @@ class _AccountLinkingCardState extends ConsumerState<AccountLinkingCard> {
     }
   }
 
+  /// Unlinks a previously connected Gmail alias by its server `id` and refreshes.
   Future<void> _removeAlias(String id) async {
     try {
       await ref.read(authApiServiceProvider).removeLinkedEmail(id);
@@ -229,8 +262,10 @@ class _AccountLinkingCardState extends ConsumerState<AccountLinkingCard> {
     }
   }
 
+  /// Builds the account linking card, or an empty box if the user is signed out.
   @override
   Widget build(BuildContext context) {
+    // Hide the entire card when there is no authenticated user.
     final user = ref.watch(authControllerProvider).valueOrNull;
     if (user == null) return const SizedBox.shrink();
 
@@ -238,6 +273,7 @@ class _AccountLinkingCardState extends ConsumerState<AccountLinkingCard> {
     final border = AppColors.cardBorder(context);
     final textMain = AppColors.textMain(context);
     final textMuted = AppColors.textMuted(context);
+    // A non-empty institutionalEmail means the campus identity is verified.
     final isLinked = user.institutionalEmail != null &&
         user.institutionalEmail!.trim().isNotEmpty;
 
@@ -252,6 +288,7 @@ class _AccountLinkingCardState extends ConsumerState<AccountLinkingCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Card header with verification icon, title, and account-type status pill.
           Row(
             children: [
               const Icon(Icons.verified_user_rounded,
@@ -294,6 +331,7 @@ class _AccountLinkingCardState extends ConsumerState<AccountLinkingCard> {
             'Your university email can link safely with several of your Gmail logins across Web, Mobile, and Desktop — protected by OTP to your university inbox.',
             style: TextStyle(fontSize: 12, color: textMuted),
           ),
+          // Inline error and status feedback banners shown after OTP or API actions.
           if (_errorMessage != null) ...[
             const SizedBox(height: 10),
             Container(
@@ -327,6 +365,7 @@ class _AccountLinkingCardState extends ConsumerState<AccountLinkingCard> {
             ),
           ],
           const SizedBox(height: 12),
+          // Show verified campus details if linked; otherwise show the 2-step email -> OTP form.
           if (isLinked) ...[
             Text(
               'Campus Email: ${user.institutionalEmail}',
@@ -385,6 +424,7 @@ class _AccountLinkingCardState extends ConsumerState<AccountLinkingCard> {
                 ],
               ),
           ],
+          // Section listing primary and secondary sign-in emails with a refresh spinner.
           const Divider(height: 22),
           Row(
             children: [
@@ -409,6 +449,7 @@ class _AccountLinkingCardState extends ConsumerState<AccountLinkingCard> {
             'Primary: ${_primaryEmail ?? user.email}',
             style: TextStyle(fontSize: 11.5, color: textMuted),
           ),
+          // Filter out primary and campus emails so only extra Gmail aliases show delete buttons.
           ..._linkedEmails
               .where((e) =>
                   e['email'] != (_primaryEmail ?? user.email) &&
@@ -437,6 +478,7 @@ class _AccountLinkingCardState extends ConsumerState<AccountLinkingCard> {
                 ),
               ),
           const SizedBox(height: 10),
+          // Two-step form for connecting another Gmail login via OTP verification.
           if (!_gmailOtpSent)
             Row(
               children: [

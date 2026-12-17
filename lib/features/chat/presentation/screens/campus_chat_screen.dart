@@ -1,3 +1,13 @@
+// ============================================================================
+// campus_chat_screen.dart
+// Purpose: Primary responsive chat workspace for Northstar Circle, supporting
+//          channels, direct messages, Spaces, message threads, rich attachments,
+//          voice notes, reactions, and live audio/video calls.
+// Role in app: Consumes `chatServiceProvider` (`ChatService`) and
+//              `authControllerProvider` to switch between a multi-pane desktop
+//              layout (`width >= 900`) and a tabbed mobile layout (`width < 900`).
+// ============================================================================
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -17,49 +27,68 @@ import '../widgets/rich_media_sheets.dart';
 import '../widgets/voice_note_widgets.dart';
 import '../widgets/whatsapp_emoji_picker.dart';
 
+/// Responsive Campus Chat / Northstar Circle screen.
+///
+/// Accepts an optional `initialChannelId` when opened from a dashboard card or
+/// notification deep link so the matching channel or DM opens automatically.
 class CampusChatScreen extends ConsumerStatefulWidget {
+  /// Creates the Campus Chat screen, optionally targeting `initialChannelId`.
   const CampusChatScreen({super.key, this.initialChannelId});
 
+  /// Optional channel or DM identifier to auto-select once rooms finish loading.
   final String? initialChannelId;
 
+  /// Creates the mutable state object that manages layout navigation and composer state.
   @override
   ConsumerState<CampusChatScreen> createState() => _CampusChatScreenState();
 }
 
+/// Manages chat navigation state, message filtering, draft sync, and call overlays.
 class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
+  // Quick-pick emojis rendered along the top of the message action sheet.
   static const _quickReactions = ['👍', '❤️', '😂', '🔥', '🎉', '👏'];
 
+  // Text input controllers for the message composer, thread search, and desktop sidebar filter.
   final TextEditingController _messageController = TextEditingController();
   final TextEditingController _searchController = TextEditingController();
   final TextEditingController _desktopSidebarSearchCtrl =
       TextEditingController();
   final ScrollController _scrollController = ScrollController();
 
+  // Debounce timer for typing indicators and guards to avoid duplicate draft/read updates.
   Timer? _typingStopTimer;
   String? _lastChannelId;
   String? _lastMarkedReadId;
 
+  // Navigation indices across mobile section chips, mobile bottom bar, and desktop rail.
   int _sectionIndex =
       0; // 0: Thread, 1: Channels, 2: Directs, 3: Online, 4: Saved, 5: Spaces, 6: Events, 7: Files, 8: Alerts, 9: Discover, 10: Home, 11: Circle Me, 12: Updates
   int _mobileNavIndex =
       0; // 0: Inbox, 1: Calls, 2: Discover, 3: Search, 4: Profile
   int _desktopNavIndex =
       1; // 0: Home, 1: Messages, 2: Updates, 3: Spaces, 4: Calls, 5: Saved, 6: Events, 7: Discover, 8: Files, 9: Alerts, 10: Search, 11: Circle Me
+  // Tracks whether desktop Spaces view shows an active Space channel instead of the Space Hub.
   bool _desktopSpaceChatOpen = false;
+
+  // UI visibility toggles and transient async state flags.
   bool _showSearch = false;
   bool _showPinnedOnly = false;
   bool _showEmojiStrip = false;
   bool _showVoiceRecorder = false;
   bool _isUploadingAttachment = false;
   bool _appliedInitialChannel = false;
+
+  // Active sidebar filters and composer reply/edit target state.
   String _inboxFilter = 'all';
   String _desktopSidebarQuery = '';
   String _editReplyPrefix = '';
   ChatMessageModel? _replyingTo;
   ChatMessageModel? _editingMessage;
 
+  /// Returns `true` if `ch` matches the active desktop sidebar `_inboxFilter`.
   bool _matchesInboxFilter(ChatChannelModel ch) {
     final archived = ch.userState.isArchived;
+    // Archived conversations only appear when the user explicitly selects the Archived chip.
     if (_inboxFilter == 'archived') return archived;
     if (archived) return false;
     if (_inboxFilter == 'unread') return ch.unreadCount > 0;
@@ -67,6 +96,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
     return true;
   }
 
+  /// Opens a bottom sheet to pin, favorite, mute, or archive `ch`.
   void _openConversationStateSheet(ChatService chat, ChatChannelModel ch) {
     final st = ch.userState;
     showModalBottomSheet<void>(
@@ -118,7 +148,9 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
     );
   }
 
+  /// Opens a bottom sheet letting the user pick and persist a chat wallpaper theme for `ch`.
   void _openWallpaperSheet(ChatService chat, ChatChannelModel ch) {
+    // Tuple format: (themeKey, displayLabel, swatchColor).
     const themes = [
       ('default', 'Default Sand', Color(0xFFEFEAE2)),
       ('midnight', 'Midnight Slate', Color(0xFF1E293B)),
@@ -165,6 +197,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
     );
   }
 
+  /// Schedules auto-selection of `widget.initialChannelId` after the first frame.
   @override
   void initState() {
     super.initState();
@@ -176,6 +209,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
     }
   }
 
+  /// Synchronizes desktop rail, mobile bottom nav, and section chip indices from string targets.
   void _navigateToSectionString(String target) {
     setState(() {
       switch (target) {
@@ -240,6 +274,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
     });
   }
 
+  /// Attempts once to locate and select `channelId` after initial room lists load.
   void _trySelectInitialChannel(String channelId) {
     if (_appliedInitialChannel || !mounted) return;
     final chat = ref.read(chatServiceProvider);
@@ -254,12 +289,14 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
       setState(() {
         _sectionIndex = 0;
         _mobileNavIndex = 0;
+        // Route Space channels to the Spaces rail tab (3) and standard rooms to Messages (1).
         _desktopNavIndex = match.communityId != null ? 3 : 1;
         _desktopSpaceChatOpen = match.communityId != null;
       });
     }
   }
 
+  /// Selects a channel or DM by `channelId` and switches the layout to its thread view.
   void _selectChannelById(String channelId) {
     final chat = ref.read(chatServiceProvider);
     final match = [
@@ -278,6 +315,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
     }
   }
 
+  /// Cancels active timers and releases text editing and scroll controllers.
   @override
   void dispose() {
     _typingStopTimer?.cancel();
@@ -288,11 +326,13 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
     super.dispose();
   }
 
+  /// Saves draft text per channel and broadcasts a debounced typing indicator.
   void _onComposerChanged(ChatService chat, String value) {
     final channelId = chat.currentChannel?.id;
     if (channelId == null) return;
     chat.saveDraft(channelId, value, replyToId: _replyingTo?.id);
     chat.emitTyping(value.trim().isNotEmpty);
+    // Automatically clear the typing status after 2 seconds without further keystrokes.
     _typingStopTimer?.cancel();
     if (value.trim().isNotEmpty) {
       _typingStopTimer = Timer(const Duration(seconds: 2), () {
@@ -301,10 +341,12 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
     }
   }
 
+  /// Submits either an edited message or a new message/reply from the composer.
   void _handleSubmitMessage(ChatService chat) {
     final raw = _messageController.text.trim();
     if (raw.isEmpty) return;
 
+    // When editing a message, preserve any leading reply-tag prefix captured at edit start.
     if (_editingMessage != null) {
       final updatedText = _editReplyPrefix.isNotEmpty
           ? '$_editReplyPrefix$raw'
@@ -318,6 +360,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
       return;
     }
 
+    // Send a new message with optional reply reference, then reset composer UI toggles.
     final replyId = _replyingTo?.id;
     chat.sendMessage(raw, replyToId: replyId);
     setState(() {
@@ -327,6 +370,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
     _messageController.clear();
     _typingStopTimer?.cancel();
 
+    // Scroll to the newest message once the frame lays out the inserted bubble.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scrollController.hasClients) {
         _scrollController.animateTo(
@@ -338,6 +382,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
     });
   }
 
+  /// Starts or joins an audio/video call on `channel`, showing a `SnackBar` on error.
   Future<void> _openStartCall(
     ChatService chat,
     ChatChannelModel? channel, {
@@ -350,6 +395,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
     }
   }
 
+  /// Opens a fullscreen zoomable dialog to preview an image attachment from `resolvedUrl`.
   void _openImagePreviewDialog(
     String resolvedUrl,
     String title,
@@ -390,6 +436,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
     );
   }
 
+  /// Renders an audio player, tappable image thumbnail, or external file card for `msg`.
   Widget _buildMessageAttachment(
     BuildContext context,
     ChatService chat,
@@ -401,6 +448,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
       return const SizedBox.shrink();
     }
 
+    // Detect voice notes and audio clips from message type, file type, or extension.
     final isAudio =
         msg.messageType.toUpperCase() == 'AUDIO' ||
         (msg.fileType ?? '').toUpperCase() == 'AUDIO' ||
@@ -417,6 +465,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
       );
     }
 
+    // Detect image attachments so they render inline with a fullscreen preview tap target.
     final isImage =
         (msg.fileType ?? '').toUpperCase() == 'IMAGE' ||
         RegExp(
@@ -446,6 +495,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                 resolvedUrl,
                 headers: headers.isEmpty ? null : headers,
                 fit: BoxFit.cover,
+                // Show a placeholder spinner while the network image streams in.
                 loadingBuilder: (context, child, progress) {
                   if (progress == null) return child;
                   return Container(
@@ -462,6 +512,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                     ),
                   );
                 },
+                // Fall back to a compact broken-image card if the media request fails.
                 errorBuilder: (context, _, _) => Container(
                   width: 220,
                   padding: const EdgeInsets.all(10),
@@ -504,6 +555,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
       );
     }
 
+    // Fallback for non-media files (PDFs, docs, archives): open via external browser/viewer.
     final openUrl = chat.resolveMediaUrlWithToken(msg.fileUrl) ?? resolvedUrl;
     return Material(
       color: Colors.transparent,
@@ -557,6 +609,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
     );
   }
 
+  /// Shows a dialog to create a new campus channel with inline validation and error handling.
   Future<void> _openCreateChannelDialog(ChatService chat) async {
     final nameCtrl = TextEditingController();
     final descCtrl = TextEditingController();
@@ -619,6 +672,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                         nameCtrl.text,
                         description: descCtrl.text,
                       );
+                      // Guard against async completion after the dialog was dismissed.
                       if (!ctx.mounted) return;
                       if (error == null) {
                         Navigator.of(ctx).pop();
@@ -646,6 +700,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
     descCtrl.dispose();
   }
 
+  /// Shows a dialog to start a direct message by `@username` or campus email.
   Future<void> _openAddFriendDialog(ChatService chat) async {
     final emailCtrl = TextEditingController();
     String? err;
@@ -697,6 +752,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                         err = null;
                       });
                       final error = await chat.startDirectChat(emailCtrl.text);
+                      // Switch to the active thread view once the DM room is created/resolved.
                       if (!ctx.mounted) return;
                       if (error == null) {
                         Navigator.of(ctx).pop();
@@ -723,10 +779,12 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
     emailCtrl.dispose();
   }
 
+  /// Opens a picker listing other DMs and channels to forward `msg` into.
   Future<void> _openForwardDialog(
     ChatService chat,
     ChatMessageModel msg,
   ) async {
+    // Exclude the currently open channel from forward targets.
     final targets = [
       ...chat.directChats,
       ...chat.channels,
@@ -797,6 +855,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
     );
   }
 
+  /// Opens a bottom sheet with quick emoji reactions and message actions for `msg`.
   void _openMessageActions(ChatService chat, ChatMessageModel msg, bool isMe) {
     showModalBottomSheet<void>(
       context: context,
@@ -812,6 +871,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                // Quick-reaction emoji strip across the top of the sheet.
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: _quickReactions.map((emoji) {
@@ -848,6 +908,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                       });
                     },
                   ),
+                // Threaded replies are available in channels (not 1:1 DMs).
                 if (!msg.isDeleted &&
                     chat.currentChannel != null &&
                     !chat.currentChannel!.isDirect)
@@ -871,6 +932,8 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                             )
                             .then((thr) {
                               if (!mounted || thr == null) return;
+                              // On narrow screens, present the thread in a modal bottom sheet;
+                              // wider screens render the inline right-hand ThreadDrawerPanel.
                               if (MediaQuery.of(context).size.width < 960) {
                                 _openMobileThreadSheet(chat, thr);
                               }
@@ -925,6 +988,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                       );
                     },
                   ),
+                // Sender-only edit action: separate any leading reply header into `_editReplyPrefix`.
                 if (isMe && !msg.isDeleted)
                   ListTile(
                     leading: const Icon(Icons.edit_rounded),
@@ -933,6 +997,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                       Navigator.of(ctx).pop();
                       final parsedEdit = parseReplyPayload(msg.content);
                       var replyPrefix = '';
+                      // Preserve the encoded quote marker so editing only touches the reply body.
                       if (msg.content.startsWith('[[reply:') &&
                           parsedEdit.reply != null) {
                         final closeIdx = msg.content.indexOf(']]');
@@ -974,6 +1039,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
     );
   }
 
+  /// Presents `ThreadDrawerPanel` inside a 72%-height bottom sheet for narrow viewports.
   void _openMobileThreadSheet(ChatService chat, ChatThreadModel thread) {
     showModalBottomSheet<void>(
       context: context,
@@ -995,6 +1061,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
     );
   }
 
+  /// Opens `thread` in `ChatService` and opens a bottom sheet if width is under 960px.
   void _openThreadForViewport(ChatService chat, ChatThreadModel thread) {
     unawaited(chat.openThread(thread));
     if (MediaQuery.of(context).size.width < 960) {
@@ -1002,13 +1069,16 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
     }
   }
 
+  /// Builds the responsive chat workspace, syncing drafts/read state and call overlays.
   @override
   Widget build(BuildContext context) {
+    // Watch Riverpod chat and auth state so UI updates on incoming messages or login changes.
     final chat = ref.watch(chatServiceProvider);
     final currentUser = ref.watch(authControllerProvider).valueOrNull;
     final effectiveUserId = currentUser?.id ?? chat.circleMe?.userId;
     final activeChannel = chat.currentChannel;
 
+    // Restore any unsent draft text into the composer when switching channels.
     if (activeChannel != null && activeChannel.id != _lastChannelId) {
       _lastChannelId = activeChannel.id;
       final savedDraft = chat.draftForChannel(activeChannel.id);
@@ -1023,6 +1093,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
       }
     }
 
+    // Mark the newest incoming message from another user as read post-frame (once per ID).
     if (chat.messages.isNotEmpty) {
       final latestIncoming = chat.messages.reversed
           .where((m) => !m.isDeleted && m.senderId != currentUser?.id)
@@ -1035,6 +1106,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
       }
     }
 
+    // Retry deep-link channel selection once rooms finish loading asynchronously.
     final targetChannelId = widget.initialChannelId;
     if (targetChannelId != null &&
         targetChannelId.isNotEmpty &&
@@ -1045,6 +1117,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
       );
     }
 
+    // Apply in-thread pinned filter and keyword search query before rendering messages.
     final query = _searchController.text.trim().toLowerCase();
     final filteredMessages = chat.messages.where((msg) {
       if (_showPinnedOnly && !(msg.isPinned || chat.isPinned(msg.id))) {
@@ -1057,6 +1130,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
 
     return Stack(
       children: [
+        // Responsive breakpoint: desktop multi-pane layout at width >= 900, mobile layout below.
         LayoutBuilder(
           builder: (context, constraints) {
             final isDesktop = constraints.maxWidth >= 900;
@@ -1078,6 +1152,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
             );
           },
         ),
+        // Floating overlays for active call room (expanded) or minimized call dock pill.
         if (chat.focusedCall != null && !chat.isCallMinimized)
           AdaptiveCallOverlay(chat: chat),
         if (chat.focusedCall != null && chat.isCallMinimized)
@@ -1086,8 +1161,10 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
     );
   }
 
+  /// Renders banners for incoming calls and active calls running on another user device.
   Widget _buildCrossDeviceAndIncomingBanner(ChatService chat) {
     final invite = chat.incomingCall;
+    // Filter out remote call sessions already joined on this device.
     final remoteOnly = chat.availableRemoteCalls.where((remote) {
       return !chat.activeCalls.any(
         (local) =>
@@ -1102,6 +1179,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
+        // Incoming call prompt with Decline / Answer actions.
         if (invite != null)
           Container(
             width: double.infinity,
@@ -1145,6 +1223,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
               ],
             ),
           ),
+        // Cross-device call handoff banner allowing Join or Transfer Here.
         if (remoteOnly.isNotEmpty)
           Container(
             width: double.infinity,
@@ -1190,6 +1269,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
     );
   }
 
+  /// Builds the multi-pane desktop workspace (`width >= 900`) with rail, sidebar, thread, and right drawer.
   Widget _buildDesktopScaffold(
     BuildContext context,
     ChatService chat,
@@ -1205,6 +1285,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
       body: SafeArea(
         child: Row(
           children: [
+            // Far-left NavigationRail wrapped in a scroll container so 12 items never overflow short windows.
             LayoutBuilder(
               builder: (context, railConstraints) {
                 return SingleChildScrollView(
@@ -1224,6 +1305,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                         }),
                         labelType: NavigationRailLabelType.all,
                         backgroundColor: AppColors.card(context),
+                        // Top rail controls: back-to-dashboard shortcut and emerald brand mark.
                         leading: Padding(
                           padding: const EdgeInsets.only(top: 10, bottom: 10),
                           child: Column(
@@ -1289,6 +1371,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                             ],
                           ),
                         ),
+                        // Bottom rail presence status chip linking to Circle Me settings (index 11).
                         trailing: Padding(
                           padding: const EdgeInsets.only(top: 8, bottom: 14),
                           child: CirclePresenceChip(
@@ -1371,6 +1454,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
               },
             ),
             VerticalDivider(width: 1, color: AppColors.cardBorder(context)),
+            // Middle sidebar: Inbox channel/DM list (tab 1) or Space channel list (tab 3).
             if (_desktopNavIndex == 1) ...[
               Material(
                 color: AppColors.card(context),
@@ -1446,6 +1530,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                           ),
                         ),
                       ),
+                      // Filter pills (`All`, `Unread`, `Fav`, `Archived`) for the desktop Inbox sidebar.
                       Padding(
                         padding: const EdgeInsets.fromLTRB(10, 4, 10, 4),
                         child: Wrap(
@@ -1500,6 +1585,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                       Expanded(
                         child: Builder(
                           builder: (ctx) {
+                            // Combine active inbox chip filter with the sidebar search query.
                             final q = _desktopSidebarQuery;
                             final visibleChannels = chat.channels
                                 .where(_matchesInboxFilter)
@@ -1682,6 +1768,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
               _buildDesktopSpacesSidebar(context, chat),
               VerticalDivider(width: 1, color: AppColors.cardBorder(context)),
             ],
+            // Main center workspace: renders the selected rail panel or the active chat column.
             Expanded(
               child: _desktopNavIndex == 0
                   ? CircleHomePanel(
@@ -1737,6 +1824,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                     )
                   : _desktopNavIndex == 11
                   ? CircleProfilePrivacyPanel(chat: chat)
+                  // Fallback branch (`_desktopNavIndex == 1` or open Space chat): active room header + thread.
                   : Column(
                       children: [
                         Container(
@@ -1932,6 +2020,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                       ],
                     ),
             ),
+            // Rightmost context pane: open message thread drawer or live Online peers/devices sidebar.
             if ((_desktopNavIndex == 1 ||
                     (_desktopNavIndex == 3 && _desktopSpaceChatOpen)) &&
                 chat.activeThread != null) ...[
@@ -1947,6 +2036,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
             ] else if (_desktopNavIndex == 1 ||
                 (_desktopNavIndex == 3 && _desktopSpaceChatOpen)) ...[
               VerticalDivider(width: 1, color: AppColors.cardBorder(context)),
+              // Default right sidebar showing online peers (tap to DM) and active device count.
               Material(
                 color: AppColors.card(context),
                 child: Container(
@@ -2046,6 +2136,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
     );
   }
 
+  /// Builds the mobile workspace (`width < 900`) with app bar, bottom nav bar, and section chips.
   Widget _buildMobileScaffold(
     BuildContext context,
     ChatService chat,
@@ -2058,6 +2149,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.bg(context),
+      // Compact mobile header showing room title, live connection dot, online count, and quick actions.
       appBar: AppBar(
         backgroundColor: AppColors.card(context),
         foregroundColor: AppColors.textMain(context),
@@ -2180,6 +2272,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
           ),
         ],
       ),
+      // Five-tab primary mobile navigation bar.
       bottomNavigationBar: NavigationBar(
         height: 64,
         selectedIndex: _mobileNavIndex,
@@ -2216,6 +2309,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
           ),
         ],
       ),
+      // Top-level mobile body: switches between Calls, Discover, Search, Profile, or Inbox sections.
       body: _mobileNavIndex == 1
           ? CircleCallsHubPanel(chat: chat)
           : _mobileNavIndex == 2
@@ -2230,6 +2324,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
           ? CircleSearchPanel(chat: chat, onOpenChannelId: _selectChannelById)
           : _mobileNavIndex == 4
           ? CircleProfilePrivacyPanel(chat: chat)
+          // Inbox tab: horizontal section chips, call/error banners, search box, and active section body.
           : Column(
               children: [
                 Container(
@@ -2343,6 +2438,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                       ),
                     ),
                   ),
+                // Surface non-blocking ChatService connection or API errors above the active section.
                 if (chat.errorMessage != null)
                   Container(
                     width: double.infinity,
@@ -2388,11 +2484,13 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
     );
   }
 
+  /// Routes mobile Inbox `_sectionIndex` values (`0..12`) to the matching directory, panel, or thread.
   Widget _buildActiveSection(
     ChatService chat,
     String? currentUserId,
     List<ChatMessageModel> filteredMessages,
   ) {
+    // Section 1: Campus channels directory.
     if (_sectionIndex == 1) {
       return _RoomsDirectory(
         title: 'Campus Channels',
@@ -2410,6 +2508,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
       );
     }
 
+    // Section 2: Direct message conversations directory.
     if (_sectionIndex == 2) {
       return _RoomsDirectory(
         title: 'Direct Messages',
@@ -2426,6 +2525,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
       );
     }
 
+    // Section 3: Live list of online workspace peers with quick-DM buttons.
     if (_sectionIndex == 3) {
       if (chat.onlineMembers.isEmpty) {
         return const Center(
@@ -2502,6 +2602,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
       );
     }
 
+    // Sections 4–12: Circle utility panels (Saved, Spaces, Events, Files, Alerts, Discover, Home, Profile, Updates).
     if (_sectionIndex == 4) {
       return CircleSavedPanel(chat: chat, onOpenChannelId: _selectChannelById);
     }
@@ -2558,9 +2659,11 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
       return CircleUpdatesPanel(chat: chat);
     }
 
+    // Default (Section 0): Active conversation message list and composer.
     return _buildThreadView(chat, currentUserId, filteredMessages);
   }
 
+  /// Formats a message timestamp into `'Today'`, `'Yesterday'`, or `'D/M/YYYY'` for day dividers.
   String _formatDateLabel(DateTime dt) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
@@ -2571,15 +2674,18 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
     return '${dt.day}/${dt.month}/${dt.year}';
   }
 
+  /// Returns `true` when `a` and `b` fall on the same local calendar day.
   bool _isSameCalendarDay(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
 
+  /// Builds the active room view: forum board, voice/stage lounge banner, message list, typing bar, and composer.
   Widget _buildThreadView(
     ChatService chat,
     String? currentUserId,
     List<ChatMessageModel> filteredMessages,
   ) {
     final activeCh = chat.currentChannel;
+    // Forum channels use a dedicated threaded post board instead of linear chat bubbles.
     if (activeCh != null && activeCh.type.toUpperCase() == 'FORUM') {
       return ForumChannelBody(
         chat: chat,
@@ -2595,6 +2701,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
 
     return Column(
       children: [
+        // Show a LiveKit join lounge card at the top of VOICE or STAGE channels.
         if (isVoiceOrStage)
           Container(
             key: const ValueKey('voice-stage-lounge-card'),
@@ -2699,6 +2806,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
             ),
           ),
         Expanded(
+          // Message area tinted by the user's selected wallpaper theme for this channel.
           child: ColoredBox(
             color: chatWallpaperBackground(
               context,
@@ -2755,6 +2863,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                   itemCount:
                       filteredMessages.length + (chat.hasMoreMessages ? 1 : 0),
                   itemBuilder: (context, rawIdx) {
+                    // Index 0 renders the pagination button when older history is available on the server.
                     if (chat.hasMoreMessages && rawIdx == 0) {
                       return Padding(
                         padding: const EdgeInsets.only(bottom: 10),
@@ -2785,6 +2894,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                       );
                     }
 
+                    // Shift raw ListView index by 1 when the "Load older" button occupies index 0.
                     final idx = chat.hasMoreMessages ? rawIdx - 1 : rawIdx;
                     final msg = filteredMessages[idx];
                     final isMe =
@@ -2798,6 +2908,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                           msg.createdAt,
                         );
 
+                    // Render either a deleted-message tombstone or an interactive message bubble.
                     final Widget messageWidget = msg.isDeleted
                         ? Align(
                             alignment: isMe
@@ -2838,6 +2949,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                               ),
                             ),
                           )
+                        // Support both touch long-press and desktop right-click to open message actions.
                         : GestureDetector(
                             onLongPress: () =>
                                 _openMessageActions(chat, msg, isMe),
@@ -2930,6 +3042,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
+                                      // Sender name, Space role badge, and pin indicator above the message content.
                                       if (!isMe || isPinned)
                                         Padding(
                                           padding: const EdgeInsets.only(
@@ -3011,6 +3124,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                                             ],
                                           ),
                                         ),
+                                      // Forwarded label when the message originated in another room.
                                       if (msg.forwardedFromId != null)
                                         Padding(
                                           padding: const EdgeInsets.only(
@@ -3044,6 +3158,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                                             ],
                                           ),
                                         ),
+                                      // Quoted reply preview card (from structured `replyTo` or inline `[[reply:...]]` tag).
                                       if (msg.replyTo != null ||
                                           parsed.reply != null)
                                         Container(
@@ -3115,6 +3230,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                                             ],
                                           ),
                                         ),
+                                      // Interactive cards for rich message types (GIFs, stickers, locations, contacts, polls, payments, events).
                                       if (const {
                                         'GIF',
                                         'STICKER',
@@ -3150,6 +3266,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                                             }
                                           },
                                         ),
+                                      // File/audio/image attachment widget (GIF and STICKER render via RichMessageCardWidget above).
                                       if (msg.fileUrl != null &&
                                           msg.fileUrl!.trim().isNotEmpty &&
                                           !const {'GIF', 'STICKER'}.contains(
@@ -3161,6 +3278,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                                           msg,
                                           isMe,
                                         ),
+                                      // Plain text body (skipped for self-contained rich card message types).
                                       if (parsed.body.trim().isNotEmpty &&
                                           !const {
                                             'GIF',
@@ -3182,6 +3300,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                                           ),
                                         ),
                                       const SizedBox(height: 5),
+                                      // Footer row: bookmark badge, timestamp, edited label, read ticks, and actions trigger.
                                       Row(
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
@@ -3258,6 +3377,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                                           ),
                                         ],
                                       ),
+                                      // Tappable emoji reaction counters clustered below the bubble footer.
                                       if (msg.reactionsSummary.isNotEmpty) ...[
                                         const SizedBox(height: 6),
                                         Wrap(
@@ -3346,6 +3466,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                     if (!showDateChip) {
                       return messageWidget;
                     }
+                    // Prepend a calendar day chip before the first message of each new day.
                     return Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -3380,6 +3501,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                 ),
           ),
         ),
+        // Live typing indicator bar shown above the composer while peers are typing.
         if (typingUsers.isNotEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
@@ -3414,6 +3536,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
     );
   }
 
+  /// Builds the bottom message composer with channel restriction banners, reply/edit preview, emoji/voice trays, and input bar.
   Widget _buildComposer(ChatService chat) {
     final isReadOnly = chat.isChannelReadOnly;
     final slowSec = chat.slowRemainingSeconds;
@@ -3428,6 +3551,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            // Show read-only lock warning or slow-mode cooldown notice when posting is restricted.
             if (isReadOnly || slowSec > 0)
               Container(
                 margin: const EdgeInsets.only(bottom: 8),
@@ -3468,6 +3592,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                   ],
                 ),
               ),
+            // Active reply or edit banner with a dismiss button (clears input if canceling an edit).
             if (_replyingTo != null || _editingMessage != null)
               Container(
                 margin: const EdgeInsets.only(bottom: 8),
@@ -3520,6 +3645,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                   ],
                 ),
               ),
+            // Collapsible emoji, GIF, and sticker picker tray.
             if (_showEmojiStrip)
               WhatsAppEmojiPicker(
                 showRichTabs: true,
@@ -3599,6 +3725,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                   );
                 },
               ),
+            // Collapsible inline voice note recorder bar (hidden in read-only rooms).
             if (_showVoiceRecorder && chat.currentChannel != null && !isReadOnly)
               FlutterVoiceRecorderBar(
                 chat: chat,
@@ -3610,6 +3737,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                   if (mounted) setState(() => _showVoiceRecorder = false);
                 },
               ),
+            // Main composer row: attachment tray, camera, emoji toggle, text field, voice note, and send button.
             Row(
               children: [
                 IconButton(
@@ -3745,6 +3873,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
     );
   }
 
+  /// Parses a 6-digit `#RRGGBB` hex string into a `Color`, falling back to `AppColors.accentEmerald`.
   Color _parseRoleHex(String hex) {
     final clean = hex.replaceFirst('#', '').trim();
     if (clean.length == 6) {
@@ -3754,6 +3883,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
     return AppColors.accentEmerald;
   }
 
+  /// Maps a channel `type` (`VOICE`, `STAGE`, `FORUM`, `ANNOUNCEMENT`, or `TEXT`) to a Material icon.
   IconData _channelTypeIcon(String type) {
     switch (type.toUpperCase()) {
       case 'VOICE':
@@ -3769,6 +3899,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
     }
   }
 
+  /// Builds the desktop Spaces sidebar with a community switcher strip and channel list.
   Widget _buildDesktopSpacesSidebar(BuildContext context, ChatService chat) {
     final detail = chat.selectedCommunity;
     final activeChannelId = chat.currentChannel?.id;
@@ -3813,6 +3944,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
                 ],
               ),
             ),
+            // Horizontal chip bar for switching between joined Spaces/communities.
             if (chat.communities.isNotEmpty)
               SizedBox(
                 height: 36,
@@ -3840,6 +3972,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
               ),
             const SizedBox(height: 8),
             const Divider(height: 1),
+            // Channel list for the selected Space, displaying live voice counts and unread badges.
             Expanded(
               child: detail == null
                   ? const Center(
@@ -3963,6 +4096,7 @@ class _CampusChatScreenState extends ConsumerState<CampusChatScreen> {
   }
 }
 
+/// Pill-shaped selector chip used in the mobile Inbox horizontal section strip.
 class _SectionChip extends StatelessWidget {
   final String label;
   final IconData icon;
@@ -3970,6 +4104,7 @@ class _SectionChip extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
 
+  /// Creates a section chip with `label`, `icon`, selection state, and `onTap` callback.
   const _SectionChip({
     required this.label,
     required this.icon,
@@ -3978,6 +4113,7 @@ class _SectionChip extends StatelessWidget {
     required this.onTap,
   });
 
+  /// Renders the pill chip styled according to its `selected` state.
   @override
   Widget build(BuildContext context) {
     return InkWell(
@@ -4022,6 +4158,7 @@ class _SectionChip extends StatelessWidget {
   }
 }
 
+/// Full-pane mobile directory listing either campus channels or direct message threads.
 class _RoomsDirectory extends StatelessWidget {
   final String title;
   final String emptyText;
@@ -4032,6 +4169,7 @@ class _RoomsDirectory extends StatelessWidget {
   final VoidCallback onAction;
   final ValueChanged<ChatChannelModel> onSelect;
 
+  /// Creates a mobile rooms directory view with a creation CTA and room selection handler.
   const _RoomsDirectory({
     required this.title,
     required this.emptyText,
@@ -4043,6 +4181,7 @@ class _RoomsDirectory extends StatelessWidget {
     required this.onSelect,
   });
 
+  /// Builds the directory header, empty-state placeholder, or list of selectable room tiles.
   @override
   Widget build(BuildContext context) {
     return ListView(

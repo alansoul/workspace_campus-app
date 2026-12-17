@@ -1,11 +1,24 @@
+// ============================================================================
+// freelance_models.dart
+// Purpose: Defines immutable data models, JSON parsers, and metric helpers for
+//          campus gigs, marketplace jobs, proposals, escrow contracts, talent
+//          profiles, wallet balances, and dual-sided analytics.
+// Role in app: Pure data layer consumed by `FreelanceService` and rendered by
+//              mobile and desktop freelance marketplace screens.
+// ============================================================================
+
+/// Represents a student freelancer's bid submitted on a `CampusGigModel` posting.
 class GigProposalModel {
   final String id;
+
+  /// Proposed total bid amount in whole rupees (non-minor units).
   final int bidAmount;
   final String coverLetter;
   final int deliveryDays;
   final String freelancerId;
   final String freelancerName;
 
+  /// Creates an immutable `GigProposalModel` with safe defaults for optional metadata.
   const GigProposalModel({
     required this.id,
     required this.bidAmount,
@@ -15,7 +28,10 @@ class GigProposalModel {
     this.freelancerName = 'Student Peer',
   });
 
+  /// Parses a proposal JSON object returned by the gigs API, falling back to
+  /// `'Student Peer'` when nested freelancer info is absent.
   factory GigProposalModel.fromJson(Map<String, dynamic> json) {
+    // Extract the nested freelancer profile map safely if present.
     final fl = json['freelancer'];
     final name = fl is Map<String, dynamic>
         ? (fl['fullName'] as String?) ?? 'Student Peer'
@@ -31,10 +47,13 @@ class GigProposalModel {
   }
 }
 
+/// Represents a peer-to-peer campus gig listing along with its submitted proposals.
 class CampusGigModel {
   final String id;
   final String title;
   final String description;
+
+  /// Listed gig budget in whole rupees.
   final int budget;
   final String category;
   final String status;
@@ -43,6 +62,7 @@ class CampusGigModel {
   final int proposalCount;
   final List<GigProposalModel> proposals;
 
+  /// Creates an immutable `CampusGigModel`.
   const CampusGigModel({
     required this.id,
     required this.title,
@@ -56,11 +76,15 @@ class CampusGigModel {
     this.proposals = const [],
   });
 
+  /// Deserializes a campus gig JSON payload, safely filtering malformed proposal entries.
   factory CampusGigModel.fromJson(Map<String, dynamic> json) {
+    // Resolve client display name from the nested `client` object when provided.
     final clientMap = json['client'];
     final clientName = clientMap is Map<String, dynamic>
         ? (clientMap['fullName'] as String?) ?? 'Campus Peer'
         : 'Campus Peer';
+
+    // Only parse elements that are JSON maps so unexpected list items do not throw.
     final rawProps = json['proposals'];
     final parsedProps = rawProps is List
         ? rawProps
@@ -83,12 +107,14 @@ class CampusGigModel {
   }
 }
 
+/// Represents an actionable sprint task tracked inside an `EscrowContractModel`.
 class ContractTaskModel {
   final String id;
   final String title;
   final String status;
   final String priority;
 
+  /// Creates an immutable `ContractTaskModel` defaulting to `'TODO'` and `'MEDIUM'`.
   const ContractTaskModel({
     required this.id,
     required this.title,
@@ -96,6 +122,7 @@ class ContractTaskModel {
     this.priority = 'MEDIUM',
   });
 
+  /// Parses a contract sprint task from a JSON map.
   factory ContractTaskModel.fromJson(Map<String, dynamic> json) =>
       ContractTaskModel(
         id: (json['id'] as String?) ?? '',
@@ -105,6 +132,7 @@ class ContractTaskModel {
       );
 }
 
+/// Represents a logged work session attached to an active escrow contract.
 class ContractTimeEntryModel {
   final String id;
   final int durationMinutes;
@@ -112,6 +140,7 @@ class ContractTimeEntryModel {
   final bool isBillable;
   final String startedAt;
 
+  /// Creates an immutable `ContractTimeEntryModel`.
   const ContractTimeEntryModel({
     required this.id,
     required this.durationMinutes,
@@ -120,6 +149,7 @@ class ContractTimeEntryModel {
     this.startedAt = '',
   });
 
+  /// Parses a time-tracking entry from a JSON map.
   factory ContractTimeEntryModel.fromJson(Map<String, dynamic> json) =>
       ContractTimeEntryModel(
         id: (json['id'] as String?) ?? '',
@@ -130,14 +160,18 @@ class ContractTimeEntryModel {
       );
 }
 
+/// Represents a single payment milestone and its deliverables within an escrow contract.
 class EscrowMilestoneModel {
   final String id;
   final String title;
+
+  /// Milestone payout value in whole rupees (converted from `amountMinor` when parsed).
   final int amount;
   final String status;
   final bool isCompleted;
   final List<Map<String, dynamic>> deliverables;
 
+  /// Creates an immutable `EscrowMilestoneModel`.
   const EscrowMilestoneModel({
     required this.id,
     required this.title,
@@ -147,6 +181,7 @@ class EscrowMilestoneModel {
     this.deliverables = const [],
   });
 
+  /// Returns a copy of this milestone with updated completion state, status, or deliverables.
   EscrowMilestoneModel copyWith({
     bool? isCompleted,
     String? status,
@@ -163,6 +198,10 @@ class EscrowMilestoneModel {
   }
 }
 
+/// Represents an escrow-backed contract connecting a client and a freelancer.
+///
+/// Supports both modern multi-milestone marketplace contracts and legacy
+/// two-stage campus gig escrow payloads.
 class EscrowContractModel {
   final String id;
   final String title;
@@ -172,6 +211,8 @@ class EscrowContractModel {
   final String freelancerName;
   final String category;
   final String description;
+
+  /// Total contract value in whole rupees.
   final int totalAmount;
   final String status; // 'FUNDS_HELD' | 'RELEASED' | 'REFUNDED' | 'ACTIVE' | 'COMPLETED'
   final bool isBackedByDb;
@@ -182,6 +223,7 @@ class EscrowContractModel {
   final List<Map<String, dynamic>> disputes;
   final List<Map<String, dynamic>> reviews;
 
+  /// Creates an immutable `EscrowContractModel`.
   const EscrowContractModel({
     required this.id,
     required this.title,
@@ -202,14 +244,19 @@ class EscrowContractModel {
     this.reviews = const [],
   });
 
+  /// Hydrates an `EscrowContractModel` from either the milestone contract API
+  /// shape or the legacy campus-gig escrow shape.
   factory EscrowContractModel.fromApiContract(Map<String, dynamic> json) {
     final rawMilestones = json['milestones'];
+    // Primary path: modern marketplace contracts include an explicit `milestones` array.
     if (rawMilestones is List) {
       final clientMap = (json['client'] as Map<String, dynamic>?) ?? const {};
       final freelancerMap =
           (json['freelancer'] as Map<String, dynamic>?) ?? const {};
       final status = (json['status'] as String?) ?? 'ACTIVE';
       final agreedMinor = (json['agreedPriceMinor'] as num?)?.toInt() ?? 0;
+
+      // Convert each milestone's minor units (paise) to rupees and mark `'SETTLED'` as done.
       final parsedMs = rawMilestones.whereType<Map<String, dynamic>>().map((ms) {
         final msStatus = (ms['status'] as String?) ?? 'CREATED';
         final amountMinor = (ms['amountMinor'] as num?)?.toInt() ?? 0;
@@ -227,6 +274,7 @@ class EscrowContractModel {
         );
       }).toList();
 
+      // Parse nested sprint tasks, logged hours, disputes, and contract reviews.
       final rawTasks = json['tasks'];
       final parsedTasks = rawTasks is List
           ? rawTasks
@@ -276,6 +324,8 @@ class EscrowContractModel {
       );
     }
 
+    // Fallback path: legacy gig escrow records lack milestones, so synthesize a
+    // 50/50 two-stage milestone split from the parent gig and escrow status.
     final gig = (json['gig'] as Map<String, dynamic>?) ?? const {};
     final client = (gig['client'] as Map<String, dynamic>?) ?? const {};
     final status = (json['status'] as String?) ?? 'FUNDS_HELD';
@@ -310,16 +360,20 @@ class EscrowContractModel {
     );
   }
 
+  /// Number of milestones in this contract currently marked as completed.
   int get completedMilestones => milestones.where((m) => m.isCompleted).length;
 
+  /// Whether the contract is fully settled either by status or milestone completion.
   bool get isSettled =>
       status == 'COMPLETED' ||
       status == 'RELEASED' ||
       (milestones.isNotEmpty && completedMilestones == milestones.length);
 
+  /// Fractional completion progress (`0.0` to `1.0`) across contract milestones.
   double get progress =>
       milestones.isEmpty ? 0 : completedMilestones / milestones.length;
 
+  /// Returns a copy of this contract with updated `milestones` and/or `status`.
   EscrowContractModel copyWith({
     List<EscrowMilestoneModel>? milestones,
     String? status,
@@ -338,12 +392,14 @@ class EscrowContractModel {
   }
 }
 
+/// Summary metrics displayed on freelance overview cards and escrow dashboards.
 class FreelanceMetrics {
   final int totalEscrowVolume;
   final int releasedVolume;
   final int openGigsCount;
   final int settledContractsCount;
 
+  /// Creates an immutable `FreelanceMetrics` snapshot.
   const FreelanceMetrics({
     required this.totalEscrowVolume,
     required this.releasedVolume,
@@ -352,6 +408,8 @@ class FreelanceMetrics {
   });
 }
 
+/// Aggregates total escrow volume, released milestone payouts, open gigs, and
+/// settled contract counts from the active `contracts` and `gigs` lists.
 FreelanceMetrics computeFreelanceMetrics(
   List<EscrowContractModel> contracts,
   List<CampusGigModel> gigs,
@@ -360,6 +418,7 @@ FreelanceMetrics computeFreelanceMetrics(
   int released = 0;
   int settled = 0;
 
+  // Sum contract totals, count settled contracts, and accumulate completed milestone payouts.
   for (final contract in contracts) {
     total += contract.totalAmount;
     if (contract.isSettled) settled += 1;
@@ -376,6 +435,7 @@ FreelanceMetrics computeFreelanceMetrics(
   );
 }
 
+/// Represents a structured project brief on the marketplace jobs board.
 class MarketplaceJobModel {
   final String id;
   final String clientId;
@@ -384,7 +444,11 @@ class MarketplaceJobModel {
   final String category;
   final String contractType;
   final String status;
+
+  /// Minimum budget stored in minor currency units (paise).
   final int budgetMinMinor;
+
+  /// Maximum budget stored in minor currency units (paise).
   final int budgetMaxMinor;
   final String currency;
   final String experienceLevel;
@@ -395,6 +459,7 @@ class MarketplaceJobModel {
   final int proposalCount;
   final int? matchScore;
 
+  /// Creates an immutable `MarketplaceJobModel`.
   const MarketplaceJobModel({
     required this.id,
     this.clientId = '',
@@ -415,13 +480,19 @@ class MarketplaceJobModel {
     this.matchScore,
   });
 
+  /// Minimum budget converted from minor units to rounded whole rupees.
   int get budgetMinRupees => (budgetMinMinor / 100).round();
+
+  /// Maximum budget converted from minor units to rounded whole rupees.
   int get budgetMaxRupees => (budgetMaxMinor / 100).round();
 
+  /// Deserializes a marketplace job item, resolving `clientId` from either
+  /// top-level or nested `client` fields and reading optional match scoring.
   factory MarketplaceJobModel.fromJson(Map<String, dynamic> json) {
     final skillsRaw = json['requiredSkills'];
     final matchMap = json['match'];
     final clientMap = json['client'];
+    // Support both flat `clientId` and populated `client.id` response shapes.
     final parsedClientId = (json['clientId'] as String?) ??
         (clientMap is Map<String, dynamic> ? (clientMap['id'] as String?) : null) ??
         '';
@@ -451,10 +522,14 @@ class MarketplaceJobModel {
   }
 }
 
+/// Represents a proposal submitted for a `MarketplaceJobModel`, including
+/// minor-unit bid details and optional match score breakdown.
 class MarketplaceProposalModel {
   final String id;
   final String jobId;
   final String jobTitle;
+
+  /// Proposed bid in minor currency units (paise).
   final int bidAmountMinor;
   final int deliveryDays;
   final String status;
@@ -463,6 +538,7 @@ class MarketplaceProposalModel {
   final int? matchScore;
   final Map<String, num> matchBreakdown;
 
+  /// Creates an immutable `MarketplaceProposalModel`.
   const MarketplaceProposalModel({
     required this.id,
     this.jobId = '',
@@ -476,14 +552,20 @@ class MarketplaceProposalModel {
     this.matchBreakdown = const {},
   });
 
+  /// Bid amount converted from minor units to rounded whole rupees.
   int get bidRupees => (bidAmountMinor / 100).round();
 
+  /// Parses a marketplace proposal JSON payload, normalizing legacy `bidAmount`
+  /// rupee values into minor units when `bidAmountMinor` is absent.
   factory MarketplaceProposalModel.fromJson(Map<String, dynamic> json) {
     final job = json['job'];
     final freelancer = json['freelancer'];
     final match = json['match'];
+    // Prefer `bidAmountMinor`, falling back to legacy rupee `bidAmount * 100`.
     final legacyAmount = (json['bidAmount'] as num?)?.toInt() ?? 0;
     final minor = (json['bidAmountMinor'] as num?)?.toInt() ?? legacyAmount * 100;
+
+    // Extract numeric sub-scores from the optional match breakdown map.
     final breakdown = <String, num>{};
     if (match is Map<String, dynamic> && match['breakdown'] is Map) {
       (match['breakdown'] as Map).forEach((k, v) {
@@ -514,6 +596,7 @@ class MarketplaceProposalModel {
   }
 }
 
+/// Summarizes a freelancer's ledger balance, payout counts, and linked beneficiary account.
 class FinanceBalanceSummary {
   final int availableBalanceMinor;
   final int withdrawnTotalMinor;
@@ -523,6 +606,7 @@ class FinanceBalanceSummary {
   final int providerAccountCount;
   final String? primaryProviderAccountId;
 
+  /// Creates an immutable `FinanceBalanceSummary`.
   const FinanceBalanceSummary({
     this.availableBalanceMinor = 0,
     this.withdrawnTotalMinor = 0,
@@ -533,14 +617,19 @@ class FinanceBalanceSummary {
     this.primaryProviderAccountId,
   });
 
+  /// Available balance in whole rupees (integer division from minor units).
   int get availableRupees => availableBalanceMinor ~/ 100;
+
+  /// Cumulative withdrawn balance in whole rupees (integer division from minor units).
   int get withdrawnRupees => withdrawnTotalMinor ~/ 100;
 
+  /// Parses the `/finance/overview` response into wallet totals and account metadata.
   factory FinanceBalanceSummary.fromOverviewJson(Map<String, dynamic> json) {
     final balances = (json['balances'] as Map<String, dynamic>?) ?? const {};
     final payouts = json['payouts'];
     final invoices = json['invoices'];
     final accounts = json['providerAccounts'];
+    // Select the first linked provider account as the default withdrawal target.
     String? firstAccountId;
     if (accounts is List && accounts.isNotEmpty && accounts.first is Map<String, dynamic>) {
       firstAccountId = (accounts.first as Map<String, dynamic>)['id'] as String?;
@@ -559,6 +648,7 @@ class FinanceBalanceSummary {
   }
 }
 
+/// Represents a public freelancer profile shown in talent discovery and saved shortlists.
 class PublicTalentModel {
   final String id;
   final String userId;
@@ -577,6 +667,7 @@ class PublicTalentModel {
   final String? universityName;
   final String? savedNote;
 
+  /// Creates an immutable `PublicTalentModel`.
   const PublicTalentModel({
     required this.id,
     required this.userId,
@@ -596,12 +687,15 @@ class PublicTalentModel {
     this.savedNote,
   });
 
+  /// Hourly rate in whole rupees (integer division from minor units).
   int get hourlyRupees => hourlyRateMinor ~/ 100;
 
+  /// Parses either a public talent directory entry or a saved shortlist entry.
   factory PublicTalentModel.fromJson(Map<String, dynamic> json) {
     final user = (json['user'] as Map<String, dynamic>?) ?? const {};
     final uni = user['university'];
     final skillsRaw = json['skills'];
+    // Saved talent payloads may return `savedId` and nested `user.id` instead of `id`/`userId`.
     return PublicTalentModel(
       id: (json['id'] as String?) ?? (json['savedId'] as String?) ?? '',
       userId: (json['userId'] as String?) ?? (user['id'] as String?) ?? '',
@@ -625,6 +719,7 @@ class PublicTalentModel {
   }
 }
 
+/// Holds client-side and freelancer-side analytics metrics plus monthly trend data.
 class RoleAnalyticsModel {
   final int jobsPosted;
   final int openJobs;
@@ -644,6 +739,7 @@ class RoleAnalyticsModel {
   final Map<String, int> freelancerMilestoneBreakdown;
   final List<Map<String, dynamic>> monthlySeries;
 
+  /// Creates an immutable `RoleAnalyticsModel` with zeroed defaults.
   const RoleAnalyticsModel({
     this.jobsPosted = 0,
     this.openJobs = 0,
@@ -664,9 +760,12 @@ class RoleAnalyticsModel {
     this.monthlySeries = const [],
   });
 
+  /// Parses nested `client`, `freelancer`, and `monthlySeries` analytics payloads.
   factory RoleAnalyticsModel.fromJson(Map<String, dynamic> json) {
     final c = (json['client'] as Map<String, dynamic>?) ?? const {};
     final f = (json['freelancer'] as Map<String, dynamic>?) ?? const {};
+
+    // Normalizes milestone count breakdowns across funded, submitted, settled, and pending buckets.
     Map<String, int> parseBreakdown(dynamic raw) {
       if (raw is! Map) return const {};
       return {
@@ -677,6 +776,7 @@ class RoleAnalyticsModel {
       };
     }
 
+    // Copy each dynamic map into a typed `Map<String, dynamic>` for chart widgets.
     final rawSeries = json['monthlySeries'] is List
         ? (json['monthlySeries'] as List)
             .whereType<Map>()

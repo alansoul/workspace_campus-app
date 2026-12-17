@@ -1,9 +1,21 @@
+// ============================================================================
+// admin_finance_security_tab.dart
+// Purpose: Manages Finance Operations (payments, escrow refunds, payouts,
+//          webhooks, invoices) and Security & Settings (posture, audit logs,
+//          platform feature flags) inside the Admin Console.
+// Role in app: Rendered by `AdminConsoleView` for sections 6 (Finance Ops) and
+//              7 (Security & Settings), reading state from `AdminService` and
+//              gating sensitive actions by `actorRole`.
+// ============================================================================
+
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../../data/services/admin_service.dart';
 import 'admin_ui_kit.dart';
 
+/// Tab widget combining Finance Operations and Security & Settings sub-tabs.
 class AdminFinanceSecurityTab extends StatefulWidget {
+  /// Creates an `AdminFinanceSecurityTab`.
   const AdminFinanceSecurityTab({
     super.key,
     required this.admin,
@@ -12,20 +24,31 @@ class AdminFinanceSecurityTab extends StatefulWidget {
     this.initialSecurityFocus = false,
   });
 
+  /// Shared admin state service providing finance, audit, and settings data.
   final AdminService admin;
+
+  /// Signed-in administrator role used for finance and staff capability checks.
   final String actorRole;
+
+  /// Callback to display status/error messages in the parent console snackbar.
   final ValueChanged<String> onNotify;
+
+  /// When `true`, opens directly on sub-tab 3 (Security & Audit) instead of 0.
   final bool initialSecurityFocus;
 
+  /// Creates the state managing sub-tab selection and audit/setting editors.
   @override
   State<AdminFinanceSecurityTab> createState() =>
       _AdminFinanceSecurityTabState();
 }
 
+/// Manages active sub-tab switching, audit log filtering, and flag editing.
 class _AdminFinanceSecurityTabState extends State<AdminFinanceSecurityTab> {
   late int _subTab = widget.initialSecurityFocus ? 3 : 0; // 0: Payments/Refunds, 1: Payouts, 2: Webhooks/Invoices, 3: Security/Audit, 4: Settings
+  // Search box controller for querying immutable audit trail entries.
   final _auditSearchCtrl = TextEditingController();
 
+  /// Syncs the active sub-tab when the parent switches between section 6 and 7.
   @override
   void didUpdateWidget(covariant AdminFinanceSecurityTab oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -34,13 +57,16 @@ class _AdminFinanceSecurityTabState extends State<AdminFinanceSecurityTab> {
     }
   }
 
+  /// Disposes the audit log search controller.
   @override
   void dispose() {
     _auditSearchCtrl.dispose();
     super.dispose();
   }
 
+  /// Opens a modal dialog to create or update a platform setting or feature flag.
   Future<void> _openSettingEditor([Map<String, dynamic>? existing]) async {
+    // Pre-populate form controllers when editing an existing flag, or use defaults.
     final keyCtrl = TextEditingController(
       text: (existing?['key'] ?? '').toString(),
     );
@@ -106,6 +132,7 @@ class _AdminFinanceSecurityTabState extends State<AdminFinanceSecurityTab> {
           FilledButton(
             onPressed: () async {
               try {
+                // Validate that the entered value parses as a JSON object map.
                 final decoded = jsonDecode(valCtrl.text.trim());
                 if (decoded is! Map<String, dynamic>) {
                   widget.onNotify('Value must be a JSON object.');
@@ -122,6 +149,7 @@ class _AdminFinanceSecurityTabState extends State<AdminFinanceSecurityTab> {
                 widget.onNotify(err ?? 'Setting saved.');
                 if (ctx.mounted) Navigator.of(ctx).pop();
               } catch (_) {
+                // Surface syntax errors without closing the dialog so the admin can fix it.
                 widget.onNotify('Invalid JSON object syntax.');
               }
             },
@@ -131,22 +159,26 @@ class _AdminFinanceSecurityTabState extends State<AdminFinanceSecurityTab> {
       ),
     );
 
+    // Clean up temporary dialog controllers once the dialog closes.
     keyCtrl.dispose();
     catCtrl.dispose();
     valCtrl.dispose();
     reasonCtrl.dispose();
   }
 
+  /// Builds the sub-tab filter chips and the currently selected panel body.
   @override
   Widget build(BuildContext context) {
     final admin = widget.admin;
     final ink = AdminUiTokens.ink(context);
     final muted = AdminUiTokens.muted(context);
+    // Gate payout/refund operations to authorized finance-adjudication roles.
     final canFinance = AdminService.canAdjudicateFinance(widget.actorRole);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        // Sub-tab selector chips; each selection refreshes its backing endpoints.
         Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -196,6 +228,7 @@ class _AdminFinanceSecurityTabState extends State<AdminFinanceSecurityTab> {
           ],
         ),
         const SizedBox(height: 12),
+        // Guard finance sub-tabs (0-2) when the actor lacks finance adjudication permission.
         if (!canFinance && _subTab <= 2)
           AdminCard(
             child: Text(
@@ -203,6 +236,7 @@ class _AdminFinanceSecurityTabState extends State<AdminFinanceSecurityTab> {
               style: TextStyle(fontSize: 12, color: muted),
             ),
           )
+        // Sub-tab 0: Gateway payments list with escrow refund flow on captured orders.
         else if (_subTab == 0) ...[
           if (admin.adminPayments.isEmpty)
             AdminCard(
@@ -231,6 +265,7 @@ class _AdminFinanceSecurityTabState extends State<AdminFinanceSecurityTab> {
                         ],
                       ),
                     ),
+                    // Only already-captured payments are eligible for an escrow refund.
                     if (st == 'CAPTURED')
                       OutlinedButton(
                         onPressed: () async {
@@ -253,6 +288,7 @@ class _AdminFinanceSecurityTabState extends State<AdminFinanceSecurityTab> {
                 ),
               );
             }),
+        // Sub-tab 1: Payout withdrawal requests with settle or fail-and-reverse actions.
         ] else if (_subTab == 1) ...[
           if (admin.adminPayouts.isEmpty)
             AdminCard(
@@ -279,6 +315,7 @@ class _AdminFinanceSecurityTabState extends State<AdminFinanceSecurityTab> {
                     ),
                     Text('Payout ID: ${po['id'] ?? ''}',
                         style: TextStyle(fontSize: 11, color: muted)),
+                    // Pending/processing payouts await manual bank/UTR settlement or reversal.
                     if (st == 'PENDING' || st == 'PROCESSING') ...[
                       const SizedBox(height: 8),
                       Wrap(
@@ -327,6 +364,7 @@ class _AdminFinanceSecurityTabState extends State<AdminFinanceSecurityTab> {
                 ),
               );
             }),
+        // Sub-tab 2: Recent webhook delivery events and 10% commission invoices.
         ] else if (_subTab == 2) ...[
           Text('Webhook Delivery Events (${admin.adminWebhooks.length})',
               style: TextStyle(fontWeight: FontWeight.w800, color: ink)),
@@ -375,6 +413,7 @@ class _AdminFinanceSecurityTabState extends State<AdminFinanceSecurityTab> {
                   ],
                 ),
               )),
+        // Sub-tab 3: Security posture summary and searchable immutable audit trail.
         ] else if (_subTab == 3) ...[
           AdminCard(
             child: Row(
@@ -450,6 +489,7 @@ class _AdminFinanceSecurityTabState extends State<AdminFinanceSecurityTab> {
                   ],
                 ),
               )),
+        // Sub-tab 4: Platform configuration settings and feature flags (staff-only edits).
         ] else ...[
           if (AdminService.canManageStaff(widget.actorRole))
             Padding(

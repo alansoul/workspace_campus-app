@@ -1,3 +1,13 @@
+// ============================================================================
+// desktop_bento_dashboard.dart
+// Purpose: Desktop-first SaaS dashboard with a collapsible left sidebar,
+//          KPI summary row, live weekly activity pulse chart, searchable
+//          module bento grid, interactive AI companion stage, and recent prompts.
+// Role in app: Rendered by `DashboardShell` (`_HomeHubView`) on viewports
+//              `>= 900px`; watches `mochiConfigProvider`, `workspaceActivityProvider`,
+//              and `freelanceServiceProvider` via Riverpod.
+// ============================================================================
+
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,7 +21,11 @@ import 'package:campus_mobile/features/freelance/data/services/freelance_service
 import 'package:campus_mobile/features/settings/presentation/screens/mochi_settings_screen.dart';
 import 'package:campus_mobile/shared/widgets/northstar_logo.dart';
 
+/// Desktop-width bento workspace dashboard combining a collapsible navigation
+/// rail, overview KPIs, weekly activity pulse chart, searchable module cards,
+/// and the interactive Mochi/Atlas companion stage.
 class DesktopBentoDashboard extends ConsumerStatefulWidget {
+  /// Creates a `DesktopBentoDashboard`.
   const DesktopBentoDashboard({
     super.key,
     required this.user,
@@ -20,26 +34,51 @@ class DesktopBentoDashboard extends ConsumerStatefulWidget {
     this.onSelectAdmin,
   });
 
+  /// Current authenticated user object (used for greeting, campus label, and admin checks).
   final dynamic user;
+
+  /// Callback receiving a module index (`0` Academics, `1` Chat, `2` Freelance).
   final ValueChanged<int> onOpenModule;
+
+  /// Callback that opens the Mochi/Atlas AI copilot sheet.
   final VoidCallback onOpenAi;
+
+  /// Optional callback shown only for admin-capable users to switch to the Admin Console.
   final VoidCallback? onSelectAdmin;
 
+  /// Creates the state managing sidebar collapse, search filtering, and avatar actions.
   @override
   ConsumerState<DesktopBentoDashboard> createState() =>
       _DesktopBentoDashboardState();
 }
 
+/// Mutable UI state for `DesktopBentoDashboard`.
 class _DesktopBentoDashboardState extends ConsumerState<DesktopBentoDashboard> {
+  /// Whether the left sidebar is collapsed (`76px`) instead of expanded (`244px`).
   bool _sidebarCollapsed = false;
+
+  /// Selected sidebar section deciding whether KPIs and the pulse chart are visible.
   String _sidebarSection = 'overview'; // 'overview' | 'directory'
+
+  /// Live search query used to filter module cards in the bento grid.
   String _searchQuery = '';
+
+  /// Selected activity category filter for the weekly pulse bar chart.
   String _pulseCategory = 'All';
+
+  /// Active animation pose played by `MochiAvatarWidget` on the companion stage.
   MochiAction _mochiAction = MochiAction.idle;
+
+  /// Optional Atlas act identifier paired with `_mochiAction` when persona is `'atlas'`.
   String? _atlasActId;
+
+  /// Incrementing counter that tells `MochiAvatarWidget` to trigger `_mochiAction`.
   int _mochiActionTrigger = 0;
+
+  /// Incrementing counter that triggers a boop reaction when tapping the avatar stage.
   int _mochiBoopTrigger = 0;
 
+  /// Returns a greeting based on the user's current local hour.
   String _greetingText() {
     final hour = DateTime.now().hour;
     if (hour < 12) return 'Good Morning';
@@ -47,6 +86,7 @@ class _DesktopBentoDashboardState extends ConsumerState<DesktopBentoDashboard> {
     return 'Good Evening';
   }
 
+  /// Plays a companion animation action and optional Atlas act on the right-hand stage.
   void _triggerAction(MochiAction action, {String? atlasActId}) {
     setState(() {
       _mochiAction = action;
@@ -55,8 +95,10 @@ class _DesktopBentoDashboardState extends ConsumerState<DesktopBentoDashboard> {
     });
   }
 
+  /// Builds the two-pane desktop layout with a collapsible sidebar and responsive bento canvas.
   @override
   Widget build(BuildContext context) {
+    // Resolve theme-aware surface/text colors and watch Riverpod companion & activity state.
     final isDark = AppColors.isDark(context);
     final bg = AppColors.bg(context);
     final card = AppColors.card(context);
@@ -67,6 +109,7 @@ class _DesktopBentoDashboardState extends ConsumerState<DesktopBentoDashboard> {
     final mochiConfig = ref.watch(mochiConfigProvider);
     final activity = ref.watch(workspaceActivityProvider);
 
+    // Derive safe display values and check whether admin governance tools should be shown.
     final fullName = (widget.user?.fullName as String?) ?? 'Scholar';
     final firstName = fullName.trim().split(RegExp(r'\s+')).first;
     final universityName =
@@ -82,6 +125,7 @@ class _DesktopBentoDashboardState extends ConsumerState<DesktopBentoDashboard> {
         ].contains(roleStr);
     final activeMode = ref.watch(freelanceServiceProvider).activeWorkspaceMode;
 
+    // Define all desktop workspace launcher cards; Admin Console appears only for admins.
     final modules = <_DesktopModuleItem>[
       _DesktopModuleItem(
         title: 'Atlas AI Copilot',
@@ -148,6 +192,7 @@ class _DesktopBentoDashboardState extends ConsumerState<DesktopBentoDashboard> {
         ),
     ];
 
+    // Filter module cards live against the top search field query.
     final q = _searchQuery.trim().toLowerCase();
     final filteredModules = q.isEmpty
         ? modules
@@ -158,6 +203,7 @@ class _DesktopBentoDashboardState extends ConsumerState<DesktopBentoDashboard> {
                 m.description.toLowerCase().contains(q))
             .toList();
 
+    // Compute per-weekday event totals for the active activity pulse category filter.
     final weeklyCounts = WorkspaceActivityNotifier.weekDays.map((day) {
       final bucket = activity.weeklyBuckets[day];
       if (bucket == null) return 0;
@@ -167,6 +213,7 @@ class _DesktopBentoDashboardState extends ConsumerState<DesktopBentoDashboard> {
       return bucket[_pulseCategory] ?? 0;
     }).toList();
 
+    // Sum total weekly events for the KPI card and clamp maxBar >= 1 to avoid divide-by-zero.
     final totalTrackedEvents = activity.weeklyBuckets.values.fold<int>(
       0,
       (sum, m) => sum + m.values.fold<int>(0, (s, v) => s + v),
@@ -179,6 +226,7 @@ class _DesktopBentoDashboardState extends ConsumerState<DesktopBentoDashboard> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // Collapsible Left SaaS Sidebar
+          // Smoothly animates between icon-only rail (76px) and full navigation sidebar (244px).
           AnimatedContainer(
             duration: const Duration(milliseconds: 220),
             curve: Curves.easeOutCubic,
@@ -301,6 +349,7 @@ class _DesktopBentoDashboardState extends ConsumerState<DesktopBentoDashboard> {
                           );
                         },
                       ),
+                      // Workspace mode switcher persists mode across Freelance and Auth controllers (or jumps to Admin Console).
                       if (!_sidebarCollapsed) ...[
                         const SizedBox(height: 16),
                         Padding(
@@ -389,6 +438,7 @@ class _DesktopBentoDashboardState extends ConsumerState<DesktopBentoDashboard> {
                     ],
                   ),
                 ),
+                // Sidebar footer displaying domain-isolated campus status when expanded.
                 if (!_sidebarCollapsed)
                   Container(
                     margin: const EdgeInsets.all(14),
@@ -531,6 +581,7 @@ class _DesktopBentoDashboardState extends ConsumerState<DesktopBentoDashboard> {
                   const SizedBox(height: 20),
 
                   // 4-Column KPI Row
+                  // Shown only in 'overview' mode; 'directory' focuses straight on module cards.
                   if (_sidebarSection == 'overview') ...[
                     Row(
                       children: [
@@ -612,6 +663,7 @@ class _DesktopBentoDashboardState extends ConsumerState<DesktopBentoDashboard> {
                   // 12-Column Responsive Bento Layout
                   LayoutBuilder(
                     builder: (context, constraints) {
+                      // Side-by-side 8:4 split when >= 1060px wide; otherwise stack vertically.
                       final wideRightRail = constraints.maxWidth >= 1060;
                       final leftColumn = Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -714,10 +766,12 @@ class _DesktopBentoDashboardState extends ConsumerState<DesktopBentoDashboard> {
                                             MainAxisAlignment.spaceAround,
                                         children: List.generate(7, (i) {
                                           final count = weeklyCounts[i];
+                                          // Keep empty days visible (0.08) and non-zero days legible (>= 0.14).
                                           final ratio = count == 0
                                               ? 0.08
                                               : (count / maxBar)
                                                   .clamp(0.14, 1.0);
+                                          // Respect reduced-motion accessibility setting for bar height transitions.
                                           final reduceMotion =
                                               MediaQuery.maybeOf(context)
                                                       ?.disableAnimations ??
@@ -816,6 +870,7 @@ class _DesktopBentoDashboardState extends ConsumerState<DesktopBentoDashboard> {
                           ],
 
                           // 2-Column Bento App Grid
+                          // Drops from 2 columns to 1 column when the left pane narrows below 560px.
                           LayoutBuilder(
                             builder: (ctx, box) {
                               final crossAxisCount =
@@ -905,6 +960,7 @@ class _DesktopBentoDashboardState extends ConsumerState<DesktopBentoDashboard> {
                                   ],
                                 ),
                                 const SizedBox(height: 6),
+                                // Interactive avatar stage: tapping increments `_mochiBoopTrigger` for a boop reaction.
                                 GestureDetector(
                                   onTap: () =>
                                       setState(() => _mochiBoopTrigger++),
@@ -940,6 +996,7 @@ class _DesktopBentoDashboardState extends ConsumerState<DesktopBentoDashboard> {
                                   ),
                                 ),
                                 const SizedBox(height: 8),
+                                // Persona-specific action chips (Mochi fur gestures vs Atlas 56+ acts).
                                 Wrap(
                                   spacing: 6,
                                   runSpacing: 6,
@@ -1083,6 +1140,7 @@ class _DesktopBentoDashboardState extends ConsumerState<DesktopBentoDashboard> {
                                   ],
                                 ),
                                 const SizedBox(height: 8),
+                                // Show onboarding hint when empty, or up to the 4 most recent tracked prompts.
                                 if (activity.questions.isEmpty)
                                   Text(
                                     'No prompts asked yet. Ask Mochi about exams, timetables, or bounties and your history will track here automatically.',
@@ -1166,6 +1224,7 @@ class _DesktopBentoDashboardState extends ConsumerState<DesktopBentoDashboard> {
                         ],
                       );
 
+                      // Stack columns vertically on narrower desktop panes (< 1060px).
                       if (!wideRightRail) {
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1177,6 +1236,7 @@ class _DesktopBentoDashboardState extends ConsumerState<DesktopBentoDashboard> {
                         );
                       }
 
+                      // Use an 8:4 horizontal bento ratio on wide desktop viewports (>= 1060px).
                       return Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -1197,7 +1257,9 @@ class _DesktopBentoDashboardState extends ConsumerState<DesktopBentoDashboard> {
   }
 }
 
+/// Selectable navigation pill button used in the desktop sidebar.
 class _SidebarNavPill extends StatelessWidget {
+  /// Creates a `_SidebarNavPill`.
   const _SidebarNavPill({
     required this.collapsed,
     required this.selected,
@@ -1208,14 +1270,28 @@ class _SidebarNavPill extends StatelessWidget {
     required this.onTap,
   });
 
+  /// Whether the parent sidebar is currently collapsed to icon-only width.
   final bool collapsed;
+
+  /// Whether this navigation section is currently active.
   final bool selected;
+
+  /// Leading icon shown in both collapsed and expanded modes.
   final IconData icon;
+
+  /// Section title displayed when the sidebar is expanded.
   final String label;
+
+  /// Optional pill tag shown on the trailing edge when expanded.
   final String? badge;
+
+  /// Whether dark theme styling is active.
   final bool isDark;
+
+  /// Callback invoked when the pill is tapped.
   final VoidCallback onTap;
 
+  /// Builds the pill container, centering the icon when collapsed or showing label and badge when expanded.
   @override
   Widget build(BuildContext context) {
     final bg = selected
@@ -1279,7 +1355,9 @@ class _SidebarNavPill extends StatelessWidget {
   }
 }
 
+/// Compact quick-launch row in the desktop sidebar with an SVG icon and tooltip.
 class _QuickJumpTile extends StatelessWidget {
+  /// Creates a `_QuickJumpTile`.
   const _QuickJumpTile({
     required this.collapsed,
     required this.svgAsset,
@@ -1289,13 +1367,25 @@ class _QuickJumpTile extends StatelessWidget {
     required this.onTap,
   });
 
+  /// Whether the parent sidebar is collapsed (hides text label and centers the icon).
   final bool collapsed;
+
+  /// Path to the SVG module icon asset.
   final String svgAsset;
+
+  /// Tooltip and expanded row label.
   final String label;
+
+  /// Primary text color for the row label.
   final Color textMain;
+
+  /// Muted color for the trailing launch arrow icon.
   final Color textMuted;
+
+  /// Callback invoked when the tile is tapped.
   final VoidCallback onTap;
 
+  /// Builds the tooltip-wrapped quick-jump row.
   @override
   Widget build(BuildContext context) {
     return Tooltip(
@@ -1342,7 +1432,9 @@ class _QuickJumpTile extends StatelessWidget {
   }
 }
 
+/// Summary KPI metric card rendered in the 4-column desktop overview strip.
 class _DesktopKpiCard extends StatelessWidget {
+  /// Creates a `_DesktopKpiCard`.
   const _DesktopKpiCard({
     required this.label,
     required this.value,
@@ -1356,17 +1448,37 @@ class _DesktopKpiCard extends StatelessWidget {
     this.onTap,
   });
 
+  /// Upper KPI metric label.
   final String label;
+
+  /// Prominent primary KPI value.
   final String value;
+
+  /// Secondary helper caption or call-to-action line.
   final String subline;
+
+  /// Icon displayed inside the tinted top-right badge.
   final IconData icon;
+
+  /// Accent color for the icon badge and interactive subline text.
   final Color accent;
+
+  /// Card background surface color.
   final Color card;
+
+  /// Card border color.
   final Color border;
+
+  /// Primary text color.
   final Color textMain;
+
+  /// Secondary text color.
   final Color textMuted;
+
+  /// Optional tap callback (highlights `subline` with `accent` when non-null).
   final VoidCallback? onTap;
 
+  /// Builds the clickable KPI card with label, icon badge, value, and subline.
   @override
   Widget build(BuildContext context) {
     return InkWell(
@@ -1434,7 +1546,9 @@ class _DesktopKpiCard extends StatelessWidget {
   }
 }
 
+/// Immutable view-model describing a module launcher card in `DesktopBentoDashboard`.
 class _DesktopModuleItem {
+  /// Creates a `_DesktopModuleItem`.
   const _DesktopModuleItem({
     required this.title,
     required this.tag,
@@ -1444,15 +1558,28 @@ class _DesktopModuleItem {
     required this.onTap,
   });
 
+  /// Module card title.
   final String title;
+
+  /// Short category tag shown in the top-right pill.
   final String tag;
+
+  /// Two-line summary displayed on the card body.
   final String description;
+
+  /// Path to the SVG icon asset for the module.
   final String svgAsset;
+
+  /// Accent tint used for the tag pill and hover border highlight.
   final Color tagColor;
+
+  /// Navigation/launch callback when the card is clicked.
   final VoidCallback onTap;
 }
 
+/// Interactive bento grid card with hover border highlight and reduced-motion scale feedback.
 class _DesktopModuleCard extends StatefulWidget {
+  /// Creates a `_DesktopModuleCard`.
   const _DesktopModuleCard({
     required this.item,
     required this.card,
@@ -1462,23 +1589,38 @@ class _DesktopModuleCard extends StatefulWidget {
     required this.isDark,
   });
 
+  /// Module metadata and tap callback rendered by this card.
   final _DesktopModuleItem item;
+
+  /// Surface background color.
   final Color card;
+
+  /// Default border color when not hovered.
   final Color border;
+
+  /// Primary title text color.
   final Color textMain;
+
+  /// Muted description text color.
   final Color textMuted;
+
+  /// Whether dark theme colors are active.
   final bool isDark;
 
+  /// Creates the state tracking pointer hover and press feedback.
   @override
   State<_DesktopModuleCard> createState() => _DesktopModuleCardState();
 }
 
+/// Tracks hover and press states for `_DesktopModuleCard`.
 class _DesktopModuleCardState extends State<_DesktopModuleCard> {
   bool _hovered = false;
   bool _pressed = false;
 
+  /// Builds the hover-animated bento card while honoring `disableAnimations`.
   @override
   Widget build(BuildContext context) {
+    // Disable scale transitions when reduced motion is enabled in platform accessibility settings.
     final reduceMotion =
         MediaQuery.maybeOf(context)?.disableAnimations ?? false;
     final scale = reduceMotion
@@ -1609,7 +1751,9 @@ class _DesktopModuleCardState extends State<_DesktopModuleCard> {
   }
 }
 
+/// Compact pill button used beneath the desktop AI companion stage to trigger avatar acts.
 class _ActionChip extends StatelessWidget {
+  /// Creates an `_ActionChip`.
   const _ActionChip({
     required this.label,
     required this.onTap,
@@ -1618,12 +1762,22 @@ class _ActionChip extends StatelessWidget {
     required this.textMain,
   });
 
+  /// Display text shown inside the pill chip.
   final String label;
+
+  /// Callback invoked when the chip is tapped.
   final VoidCallback onTap;
+
+  /// Whether dark mode background tint is active.
   final bool isDark;
+
+  /// Border color for the chip outline.
   final Color border;
+
+  /// Foreground text color.
   final Color textMain;
 
+  /// Builds the pill-shaped interactive action chip.
   @override
   Widget build(BuildContext context) {
     return InkWell(

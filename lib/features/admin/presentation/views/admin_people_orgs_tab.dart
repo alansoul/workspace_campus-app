@@ -1,3 +1,9 @@
+// ============================================================================
+// admin_people_orgs_tab.dart
+// Purpose: Admin console tab for governing users, agencies, universities, and student ID verifications.
+// Role in app: Rendered inside the admin dashboard to connect `AdminService` governance APIs with `admin_ui_kit.dart` widgets.
+// ============================================================================
+
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../../../../core/constants/api_endpoints.dart';
@@ -6,7 +12,9 @@ import '../../../../core/utils/external_url_helper.dart';
 import '../../data/services/admin_service.dart';
 import 'admin_ui_kit.dart';
 
+/// Admin tab for searching and governing users, agencies, campuses, and student ID queues.
 class AdminPeopleOrgsTab extends StatefulWidget {
+  /// Creates an `AdminPeopleOrgsTab` backed by `admin` and `onNotify` feedback.
   const AdminPeopleOrgsTab({
     super.key,
     required this.admin,
@@ -15,27 +23,51 @@ class AdminPeopleOrgsTab extends StatefulWidget {
     this.initialSubTab = 0,
   });
 
+  /// Shared admin controller holding fetched lists and governance mutations.
   final AdminService admin;
+
+  /// Role of the currently signed-in admin, used to gate staff-only controls.
   final String actorRole;
+
+  /// Callback invoked with status or error banners after admin actions.
   final ValueChanged<String> onNotify;
+
+  /// Initial sub-tab index (`0`: Users, `1`: Agencies, `2`: Universities, `3`: ID Verify).
   final int initialSubTab;
 
+  /// Creates the mutable state managing active sub-tabs, filters, and queues.
   @override
   State<AdminPeopleOrgsTab> createState() => _AdminPeopleOrgsTabState();
 }
 
+/// State for `AdminPeopleOrgsTab`, managing filters, ID queue loading, and dialogs.
 class _AdminPeopleOrgsTabState extends State<AdminPeopleOrgsTab> {
+  /// Currently selected sub-tab index within People & Organizations.
   late int _subTab = widget.initialSubTab; // 0: Users, 1: Agencies, 2: Universities, 3: ID Verify
+
+  /// Search input controller for filtering users by name, email, or branch.
   final _searchCtrl = TextEditingController();
+
+  /// Active account-status filter sent to the user directory endpoint.
   String _statusFilter = 'ALL';
+
+  /// Active user-segment filter (`ALL`, `STUDENT`, `FREELANCER`, `CLIENT`, `STAFF`).
   String _segmentFilter = 'ALL';
+
+  /// Cached student ID verification queue items for the active filter.
   List<Map<String, dynamic>> _verifications = [];
+
+  /// Active verification status filter for the ID Verify sub-tab.
   String _verificationStatusFilter = 'PENDING';
+
+  /// Whether student ID verification rows are currently being fetched.
   bool _loadingVerifications = false;
 
+  /// Schedules initial ID queue loading when the tab opens directly on ID Verify.
   @override
   void initState() {
     super.initState();
+    // Defer the initial fetch until after the first frame so state updates happen safely.
     if (_subTab == 3) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _reloadVerifications();
@@ -43,22 +75,26 @@ class _AdminPeopleOrgsTabState extends State<AdminPeopleOrgsTab> {
     }
   }
 
+  /// Syncs `_subTab` when the parent passes a new `initialSubTab` value.
   @override
   void didUpdateWidget(covariant AdminPeopleOrgsTab oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.initialSubTab != oldWidget.initialSubTab) {
       setState(() => _subTab = widget.initialSubTab);
+      // Automatically load the ID verification queue when switching to sub-tab 3.
       if (widget.initialSubTab == 3) {
         _reloadVerifications();
       }
     }
   }
 
+  /// Fetches student ID verification submissions for `_verificationStatusFilter`.
   Future<void> _reloadVerifications() async {
     setState(() => _loadingVerifications = true);
     final rows = await widget.admin.fetchStudentVerifications(
       status: _verificationStatusFilter,
     );
+    // Abort state update if the tab was disposed while the request was in flight.
     if (!mounted) return;
     setState(() {
       _verifications = rows;
@@ -66,14 +102,17 @@ class _AdminPeopleOrgsTabState extends State<AdminPeopleOrgsTab> {
     });
   }
 
+  /// Resolves a relative or protected ID card URL and opens it in an external viewer.
   Future<void> _openProtectedIdUrl(String rawUrl) async {
     var trimmed = rawUrl.trim();
     if (trimmed.isEmpty) return;
+    // Normalize relative backend paths onto the matching server host.
     if (trimmed.startsWith('/api/')) {
       trimmed = '${ApiEndpoints.socketUrl}$trimmed';
     } else if (trimmed.startsWith('/')) {
       trimmed = '${ApiEndpoints.baseUrl}$trimmed';
     }
+    // Protected chat-file endpoints require an access token query parameter in external browsers.
     if (trimmed.contains('/api/chat/files/')) {
       try {
         final token = await SecureStorageService(
@@ -92,12 +131,14 @@ class _AdminPeopleOrgsTabState extends State<AdminPeopleOrgsTab> {
     await openExternalUrlSafely(context, trimmed);
   }
 
+  /// Disposes the search input controller when the tab leaves the tree.
   @override
   void dispose() {
     _searchCtrl.dispose();
     super.dispose();
   }
 
+  /// Queries `AdminService` for users matching the current search text and chip filters.
   Future<void> _reloadUsers() async {
     await widget.admin.fetchControlUsers(
       search: _searchCtrl.text,
@@ -106,10 +147,12 @@ class _AdminPeopleOrgsTabState extends State<AdminPeopleOrgsTab> {
     );
   }
 
+  /// Loads full user details and opens the governance modal dialog for `user`.
   Future<void> _openUserGovernanceSheet(Map<String, dynamic> user) async {
     final userId = (user['id'] ?? '').toString();
     await widget.admin.fetchUserDetail(userId);
     if (!mounted) return;
+    // Fall back to the summary row if the detail request returned null.
     final detail = widget.admin.selectedUserDetail ?? user;
     var status = (detail['status'] ?? 'ACTIVE').toString();
     var mktRestricted = detail['isMarketplaceRestricted'] == true;
@@ -121,6 +164,7 @@ class _AdminPeopleOrgsTabState extends State<AdminPeopleOrgsTab> {
     );
     final reasonCtrl = TextEditingController();
 
+    // Use StatefulBuilder so dropdowns and toggle switches update locally inside the dialog.
     await showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -138,6 +182,7 @@ class _AdminPeopleOrgsTabState extends State<AdminPeopleOrgsTab> {
                     style: const TextStyle(fontSize: 12),
                   ),
                   const SizedBox(height: 12),
+                  // Account status selector with a safe fallback to ACTIVE for unknown values.
                   DropdownButtonFormField<String>(
                     initialValue: const [
                       'ACTIVE',
@@ -162,6 +207,7 @@ class _AdminPeopleOrgsTabState extends State<AdminPeopleOrgsTab> {
                     },
                   ),
                   const SizedBox(height: 8),
+                  // Granular capability restriction switches.
                   SwitchListTile.adaptive(
                     dense: true,
                     contentPadding: EdgeInsets.zero,
@@ -184,6 +230,7 @@ class _AdminPeopleOrgsTabState extends State<AdminPeopleOrgsTab> {
                     onChanged: (v) => setModalState(() => withdrawalFrozen = v),
                   ),
                   const SizedBox(height: 8),
+                  // Internal notes and mandatory audit reason fields.
                   TextField(
                     controller: notesCtrl,
                     maxLines: 2,
@@ -201,6 +248,7 @@ class _AdminPeopleOrgsTabState extends State<AdminPeopleOrgsTab> {
                     ),
                   ),
                   const SizedBox(height: 12),
+                  // Quick governance actions: student verification toggle and session revocation.
                   Wrap(
                     spacing: 8,
                     runSpacing: 8,
@@ -209,6 +257,7 @@ class _AdminPeopleOrgsTabState extends State<AdminPeopleOrgsTab> {
                         onPressed: () async {
                           final nextVerified =
                               detail['studentVerificationStatus'] != 'VERIFIED';
+                          // Default the audit reason if the admin leaves it empty on quick verify.
                           final err = await widget.admin.verifyStudent(
                             userId,
                             verified: nextVerified,
@@ -241,6 +290,7 @@ class _AdminPeopleOrgsTabState extends State<AdminPeopleOrgsTab> {
                       ),
                     ],
                   ),
+                  // Staff role assignment is visible only to roles permitted to manage staff.
                   if (AdminService.canManageStaff(widget.actorRole)) ...[
                     const Divider(height: 20),
                     Row(
@@ -313,6 +363,7 @@ class _AdminPeopleOrgsTabState extends State<AdminPeopleOrgsTab> {
             ),
             FilledButton(
               onPressed: () async {
+                // Enforce the minimum 3-character audit reason before saving governance changes.
                 final reason = reasonCtrl.text.trim();
                 if (reason.length < 3) {
                   widget.onNotify('Please provide an audit reason (min 3 chars).');
@@ -336,10 +387,12 @@ class _AdminPeopleOrgsTabState extends State<AdminPeopleOrgsTab> {
         ),
       ),
     );
+    // Clean up dialog text controllers once the modal closes.
     notesCtrl.dispose();
     reasonCtrl.dispose();
   }
 
+  /// Builds the sub-tab switcher and the active directory or verification queue view.
   @override
   Widget build(BuildContext context) {
     final admin = widget.admin;
@@ -349,6 +402,7 @@ class _AdminPeopleOrgsTabState extends State<AdminPeopleOrgsTab> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        // Top sub-tab chips for Users, Agencies, Universities, and ID Verification.
         Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -385,10 +439,12 @@ class _AdminPeopleOrgsTabState extends State<AdminPeopleOrgsTab> {
           ],
         ),
         const SizedBox(height: 12),
+        // Sub-tab 0: Searchable, filterable user governance directory.
         if (_subTab == 0) ...[
           AdminCard(
             child: Column(
               children: [
+                // Search input paired with an explicit Filter trigger button.
                 Row(
                   children: [
                     Expanded(
@@ -413,6 +469,7 @@ class _AdminPeopleOrgsTabState extends State<AdminPeopleOrgsTab> {
                   ],
                 ),
                 const SizedBox(height: 8),
+                // Segment and status chip filters that immediately refresh the user list.
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
@@ -454,6 +511,7 @@ class _AdminPeopleOrgsTabState extends State<AdminPeopleOrgsTab> {
             ),
           ),
           const SizedBox(height: 10),
+          // Empty-state fallback vs. rendered user directory cards.
           if (admin.controlUsers.isEmpty)
             AdminCard(
               child: Text(
@@ -469,6 +527,7 @@ class _AdminPeopleOrgsTabState extends State<AdminPeopleOrgsTab> {
                 margin: const EdgeInsets.only(bottom: 10),
                 child: Row(
                   children: [
+                    // Avatar badge displaying the user's uppercase first initial.
                     CircleAvatar(
                       backgroundColor: AdminUiTokens.limeAccent,
                       child: Text(
@@ -499,6 +558,7 @@ class _AdminPeopleOrgsTabState extends State<AdminPeopleOrgsTab> {
                             style: TextStyle(fontSize: 11.5, color: muted),
                           ),
                           const SizedBox(height: 4),
+                          // Status and active account restriction badges.
                           Wrap(
                             spacing: 6,
                             children: [
@@ -524,6 +584,7 @@ class _AdminPeopleOrgsTabState extends State<AdminPeopleOrgsTab> {
                 ),
               );
             }),
+        // Sub-tab 1: Registered agencies directory and verification toggle.
         ] else if (_subTab == 1) ...[
           if (admin.agencies.isEmpty)
             AdminCard(
@@ -544,6 +605,7 @@ class _AdminPeopleOrgsTabState extends State<AdminPeopleOrgsTab> {
                             (ag['name'] ?? 'Agency').toString(),
                             style: TextStyle(fontWeight: FontWeight.w800, color: ink),
                           ),
+                          // Support both Prisma-style `_count.members` and flat `memberCount` payloads.
                           Text(
                             '${ag['slug'] ?? ''} · Members: ${(ag['_count'] is Map ? ag['_count']['members'] : ag['memberCount']) ?? 0}',
                             style: TextStyle(fontSize: 11.5, color: muted),
@@ -557,6 +619,7 @@ class _AdminPeopleOrgsTabState extends State<AdminPeopleOrgsTab> {
                           .withValues(alpha: 0.15),
                       foreground: verified ? Colors.green.shade800 : Colors.orange.shade800,
                     ),
+                    // Only staff managers can verify or unverify an agency.
                     if (AdminService.canManageStaff(widget.actorRole)) ...[
                       const SizedBox(width: 8),
                       TextButton(
@@ -576,6 +639,7 @@ class _AdminPeopleOrgsTabState extends State<AdminPeopleOrgsTab> {
                 ),
               );
             }),
+        // Sub-tab 2: Universities list with verified email domains and campus governance actions.
         ] else if (_subTab == 2) ...[
           if (admin.universities.isEmpty)
             AdminCard(
@@ -584,6 +648,7 @@ class _AdminPeopleOrgsTabState extends State<AdminPeopleOrgsTab> {
           else
             ...admin.universities.map((uni) {
               final st = (uni['status'] ?? 'ACTIVE').toString();
+              // Safely extract non-empty domain strings from the university domains list.
               final doms = (uni['domains'] is List)
                   ? (uni['domains'] as List)
                       .whereType<Map<String, dynamic>>()
@@ -613,6 +678,7 @@ class _AdminPeopleOrgsTabState extends State<AdminPeopleOrgsTab> {
                       runSpacing: 6,
                       children: doms.map((d) => AdminBadge(label: '@$d')).toList(),
                     ),
+                    // Staff-only campus status toggle and domain onboarding actions.
                     if (AdminService.canManageStaff(widget.actorRole)) ...[
                       const SizedBox(height: 8),
                       Wrap(
@@ -661,7 +727,9 @@ class _AdminPeopleOrgsTabState extends State<AdminPeopleOrgsTab> {
                 ),
               );
             }),
+        // Sub-tab 3: Student ID verification review queue.
         ] else ...[
+          // Queue status filter chips (PENDING, APPROVED, REJECTED, EXPIRED, ALL).
           AdminCard(
             margin: const EdgeInsets.only(bottom: 10),
             child: Wrap(
@@ -681,6 +749,7 @@ class _AdminPeopleOrgsTabState extends State<AdminPeopleOrgsTab> {
                   .toList(),
             ),
           ),
+          // Loading indicator, empty-state fallback, or student ID submission cards.
           if (_loadingVerifications)
             const Padding(
               padding: EdgeInsets.all(24),
@@ -695,6 +764,7 @@ class _AdminPeopleOrgsTabState extends State<AdminPeopleOrgsTab> {
             )
           else
             ..._verifications.map((item) {
+              // Safely unwrap nested student and university maps from the queue payload.
               final user = item['user'] is Map<String, dynamic>
                   ? item['user'] as Map<String, dynamic>
                   : const <String, dynamic>{};
@@ -738,6 +808,7 @@ class _AdminPeopleOrgsTabState extends State<AdminPeopleOrgsTab> {
                       'Enrollment: $enroll · ${item['branch'] ?? 'CSE'} Sem ${item['semester'] ?? 1}',
                       style: TextStyle(fontSize: 12, color: ink, fontWeight: FontWeight.w600),
                     ),
+                    // Show extracted OCR text snippet when present on the submission.
                     if (ocrText.isNotEmpty) ...[
                       const SizedBox(height: 6),
                       Container(
@@ -756,6 +827,7 @@ class _AdminPeopleOrgsTabState extends State<AdminPeopleOrgsTab> {
                       ),
                     ],
                     const SizedBox(height: 8),
+                    // ID inspection links and moderation actions (Approve / Reject / Mark Expired).
                     Wrap(
                       spacing: 8,
                       runSpacing: 8,

@@ -1,3 +1,12 @@
+// ============================================================================
+// academics_dialogs.dart
+// Purpose: Reusable modal form dialogs for creating and editing academic data.
+// Role in app: Invoked by academic screens and sub-sections to submit forms
+//   for notices, timetable slots, attendance, tasks, assignments, practicals,
+//   exams, study notes, Q&A questions, events, support tickets, lost & found,
+//   faculty contacts, and OCR timetable PDFs via `AcademicsService`.
+// ============================================================================
+
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
@@ -5,6 +14,11 @@ import '../../../../core/utils/device_file_picker_helper.dart';
 import '../../data/models/academics_models.dart';
 import '../../data/services/academics_service.dart';
 
+/// Shared modal form dialog shell used across all academic creation flows.
+///
+/// Renders `bodyBuilder` inside a scrollable `AlertDialog`, displays any error
+/// string returned by `onSubmit`, and invokes `onSuccess` after closing on a
+/// `null` (error-free) response.
 Future<void> _showFormDialog({
   required BuildContext context,
   required String title,
@@ -14,6 +28,7 @@ Future<void> _showFormDialog({
   required Future<String?> Function() onSubmit,
   VoidCallback? onSuccess,
 }) async {
+  // Track in-flight submission progress and any validation or server error.
   bool saving = false;
   String? error;
 
@@ -24,6 +39,7 @@ Future<void> _showFormDialog({
         final textMain = AppColors.textMain(ctx);
         final border = AppColors.cardBorder(ctx);
         final isDark = AppColors.isDark(ctx);
+        // Render a rounded card dialog styled for the active light/dark theme.
         return AlertDialog(
           backgroundColor: AppColors.card(ctx),
           surfaceTintColor: Colors.transparent,
@@ -34,6 +50,7 @@ Future<void> _showFormDialog({
           titlePadding: const EdgeInsets.fromLTRB(22, 20, 22, 8),
           contentPadding: const EdgeInsets.fromLTRB(22, 8, 22, 8),
           actionsPadding: const EdgeInsets.fromLTRB(18, 6, 18, 16),
+          // Header row with pastel icon badge and dialog title.
           title: Row(
             children: [
               Container(
@@ -63,6 +80,7 @@ Future<void> _showFormDialog({
               ),
             ],
           ),
+          // Constrain max width for larger screens and allow vertical scroll on small viewports.
           content: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 420),
             child: SingleChildScrollView(
@@ -71,6 +89,7 @@ Future<void> _showFormDialog({
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   bodyBuilder(ctx, setDialogState),
+                  // Show inline error banner when validation or submission fails.
                   if (error != null) ...[
                     const SizedBox(height: 10),
                     Container(
@@ -91,6 +110,7 @@ Future<void> _showFormDialog({
               ),
             ),
           ),
+          // Footer actions: Cancel and primary Submit button with loading state.
           actions: [
             TextButton(
               onPressed: saving ? null : () => Navigator.of(ctx).pop(),
@@ -114,11 +134,13 @@ Future<void> _showFormDialog({
               onPressed: saving
                   ? null
                   : () async {
+                      // Enter saving state and clear previous error before awaiting submit.
                       setDialogState(() {
                         saving = true;
                         error = null;
                       });
                       final err = await onSubmit();
+                      // Bail out safely if the user closed the dialog while the request was running.
                       if (!ctx.mounted) return;
                       if (err == null) {
                         Navigator.of(ctx).pop();
@@ -148,11 +170,13 @@ Future<void> _showFormDialog({
   );
 }
 
+/// Opens a modal dialog to publish a new campus notice via `AcademicsService`.
 Future<void> showCreateNoticeDialog(
   BuildContext context,
   AcademicsService service, {
   VoidCallback? onSuccess,
 }) async {
+  // Form controllers and default notice metadata.
   final titleCtrl = TextEditingController();
   final summaryCtrl = TextEditingController();
   String category = 'Academic';
@@ -205,6 +229,7 @@ Future<void> showCreateNoticeDialog(
         ),
       ],
     ),
+    // Require both headline and details before sending to the backend.
     onSubmit: () async {
       if (titleCtrl.text.trim().isEmpty || summaryCtrl.text.trim().isEmpty) {
         return 'Enter headline and details.';
@@ -217,14 +242,17 @@ Future<void> showCreateNoticeDialog(
       );
     },
   );
+  // Dispose text controllers once the dialog closes.
   titleCtrl.dispose();
   summaryCtrl.dispose();
 }
 
+/// Opens a modal dialog to add a weekly class slot to the timetable.
 Future<void> showAddTimetableSlotDialog(
   BuildContext context,
   AcademicsService service,
 ) async {
+  // Default schedule metadata; pre-fill room from the active service context.
   String day = 'Monday';
   String type = 'Theory';
   final subjectCtrl = TextEditingController();
@@ -296,6 +324,7 @@ Future<void> showAddTimetableSlotDialog(
         ),
       ],
     ),
+    // Validate subject name and persist the new class slot.
     onSubmit: () async {
       if (subjectCtrl.text.trim().isEmpty) return 'Enter subject name.';
       return service.addTimetableSlot(
@@ -309,6 +338,7 @@ Future<void> showAddTimetableSlotDialog(
       );
     },
   );
+  // Clean up controllers after dialog dismissal.
   subjectCtrl.dispose();
   startCtrl.dispose();
   endCtrl.dispose();
@@ -316,11 +346,13 @@ Future<void> showAddTimetableSlotDialog(
   facultyCtrl.dispose();
 }
 
+/// Opens a modal dialog to track a new subject or adjust an `existing` attendance record.
 Future<void> showAdjustAttendanceDialog(
   BuildContext context,
   AcademicsService service, {
   AttendanceSubjectModel? existing,
 }) async {
+  // Pre-populate fields when editing an existing course attendance entry.
   final subjectCtrl = TextEditingController(text: existing?.subject ?? '');
   final attendedCtrl = TextEditingController(
     text: (existing?.attended ?? 0).toString(),
@@ -363,6 +395,7 @@ Future<void> showAdjustAttendanceDialog(
         ),
       ],
     ),
+    // Validate non-negative counts where attended classes do not exceed total classes held.
     onSubmit: () async {
       if (subjectCtrl.text.trim().isEmpty) return 'Enter subject name.';
       final att = int.tryParse(attendedCtrl.text.trim()) ?? -1;
@@ -382,6 +415,7 @@ Future<void> showAdjustAttendanceDialog(
   totalCtrl.dispose();
 }
 
+/// Opens a modal dialog to create a coursework assignment in `AcademicsService`.
 Future<void> showCreateAssignmentDialog(
   BuildContext context,
   AcademicsService service,
@@ -440,6 +474,7 @@ Future<void> showCreateAssignmentDialog(
         ),
       ],
     ),
+    // Require title and subject before creating the assignment.
     onSubmit: () async {
       if (titleCtrl.text.trim().isEmpty || subjectCtrl.text.trim().isEmpty) {
         return 'Enter assignment title and subject.';
@@ -459,10 +494,12 @@ Future<void> showCreateAssignmentDialog(
   descCtrl.dispose();
 }
 
+/// Opens a modal dialog to add a lab practical with a date-picked submission deadline.
 Future<void> showCreatePracticalDialog(
   BuildContext context,
   AcademicsService service,
 ) async {
+  // Default lab details and a 5-day initial due date formatted as YYYY-MM-DD.
   final titleCtrl = TextEditingController();
   final subjectCtrl = TextEditingController();
   final labCtrl = TextEditingController(text: 'CS Lab 2');
@@ -508,6 +545,7 @@ Future<void> showCreatePracticalDialog(
         const SizedBox(height: 10),
         InkWell(
           borderRadius: BorderRadius.circular(12),
+          // Let the user pick a due date and normalize it to ISO YYYY-MM-DD.
           onTap: () async {
             final picked = await showDatePicker(
               context: ctx,
@@ -537,6 +575,7 @@ Future<void> showCreatePracticalDialog(
         ),
       ],
     ),
+    // Validate experiment title/subject and fall back to the formatted date if note is blank.
     onSubmit: () async {
       if (titleCtrl.text.trim().isEmpty || subjectCtrl.text.trim().isEmpty) {
         return 'Enter experiment title and subject.';
@@ -560,6 +599,7 @@ Future<void> showCreatePracticalDialog(
   dueCtrl.dispose();
 }
 
+/// Opens a modal dialog to schedule an upcoming quiz, mid-sem, end-sem, or practical exam.
 Future<void> showCreateExamDialog(
   BuildContext context,
   AcademicsService service,
@@ -630,6 +670,7 @@ Future<void> showCreateExamDialog(
         ),
       ],
     ),
+    // Require exam title and subject before saving to the schedule.
     onSubmit: () async {
       if (titleCtrl.text.trim().isEmpty || subjectCtrl.text.trim().isEmpty) {
         return 'Enter exam title and subject.';
@@ -653,10 +694,12 @@ Future<void> showCreateExamDialog(
   syllabusCtrl.dispose();
 }
 
+/// Opens a modal dialog to upload a study note or PYQ file, or attach an external link.
 Future<void> showCreateNoteDialog(
   BuildContext context,
   AcademicsService service,
 ) async {
+  // Controllers and upload tracking state for device-picked study materials.
   final titleCtrl = TextEditingController();
   final subjectCtrl = TextEditingController();
   final urlCtrl = TextEditingController();
@@ -716,6 +759,7 @@ Future<void> showCreateNoteDialog(
                     ],
                   );
                   if (picked == null) return;
+                  // Enforce the 12 MB client-side upload limit before base64 encoding.
                   if (picked.sizeBytes > 12 * 1024 * 1024) {
                     if (ctx.mounted) {
                       ScaffoldMessenger.of(ctx).showSnackBar(
@@ -726,6 +770,7 @@ Future<void> showCreateNoteDialog(
                     return;
                   }
                   setState(() => uploading = true);
+                  // Infer MIME type from file extension for backend asset storage.
                   final lower = picked.name.toLowerCase();
                   final mimeType = lower.endsWith('.pdf')
                       ? 'application/pdf'
@@ -743,6 +788,7 @@ Future<void> showCreateNoteDialog(
                   if (!ctx.mounted) return;
                   setState(() {
                     uploading = false;
+                    // Populate URL, human-readable size, and default title on upload success.
                     if (res != null && res['fileUrl'] != null) {
                       urlCtrl.text = res['fileUrl'].toString();
                       uploadedFileName = picked.name;
@@ -781,6 +827,7 @@ Future<void> showCreateNoteDialog(
         ),
       ],
     ),
+    // Prevent submitting mid-upload and verify required fields + HTTP(S) URL format.
     onSubmit: () async {
       if (uploading) return 'Please wait for file upload to finish.';
       if (titleCtrl.text.trim().isEmpty ||
@@ -802,6 +849,7 @@ Future<void> showCreateNoteDialog(
   urlCtrl.dispose();
 }
 
+/// Opens a modal dialog to post a course question to the peer Q&A forum.
 Future<void> showCreateQuestionDialog(
   BuildContext context,
   AcademicsService service,
@@ -834,6 +882,7 @@ Future<void> showCreateQuestionDialog(
         ),
       ],
     ),
+    // Ensure question title, subject, and doubt details are all provided.
     onSubmit: () async {
       if (titleCtrl.text.trim().isEmpty ||
           subjectCtrl.text.trim().isEmpty ||
@@ -852,6 +901,7 @@ Future<void> showCreateQuestionDialog(
   descCtrl.dispose();
 }
 
+/// Opens a modal dialog to add a personal task to the student planner.
 Future<void> showCreateTaskDialog(
   BuildContext context,
   AcademicsService service,
@@ -909,6 +959,7 @@ Future<void> showCreateTaskDialog(
         ),
       ],
     ),
+    // Require a task title before saving the personal task.
     onSubmit: () async {
       if (titleCtrl.text.trim().isEmpty) return 'Enter a task title.';
       return service.createTask(
@@ -923,6 +974,7 @@ Future<void> showCreateTaskDialog(
   dueCtrl.dispose();
 }
 
+/// Opens a modal dialog to publish a new campus event or club activity.
 Future<void> showCreateEventDialog(
   BuildContext context,
   AcademicsService service,
@@ -973,6 +1025,7 @@ Future<void> showCreateEventDialog(
         ),
       ],
     ),
+    // Require event title and description before creating the event.
     onSubmit: () async {
       if (titleCtrl.text.trim().isEmpty || descCtrl.text.trim().isEmpty) {
         return 'Enter title and description.';
@@ -992,6 +1045,7 @@ Future<void> showCreateEventDialog(
   venueCtrl.dispose();
 }
 
+/// Opens a modal dialog to submit a hostel, mess, or academic support ticket.
 Future<void> showCreateComplaintDialog(
   BuildContext context,
   AcademicsService service,
@@ -1030,6 +1084,7 @@ Future<void> showCreateComplaintDialog(
         ),
       ],
     ),
+    // Validate non-empty issue title and description before submitting.
     onSubmit: () async {
       if (titleCtrl.text.trim().isEmpty || descCtrl.text.trim().isEmpty) {
         return 'Fill in issue title and details.';
@@ -1045,6 +1100,7 @@ Future<void> showCreateComplaintDialog(
   descCtrl.dispose();
 }
 
+/// Opens a modal dialog to report a lost or found campus item.
 Future<void> showCreateLostFoundDialog(
   BuildContext context,
   AcademicsService service,
@@ -1082,6 +1138,7 @@ Future<void> showCreateLostFoundDialog(
         ),
       ],
     ),
+    // Require both item description and location before posting.
     onSubmit: () async {
       if (titleCtrl.text.trim().isEmpty || locCtrl.text.trim().isEmpty) {
         return 'Enter item description and location.';
@@ -1097,6 +1154,7 @@ Future<void> showCreateLostFoundDialog(
   locCtrl.dispose();
 }
 
+/// Opens a modal dialog to add a faculty contact to the campus directory.
 Future<void> showCreateFacultyDialog(
   BuildContext context,
   AcademicsService service,
@@ -1140,6 +1198,7 @@ Future<void> showCreateFacultyDialog(
         ),
       ],
     ),
+    // Validate faculty name and department before saving to directory.
     onSubmit: () async {
       if (nameCtrl.text.trim().isEmpty || deptCtrl.text.trim().isEmpty) {
         return 'Enter faculty name and department.';
@@ -1160,10 +1219,12 @@ Future<void> showCreateFacultyDialog(
   emailCtrl.dispose();
 }
 
+/// Opens a modal dialog to upload a timetable PDF or image for OCR extraction and DB deployment.
 Future<void> showUploadTimetablePdfDialog(
   BuildContext context,
   AcademicsService service,
 ) async {
+  // Initialize branch, semester, and batch from the currently selected academic profile.
   String branch = ['CSE', 'ECE', 'AIML', 'DSAI', 'MECH']
           .contains(service.selectedBranch.toUpperCase())
       ? service.selectedBranch.toUpperCase()
@@ -1174,6 +1235,7 @@ Future<void> showUploadTimetablePdfDialog(
   String? pickedDataUrl;
   String pickedMime = 'application/pdf';
 
+  // Auto-detect target branch from the picked filename when possible.
   String inferBranch(String name, String fallback) {
     final up = name.toUpperCase();
     if (up.contains('AIML') || up.contains('AI-ML')) return 'AIML';
@@ -1242,6 +1304,7 @@ Future<void> showUploadTimetablePdfDialog(
               extensions: const ['pdf', 'png', 'jpg', 'jpeg'],
             );
             if (picked == null) return;
+            // Reject documents larger than 9 MB before base64 encoding for OCR upload.
             if (picked.sizeBytes > 9 * 1024 * 1024) {
               if (ctx.mounted) {
                 ScaffoldMessenger.of(ctx).showSnackBar(
@@ -1252,6 +1315,7 @@ Future<void> showUploadTimetablePdfDialog(
               }
               return;
             }
+            // Build a data URL with the appropriate MIME type for Gemini Vision extraction.
             final lower = picked.name.toLowerCase();
             final resolvedMime = lower.endsWith('.png')
                 ? 'image/png'
@@ -1280,6 +1344,7 @@ Future<void> showUploadTimetablePdfDialog(
         ),
       ],
     ),
+    // Ensure a timetable document was picked before invoking backend OCR extraction.
     onSubmit: () async {
       if (pickedDataUrl == null || pickedDataUrl!.isEmpty) {
         return 'Select a timetable PDF or image first.';

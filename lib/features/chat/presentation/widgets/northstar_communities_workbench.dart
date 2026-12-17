@@ -1,3 +1,12 @@
+// ============================================================================
+// northstar_communities_workbench.dart
+// Purpose: Community workbench UI for campus spaces, typed channels, role and
+//          channel permission overrides, QR invites, moderation, forums, and threads.
+// Role in app: Presentation widgets in the chat feature driven by `ChatService`
+//              and `chat_models.dart`, delegating navigation back to parent
+//              screens via `onOpenChannel`, `onOpenThread`, and `onClose`.
+// ============================================================================
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -6,6 +15,7 @@ import '../../../../core/constants/app_colors.dart';
 import '../../data/models/chat_models.dart';
 import '../../data/services/chat_service.dart';
 
+/// Supported channel type identifiers when creating typed community channels.
 const List<String> circleChannelTypes = [
   'TEXT',
   'ANNOUNCEMENT',
@@ -17,6 +27,7 @@ const List<String> circleChannelTypes = [
   'RESOURCE',
 ];
 
+/// Permission key-to-label pairs displayed in role editors and the override matrix.
 const List<MapEntry<String, String>> circleMatrixPermissions = [
   MapEntry('VIEW_CHANNEL', 'View channel'),
   MapEntry('SEND_MESSAGES', 'Send messages'),
@@ -27,6 +38,8 @@ const List<MapEntry<String, String>> circleMatrixPermissions = [
   MapEntry('MANAGE_ROLES', 'Manage roles'),
 ];
 
+/// Maps a channel `type` string (case-insensitive) to its Material icon,
+/// defaulting to a `#` tag icon for `TEXT` or unrecognized types.
 IconData channelTypeIcon(String type) {
   switch (type.toUpperCase()) {
     case 'ANNOUNCEMENT':
@@ -48,11 +61,15 @@ IconData channelTypeIcon(String type) {
   }
 }
 
+/// Paints a deterministic 21x21 QR-style visual matrix derived from `value`.
 class _InviteQrPainter extends CustomPainter {
+  /// Invite payload string hashed to generate the matrix pattern.
   final String value;
 
+  /// Creates a QR matrix painter for the given invite `value`.
   const _InviteQrPainter(this.value);
 
+  /// Draws three 7x7 finder patterns and a hashed pseudo-random data grid.
   @override
   void paint(Canvas canvas, Size size) {
     const gridCount = 21;
@@ -60,6 +77,7 @@ class _InviteQrPainter extends CustomPainter {
     final paint = Paint()..color = const Color(0xFF0F172A);
     final grid = List<bool>.filled(gridCount * gridCount, false);
 
+    // Helper that stamps a standard 7x7 QR finder square (border + 3x3 core).
     void drawFinder(int ox, int oy) {
       for (var y = 0; y < 7; y++) {
         for (var x = 0; x < 7; x++) {
@@ -70,16 +88,19 @@ class _InviteQrPainter extends CustomPainter {
       }
     }
 
+    // Stamp finder squares in the top-left, top-right, and bottom-left corners.
     drawFinder(0, 0);
     drawFinder(gridCount - 7, 0);
     drawFinder(0, gridCount - 7);
 
+    // Seed an FNV-1a 32-bit hash from `value` so identical codes render identically.
     var seed = 0x811C9DC5;
     for (final code in value.codeUnits) {
       seed ^= code;
       seed = (seed * 0x01000193) & 0xFFFFFFFF;
     }
 
+    // Fill all non-finder cells (skipping 8x8 quiet zones) via xorshift PRNG.
     for (var y = 0; y < gridCount; y++) {
       for (var x = 0; x < gridCount; x++) {
         final inTL = x < 8 && y < 8;
@@ -93,6 +114,7 @@ class _InviteQrPainter extends CustomPainter {
       }
     }
 
+    // Render active cells with a slight 0.3px overlap to avoid hairline gaps.
     for (var i = 0; i < grid.length; i++) {
       if (!grid[i]) continue;
       final gx = i % gridCount;
@@ -104,16 +126,27 @@ class _InviteQrPainter extends CustomPainter {
     }
   }
 
+  /// Repaints only when the underlying invite `value` string changes.
   @override
   bool shouldRepaint(covariant _InviteQrPainter oldDelegate) =>
       oldDelegate.value != value;
 }
 
+/// Interactive workbench widget for browsing and administering Campus Spaces.
+///
+/// Displays the community switcher strip alongside tabbed panels for channels,
+/// roles and channel permission overrides, invites with QR previews, and members.
 class NorthstarCommunitiesWorkbench extends StatefulWidget {
+  /// Shared chat service holding community lists, details, and API actions.
   final ChatService chat;
+
+  /// Optional signed-in user ID used to determine ownership and permissions.
   final String? currentUserId;
+
+  /// Callback invoked when the user opens a channel from the Channels tab.
   final void Function(ChatChannelModel channel) onOpenChannel;
 
+  /// Creates a `NorthstarCommunitiesWorkbench` bound to `chat`.
   const NorthstarCommunitiesWorkbench({
     super.key,
     required this.chat,
@@ -121,33 +154,52 @@ class NorthstarCommunitiesWorkbench extends StatefulWidget {
     required this.onOpenChannel,
   });
 
+  /// Creates the mutable state managing tab and permission override selection.
   @override
   State<NorthstarCommunitiesWorkbench> createState() =>
       _NorthstarCommunitiesWorkbenchState();
 }
 
+/// State for `NorthstarCommunitiesWorkbench`, handling tab state and override edits.
 class _NorthstarCommunitiesWorkbenchState
     extends State<NorthstarCommunitiesWorkbench> {
+  /// Active detail tab index: 0=Channels, 1=Roles & Overrides, 2=Invites, 3=Members.
   int _tabIndex = 0;
+
+  /// Currently selected channel ID in the Role Override & Conflict Matrix.
   String? _overrideChannelId;
+
+  /// Currently selected role ID in the Role Override & Conflict Matrix.
   String? _overrideRoleId;
+
+  /// Pending permission keys explicitly set to `ALLOW` for the active override.
   List<String> _overrideAllow = const [];
+
+  /// Pending permission keys explicitly set to `DENY` for the active override.
   List<String> _overrideDeny = const [];
+
+  /// Effective permissions preview fetched from the server for `_overrideChannelId`.
   EffectiveChannelPermissionsModel? _effectivePreview;
 
+  /// Schedules the initial communities fetch after the first frame renders.
   @override
   void initState() {
     super.initState();
+    // Defer notifyListeners-triggering network calls until after build completes.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(widget.chat.fetchCommunities());
     });
   }
 
+  /// Synchronizes the override matrix dropdowns and tri-state toggles with `detail`,
+  /// then refreshes the server-computed effective permissions preview.
   void _syncOverrideSelection(CommunityDetailModel detail) {
+    // Keep current channel if it still exists in `detail`; otherwise pick the first.
     final chId = (_overrideChannelId != null &&
             detail.channels.any((c) => c.id == _overrideChannelId))
         ? _overrideChannelId!
         : (detail.channels.isNotEmpty ? detail.channels.first.id : '');
+    // Keep current role if valid; otherwise fall back to the default or first role.
     final roleId = (_overrideRoleId != null &&
             detail.roles.any((r) => r.id == _overrideRoleId))
         ? _overrideRoleId!
@@ -168,6 +220,7 @@ class _NorthstarCommunitiesWorkbenchState
       _overrideDeny = ov?.deny ?? const [];
     });
 
+    // Fetch live effective permissions for this channel, guarding against disposal.
     unawaited(
       widget.chat.fetchEffectivePermissions(chId).then((res) {
         if (!mounted || res == null) return;
@@ -176,6 +229,7 @@ class _NorthstarCommunitiesWorkbenchState
     );
   }
 
+  /// Updates the tri-state override (`ALLOW`, `DENY`, or `INHERIT`) for `perm`.
   void _setTriState(String perm, String state) {
     final allow = _overrideAllow.where((p) => p != perm).toList();
     final deny = _overrideDeny.where((p) => p != perm).toList();
@@ -187,9 +241,11 @@ class _NorthstarCommunitiesWorkbenchState
     });
   }
 
+  /// Builds the responsive community header, horizontal switcher, and active tab view.
   @override
   Widget build(BuildContext context) {
     final detail = widget.chat.selectedCommunity;
+    // Initialize override dropdown selections once a community detail loads.
     if (detail != null &&
         (_overrideChannelId == null || _overrideRoleId == null)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -197,6 +253,7 @@ class _NorthstarCommunitiesWorkbenchState
       });
     }
 
+    // Derive role-based UI capabilities from ownership and resolved permissions.
     final effectiveUserId = widget.currentUserId ?? widget.chat.circleMe?.userId;
     final isOwnerOrAdmin = detail != null &&
         (detail.ownerId == effectiveUserId ||
@@ -213,6 +270,7 @@ class _NorthstarCommunitiesWorkbenchState
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        // Top header bar: uses Wrap so title and action buttons reflow cleanly on narrow screens.
         Wrap(
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
@@ -258,6 +316,7 @@ class _NorthstarCommunitiesWorkbenchState
           ],
         ),
         const SizedBox(height: 14),
+        // Loading, empty-state, or populated horizontal community switcher.
         if (widget.chat.isLoadingCommunities && widget.chat.communities.isEmpty)
           const Center(
             child: Padding(
@@ -280,6 +339,7 @@ class _NorthstarCommunitiesWorkbenchState
             ),
           )
         else ...[
+          // Horizontal carousel of available communities.
           SizedBox(
             height: 82,
             child: ListView.separated(
@@ -292,6 +352,7 @@ class _NorthstarCommunitiesWorkbenchState
                 return InkWell(
                   borderRadius: BorderRadius.circular(16),
                   onTap: () {
+                    // Clear stale override IDs so the newly selected community resyncs.
                     setState(() {
                       _overrideChannelId = null;
                       _overrideRoleId = null;
@@ -397,6 +458,7 @@ class _NorthstarCommunitiesWorkbenchState
             ),
           ),
           const SizedBox(height: 16),
+          // Selected community detail workbench card.
           if (detail != null)
             Container(
               padding: const EdgeInsets.all(14),
@@ -408,6 +470,7 @@ class _NorthstarCommunitiesWorkbenchState
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  // Community title, description, and Join/Leave action (owners cannot leave).
                   Row(
                     children: [
                       Expanded(
@@ -448,6 +511,7 @@ class _NorthstarCommunitiesWorkbenchState
                     ],
                   ),
                   const SizedBox(height: 12),
+                  // Horizontally scrollable section tabs.
                   SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
                     child: Row(
@@ -463,6 +527,7 @@ class _NorthstarCommunitiesWorkbenchState
                     ),
                   ),
                   const Divider(height: 24),
+                  // Render the active sub-panel based on `_tabIndex`.
                   if (_tabIndex == 0)
                     _buildChannelsTab(context, detail, canManageChannels)
                   else if (_tabIndex == 1)
@@ -479,6 +544,7 @@ class _NorthstarCommunitiesWorkbenchState
     );
   }
 
+  /// Renders a selectable chip for switching to tab `idx`.
   Widget _tabChip(int idx, String label) {
     return ChoiceChip(
       label: Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
@@ -487,11 +553,14 @@ class _NorthstarCommunitiesWorkbenchState
     );
   }
 
+  /// Builds the Channels tab, grouping typed channels by category with an
+  /// uncategorized fallback section.
   Widget _buildChannelsTab(
     BuildContext context,
     CommunityDetailModel detail,
     bool canManageChannels,
   ) {
+    // Partition channels into category buckets and an uncategorized list.
     final grouped = <String, List<ChatChannelModel>>{};
     final uncategorized = <ChatChannelModel>[];
     for (final ch in detail.channels) {
@@ -523,6 +592,7 @@ class _NorthstarCommunitiesWorkbenchState
             ],
           ),
         if (canManageChannels) const SizedBox(height: 12),
+        // Render each category header followed by its assigned channels.
         for (final cat in detail.categories) ...[
           Padding(
             padding: const EdgeInsets.only(top: 6, bottom: 4),
@@ -538,6 +608,7 @@ class _NorthstarCommunitiesWorkbenchState
           for (final ch in grouped[cat.id] ?? const <ChatChannelModel>[])
             _channelRow(context, detail, ch, canManageChannels),
         ],
+        // Render any channels that do not belong to a category.
         if (uncategorized.isNotEmpty) ...[
           Padding(
             padding: const EdgeInsets.only(top: 8, bottom: 4),
@@ -557,6 +628,8 @@ class _NorthstarCommunitiesWorkbenchState
     );
   }
 
+  /// Renders a single channel row with type badge, lock/slow-mode indicators,
+  /// optional settings trigger, and an Open action.
   Widget _channelRow(
     BuildContext context,
     CommunityDetailModel detail,
@@ -643,6 +716,8 @@ class _NorthstarCommunitiesWorkbenchState
     );
   }
 
+  /// Builds the Roles & Overrides tab, listing community roles and the
+  /// per-channel tri-state (`ALLOW` / `INHERIT` / `DENY`) override matrix.
   Widget _buildRolesTab(
     BuildContext context,
     CommunityDetailModel detail,
@@ -660,6 +735,7 @@ class _NorthstarCommunitiesWorkbenchState
               label: const Text('New Role'),
             ),
           ),
+        // Role list with summary permission preview and edit action.
         for (final role in detail.roles)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
@@ -712,6 +788,7 @@ class _NorthstarCommunitiesWorkbenchState
         ),
         const SizedBox(height: 8),
         if (detail.channels.isNotEmpty && detail.roles.isNotEmpty) ...[
+          // Target channel and role selectors; changing either reloads overrides.
           Wrap(
             spacing: 10,
             runSpacing: 8,
@@ -755,6 +832,7 @@ class _NorthstarCommunitiesWorkbenchState
             ],
           ),
           const SizedBox(height: 8),
+          // Tri-state toggle rows for every permission in `circleMatrixPermissions`.
           for (final entry in circleMatrixPermissions)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
@@ -781,6 +859,7 @@ class _NorthstarCommunitiesWorkbenchState
                         else
                           'INHERIT',
                       },
+                      // Read-only when the user lacks role management permission.
                       onSelectionChanged: canManageRoles
                           ? (s) => _setTriState(entry.key, s.first)
                           : null,
@@ -806,6 +885,7 @@ class _NorthstarCommunitiesWorkbenchState
                   final rId = _overrideRoleId;
                   if (chId == null || rId == null) return;
                   final messenger = ScaffoldMessenger.of(context);
+                  // Persist override and surface any backend error via SnackBar.
                   unawaited(
                     widget.chat
                         .upsertChannelOverride(
@@ -833,11 +913,13 @@ class _NorthstarCommunitiesWorkbenchState
     );
   }
 
+  /// Builds the Invites & QR tab for generating, copying, and revoking invites.
   Widget _buildInvitesTab(
     BuildContext context,
     CommunityDetailModel detail,
     bool canManageInvites,
   ) {
+    // Gate invite management UI when the member has no invite permissions.
     if (!canManageInvites) {
       return const Text(
         'Only moderators or owners with invite permission can generate or revoke invites.',
@@ -870,6 +952,7 @@ class _NorthstarCommunitiesWorkbenchState
               ),
               child: Row(
                 children: [
+                  // Render custom-painted QR preview on a crisp white backing.
                   Container(
                     padding: const EdgeInsets.all(6),
                     decoration: BoxDecoration(
@@ -925,6 +1008,7 @@ class _NorthstarCommunitiesWorkbenchState
     );
   }
 
+  /// Builds the Members tab showing member roles, role assignment, and moderation actions.
   Widget _buildMembersTab(
     BuildContext context,
     CommunityDetailModel detail,
@@ -942,6 +1026,7 @@ class _NorthstarCommunitiesWorkbenchState
                   radius: 16,
                   backgroundColor: AppColors.primaryContainer,
                   child: Text(
+                    // Fall back to 'P' when displayName is empty.
                     member.displayName.isNotEmpty
                         ? member.displayName[0].toUpperCase()
                         : 'P',
@@ -963,6 +1048,7 @@ class _NorthstarCommunitiesWorkbenchState
                         member.userId == detail.ownerId ? 'Community Owner' : 'Member',
                         style: TextStyle(fontSize: 11, color: AppColors.textMuted(context)),
                       ),
+                      // Resolve assigned role IDs against `detail.roles`, skipping unknown IDs.
                       if (member.roleIds.isNotEmpty) ...[
                         const SizedBox(height: 4),
                         Wrap(
@@ -1001,6 +1087,7 @@ class _NorthstarCommunitiesWorkbenchState
                     ],
                   ),
                 ),
+                // Show role assignment and moderation controls (never moderate the owner).
                 if (canManageRoles || (canModerate && member.userId != detail.ownerId))
                   Wrap(
                     spacing: 2,
@@ -1048,6 +1135,8 @@ class _NorthstarCommunitiesWorkbenchState
     );
   }
 
+  /// Opens a modal dialog to create a new campus community with name,
+  /// description, and visibility (`CAMPUS_ONLY`, `PUBLIC`, or `PRIVATE`).
   void _openCreateCommunityDialog(BuildContext context) {
     final nameCtrl = TextEditingController();
     final descCtrl = TextEditingController();
@@ -1088,6 +1177,7 @@ class _NorthstarCommunitiesWorkbenchState
             TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
             FilledButton(
               onPressed: () {
+                // Ignore blank community names before closing the dialog.
                 final n = nameCtrl.text.trim();
                 if (n.isEmpty) return;
                 Navigator.of(ctx).pop();
@@ -1107,6 +1197,7 @@ class _NorthstarCommunitiesWorkbenchState
     );
   }
 
+  /// Opens a modal dialog prompting for an invite code to join a community.
   void _openJoinCodeDialog(BuildContext context) {
     final codeCtrl = TextEditingController();
     showDialog<void>(
@@ -1124,6 +1215,7 @@ class _NorthstarCommunitiesWorkbenchState
           TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
           FilledButton(
             onPressed: () {
+              // Trim whitespace and skip submission when no code was entered.
               final code = codeCtrl.text.trim();
               if (code.isEmpty) return;
               Navigator.of(ctx).pop();
@@ -1136,6 +1228,7 @@ class _NorthstarCommunitiesWorkbenchState
     );
   }
 
+  /// Opens a modal dialog to create a channel category inside `detail`.
   void _openAddCategoryDialog(BuildContext context, CommunityDetailModel detail) {
     final ctrl = TextEditingController();
     showDialog<void>(
@@ -1162,12 +1255,15 @@ class _NorthstarCommunitiesWorkbenchState
     );
   }
 
+  /// Opens a modal dialog to create a typed channel with optional topic,
+  /// category assignment, slow-mode cooldown, and private visibility toggle.
   void _openAddTypedChannelDialog(BuildContext context, CommunityDetailModel detail) {
     final nameCtrl = TextEditingController();
     final topicCtrl = TextEditingController();
     var selectedType = 'TEXT';
     var slowMode = 0;
     var isPrivate = false;
+    // Default to the first category if any exist; null places it under CHANNELS.
     String? categoryId = detail.categories.isNotEmpty
         ? detail.categories.first.id
         : null;
@@ -1257,6 +1353,7 @@ class _NorthstarCommunitiesWorkbenchState
                 final name = nameCtrl.text.trim();
                 if (name.isEmpty) return;
                 Navigator.of(ctx).pop();
+                // Convert blank topic input to null so no empty topic is stored.
                 unawaited(
                   widget.chat.createCommunityChannel(
                     communityId: detail.id,
@@ -1279,6 +1376,7 @@ class _NorthstarCommunitiesWorkbenchState
     );
   }
 
+  /// Opens a modal dialog to configure slow mode and lock status for channel `ch`.
   void _openChannelSettingsDialog(
     BuildContext context,
     CommunityDetailModel detail,
@@ -1338,8 +1436,10 @@ class _NorthstarCommunitiesWorkbenchState
     );
   }
 
+  /// Opens a modal dialog to create a new role with initial base permissions.
   void _openCreateRoleDialog(BuildContext context, CommunityDetailModel detail) {
     final nameCtrl = TextEditingController();
+    // Pre-select standard member participation permissions for new roles.
     final selectedPerms = <String>{'VIEW_CHANNEL', 'SEND_MESSAGES', 'CREATE_THREADS', 'SEND_IN_THREADS'};
     showDialog<void>(
       context: context,
@@ -1395,6 +1495,8 @@ class _NorthstarCommunitiesWorkbenchState
     );
   }
 
+  /// Opens a modal dialog to rename `role` and edit its full permission set,
+  /// including moderation, invite management, and administrator privileges.
   void _openEditRoleDialog(
     BuildContext context,
     CommunityDetailModel detail,
@@ -1416,6 +1518,7 @@ class _NorthstarCommunitiesWorkbenchState
                   decoration: const InputDecoration(labelText: 'Role name'),
                 ),
                 const SizedBox(height: 10),
+                // Include global governance flags alongside channel matrix permissions.
                 for (final entry in const [
                   ...circleMatrixPermissions,
                   MapEntry('MODERATE_MEMBERS', 'Moderate members'),
@@ -1462,6 +1565,7 @@ class _NorthstarCommunitiesWorkbenchState
     );
   }
 
+  /// Opens a modal dialog to toggle community roles assigned to `member`.
   void _openAssignMemberRolesDialog(
     BuildContext context,
     CommunityDetailModel detail,
@@ -1516,11 +1620,18 @@ class _NorthstarCommunitiesWorkbenchState
   }
 }
 
+/// Forum-style channel body displaying tagged discussion topics and a composer dialog.
 class ForumChannelBody extends StatefulWidget {
+  /// Shared chat service providing `forumPosts`, loading state, and topic creation.
   final ChatService chat;
+
+  /// Forum channel currently open.
   final ChatChannelModel channel;
+
+  /// Callback invoked when the user opens a post's underlying discussion thread.
   final void Function(ChatThreadModel thread) onOpenThread;
 
+  /// Creates a `ForumChannelBody` for `channel`.
   const ForumChannelBody({
     super.key,
     required this.chat,
@@ -1528,15 +1639,20 @@ class ForumChannelBody extends StatefulWidget {
     required this.onOpenThread,
   });
 
+  /// Creates the mutable state tracking the active tag filter chip.
   @override
   State<ForumChannelBody> createState() => _ForumChannelBodyState();
 }
 
+/// State for `ForumChannelBody`, managing tag filter selection.
 class _ForumChannelBodyState extends State<ForumChannelBody> {
+  /// Currently selected tag filter; null shows posts across all tags.
   String? _selectedTag;
 
+  /// Builds the forum header, tag filter chip strip, and filtered topic cards.
   @override
   Widget build(BuildContext context) {
+    // Collect unique tags across all loaded posts and apply active tag filter.
     final posts = widget.chat.forumPosts;
     final tags = <String>{
       for (final p in posts) ...p.tags,
@@ -1547,6 +1663,7 @@ class _ForumChannelBodyState extends State<ForumChannelBody> {
 
     return Column(
       children: [
+        // Top forum header with "New Topic" action.
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
           child: Row(
@@ -1565,6 +1682,7 @@ class _ForumChannelBodyState extends State<ForumChannelBody> {
             ],
           ),
         ),
+        // Horizontal tag filter bar shown only when posts define at least one tag.
         if (tags.isNotEmpty)
           SizedBox(
             height: 36,
@@ -1586,6 +1704,7 @@ class _ForumChannelBodyState extends State<ForumChannelBody> {
                     child: ChoiceChip(
                       label: Text('#$t'),
                       selected: _selectedTag == t,
+                      // Tapping the active tag again clears the filter back to All.
                       onSelected: (_) => setState(
                         () => _selectedTag = _selectedTag == t ? null : t,
                       ),
@@ -1594,6 +1713,7 @@ class _ForumChannelBodyState extends State<ForumChannelBody> {
               ],
             ),
           ),
+        // Topic list region handling loading, empty, and populated states.
         Expanded(
           child: widget.chat.isLoadingForum
               ? const Center(child: CircularProgressIndicator())
@@ -1666,6 +1786,7 @@ class _ForumChannelBodyState extends State<ForumChannelBody> {
                                     ),
                                   ),
                                   const SizedBox(width: 8),
+                                  // Construct a lightweight thread handle when `threadId` is linked.
                                   if (post.threadId != null)
                                     TextButton.icon(
                                       onPressed: () => widget.onOpenThread(
@@ -1691,6 +1812,7 @@ class _ForumChannelBodyState extends State<ForumChannelBody> {
     );
   }
 
+  /// Opens a modal dialog to publish a new forum topic with title, body, and tags.
   void _openNewPostDialog(BuildContext context) {
     final titleCtrl = TextEditingController();
     final contentCtrl = TextEditingController();
@@ -1727,6 +1849,7 @@ class _ForumChannelBodyState extends State<ForumChannelBody> {
             onPressed: () {
               final title = titleCtrl.text.trim();
               final body = contentCtrl.text.trim();
+              // Require both a non-empty title and body before publishing.
               if (title.isEmpty || body.isEmpty) return;
               final tags = tagsCtrl.text
                   .split(',')
@@ -1751,11 +1874,19 @@ class _ForumChannelBodyState extends State<ForumChannelBody> {
   }
 }
 
+/// Side/drawer panel displaying messages inside a thread, moderator lock toggle,
+/// and an inline reply composer.
 class ThreadDrawerPanel extends StatefulWidget {
+  /// Shared chat service providing `activeThread`, `threadMessages`, and send/lock actions.
   final ChatService chat;
+
+  /// Initial thread model passed when opening the panel.
   final ChatThreadModel thread;
+
+  /// Callback invoked when the user closes the thread drawer.
   final VoidCallback onClose;
 
+  /// Creates a `ThreadDrawerPanel` for `thread`.
   const ThreadDrawerPanel({
     super.key,
     required this.chat,
@@ -1763,21 +1894,27 @@ class ThreadDrawerPanel extends StatefulWidget {
     required this.onClose,
   });
 
+  /// Creates the mutable state holding the reply text controller.
   @override
   State<ThreadDrawerPanel> createState() => _ThreadDrawerPanelState();
 }
 
+/// State for `ThreadDrawerPanel`, managing the reply input lifecycle.
 class _ThreadDrawerPanelState extends State<ThreadDrawerPanel> {
+  /// Text controller for the thread reply composer input.
   final TextEditingController _replyCtrl = TextEditingController();
 
+  /// Disposes `_replyCtrl` when the panel is removed from the widget tree.
   @override
   void dispose() {
     _replyCtrl.dispose();
     super.dispose();
   }
 
+  /// Builds the thread header, scrollable reply list, and lock-aware reply box.
   @override
   Widget build(BuildContext context) {
+    // Prefer live `activeThread` state so lock/title updates appear immediately.
     final active = widget.chat.activeThread ?? widget.thread;
     final canMod = (widget.chat.currentChannelPermissions?.isOwner ?? false) ||
         (widget.chat.currentChannelPermissions?.isAdmin ?? false) ||
@@ -1787,6 +1924,7 @@ class _ThreadDrawerPanelState extends State<ThreadDrawerPanel> {
       color: AppColors.card(context),
       child: Column(
         children: [
+          // Panel header with lock status icon, title, moderator toggle, and close button.
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
@@ -1826,6 +1964,7 @@ class _ThreadDrawerPanelState extends State<ThreadDrawerPanel> {
               ],
             ),
           ),
+          // Thread reply list handling loading, empty, and message bubble states.
           Expanded(
             child: widget.chat.isLoadingThreadMessages
                 ? const Center(child: CircularProgressIndicator())
@@ -1867,6 +2006,7 @@ class _ThreadDrawerPanelState extends State<ThreadDrawerPanel> {
                         },
                       ),
           ),
+          // Bottom reply bar: replaced by a lock notice when moderators lock the thread.
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(

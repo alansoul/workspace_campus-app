@@ -1,3 +1,13 @@
+// ============================================================================
+// academic_calendar_and_exams_widgets.dart
+// Purpose: Monthly unified academic calendar (`AcademicCalendarBoard`) and
+//   examinations / lab practicals hub (`RichExamsBoard`), including loose date
+//   parsing, category color badges, countdown cards, and PDF attachment actions.
+// Role in app: Rendered inside the Academics hub tabs (`Calendar`, `Exams`,
+//   and `Practicals`). Consumes data and file URLs from `AcademicsService` and
+//   launches creation modals from `academics_dialogs.dart`.
+// ============================================================================
+
 import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/utils/external_url_helper.dart';
@@ -5,17 +15,36 @@ import '../../data/models/academics_models.dart';
 import '../../data/services/academics_service.dart';
 import 'academics_dialogs.dart';
 
+/// Normalized calendar item aggregating exams, deadlines, practicals, events, and classes.
 class _AgendaEntry {
+  /// Unique entry identifier prefixed by category (e.g., `ex-...`, `asg-...`).
   final String id;
+
+  /// Primary display title shown in the day agenda card.
   final String title;
+
+  /// Entry category used for filtering and color-coding.
   final String category; // Exam | Assignment | Practical | Event | Class
+
+  /// Optional formatted time or deadline label shown on the agenda card.
   final String? timeStr;
+
+  /// Optional secondary line (such as subject, priority, or organizer).
   final String? subtitle;
+
+  /// Optional room, lab, or campus venue string.
   final String? venue;
+
+  /// Optional longer syllabus or description text.
   final String? details;
+
+  /// Optional attachment URL for a datesheet, circular, or lab manual.
   final String? attachmentUrl;
+
+  /// Optional human-readable file name for the attachment button.
   final String? attachmentName;
 
+  /// Creates an `_AgendaEntry` for display in `AcademicCalendarBoard`.
   const _AgendaEntry({
     required this.id,
     required this.title,
@@ -29,10 +58,13 @@ class _AgendaEntry {
   });
 }
 
+/// Parses varied date strings into a date-only `DateTime`, using `fallbackYear`
+/// when the input omits a year, or returns `null` if no format matches.
 DateTime? _parseLooseDate(String? raw, int fallbackYear) {
   final s = (raw ?? '').trim();
   if (s.isEmpty) return null;
 
+  // 1. Try ISO-style YYYY-MM-DD anywhere inside the string.
   final iso = RegExp(r'\b(20\d{2})-(\d{1,2})-(\d{1,2})\b').firstMatch(s);
   if (iso != null) {
     return DateTime(
@@ -42,6 +74,7 @@ DateTime? _parseLooseDate(String? raw, int fallbackYear) {
     );
   }
 
+  // 2. Try DD/MM/YYYY or DD-MM-YYYY with basic month/day range validation.
   final dmy = RegExp(r'\b(\d{1,2})[/-](\d{1,2})[/-](20\d{2})\b').firstMatch(s);
   if (dmy != null) {
     final d = int.parse(dmy.group(1)!);
@@ -52,6 +85,7 @@ DateTime? _parseLooseDate(String? raw, int fallbackYear) {
     }
   }
 
+  // Lookup table for abbreviated English month names used in step 3.
   const monMap = {
     'jan': 1,
     'feb': 2,
@@ -68,12 +102,14 @@ DateTime? _parseLooseDate(String? raw, int fallbackYear) {
     'dec': 12,
   };
 
+  // 3. Try named-month dates such as "14 Oct" or "14 October 2026".
   final named = RegExp(
     r'\b(\d{1,2})\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*[\s,]*(20\d{2})?\b',
     caseSensitive: false,
   ).firstMatch(s);
   if (named != null) {
     final key = named.group(2)!.toLowerCase();
+    // Preserve 'sept' (4 chars) while normalizing all other months to 3 chars.
     final mIdx = monMap[key.substring(0, key.length >= 4 && key.startsWith('sept') ? 4 : 3)];
     if (mIdx != null) {
       return DateTime(
@@ -84,11 +120,13 @@ DateTime? _parseLooseDate(String? raw, int fallbackYear) {
     }
   }
 
+  // 4. Final fallback to Dart's built-in ISO/timestamp parser, normalized to midnight.
   final parsed = DateTime.tryParse(s);
   if (parsed != null) return DateTime(parsed.year, parsed.month, parsed.day);
   return null;
 }
 
+/// Maps an agenda `category` string to its badge and calendar-dot accent color.
 Color _categoryColor(String category) {
   switch (category) {
     case 'Exam':
@@ -106,6 +144,7 @@ Color _categoryColor(String category) {
   }
 }
 
+/// Resolves an authenticated file URL via `service` and opens the attachment externally.
 Future<void> _openAcademicAttachment(
   BuildContext context,
   AcademicsService service,
@@ -113,26 +152,42 @@ Future<void> _openAcademicAttachment(
   String? label,
 ) async {
   final authorized = await service.buildAuthorizedFileUrl(url);
+  // Guard against widget disposal while waiting for the auth token/URL helper.
   if (!context.mounted) return;
   await openExternalUrlSafely(context, authorized, label: label);
 }
 
 /// Rich Monthly Academic Calendar initialized to current month, with category filters & Day Agenda
 class AcademicCalendarBoard extends StatefulWidget {
+  /// Creates an `AcademicCalendarBoard` backed by `service`.
   const AcademicCalendarBoard({super.key, required this.service});
+
+  /// Academics service providing exams, assignments, practicals, events, and timetable data.
   final AcademicsService service;
 
+  /// Creates the mutable calendar state initialized to today's month and day.
   @override
   State<AcademicCalendarBoard> createState() => _AcademicCalendarBoardState();
 }
 
+/// State for `AcademicCalendarBoard`, managing the visible month, selected day, and category filters.
 class _AcademicCalendarBoardState extends State<AcademicCalendarBoard> {
+  /// Currently displayed calendar year.
   late int _year;
+
+  /// Currently displayed 1-based calendar month (`1`..`12`).
   late int _month;
+
+  /// Currently selected 1-based day of `_month` shown in the agenda panel.
   late int _selectedDay;
+
+  /// Active category chip filter (`'All'` or a single category name).
   String _categoryFilter = 'All';
+
+  /// Whether recurring weekly timetable classes should appear on the monthly grid.
   bool _includeClasses = true;
 
+  /// Initializes the calendar selection to today's date.
   @override
   void initState() {
     super.initState();
@@ -142,15 +197,18 @@ class _AcademicCalendarBoardState extends State<AcademicCalendarBoard> {
     _selectedDay = now.day;
   }
 
+  /// Collects all matching agenda items for `_year` and `_month`, keyed by day-of-month (`1..daysInMonth`).
   Map<int, List<_AgendaEntry>> _buildMonthEntries() {
     final daysInMonth = DateTime(_year, _month + 1, 0).day;
     final map = <int, List<_AgendaEntry>>{};
+    // Helper that validates month bounds and applies the active category filter before inserting.
     void add(int day, _AgendaEntry entry) {
       if (day < 1 || day > daysInMonth) return;
       if (_categoryFilter != 'All' && entry.category != _categoryFilter) return;
       map.putIfAbsent(day, () => <_AgendaEntry>[]).add(entry);
     }
 
+    // Add exams occurring in the displayed month/year.
     for (final ex in widget.service.exams) {
       final dt = _parseLooseDate(ex.dateStr, _year);
       if (dt != null && dt.year == _year && dt.month == _month) {
@@ -171,6 +229,7 @@ class _AcademicCalendarBoardState extends State<AcademicCalendarBoard> {
       }
     }
 
+    // Add assignment due dates occurring in the displayed month/year.
     for (final a in widget.service.assignments) {
       final dt = _parseLooseDate(a.dueDate, _year);
       if (dt != null && dt.year == _year && dt.month == _month) {
@@ -190,6 +249,7 @@ class _AcademicCalendarBoardState extends State<AcademicCalendarBoard> {
       }
     }
 
+    // Add practical deadlines occurring in the displayed month/year.
     for (final p in widget.service.practicals) {
       final dt = _parseLooseDate(p.dueDateStr ?? p.dueInDaysText, _year);
       if (dt != null && dt.year == _year && dt.month == _month) {
@@ -209,6 +269,7 @@ class _AcademicCalendarBoardState extends State<AcademicCalendarBoard> {
       }
     }
 
+    // Add campus events occurring in the displayed month/year.
     for (final ev in widget.service.events) {
       final dt = _parseLooseDate(ev.dateTimeStr, _year);
       if (dt != null && dt.year == _year && dt.month == _month) {
@@ -229,6 +290,7 @@ class _AcademicCalendarBoardState extends State<AcademicCalendarBoard> {
       }
     }
 
+    // Expand weekly timetable classes onto matching weekdays, excluding lunch/break slots.
     if (_includeClasses || _categoryFilter == 'Class') {
       const wdNames = [
         '',
@@ -270,6 +332,7 @@ class _AcademicCalendarBoardState extends State<AcademicCalendarBoard> {
     return map;
   }
 
+  /// Builds the calendar header, filter chips, interactive month grid, and selected-day agenda panel.
   @override
   Widget build(BuildContext context) {
     final isDark = AppColors.isDark(context);
@@ -294,6 +357,7 @@ class _AcademicCalendarBoardState extends State<AcademicCalendarBoard> {
       'November',
       'December',
     ];
+    // Compute Sunday-first leading blank cells and fetch entries for the selected date.
     final firstDay = DateTime(_year, _month, 1);
     final firstOffset = firstDay.weekday % 7; // Sunday = 0
     final daysInMonth = DateTime(_year, _month + 1, 0).day;
@@ -454,6 +518,7 @@ class _AcademicCalendarBoardState extends State<AcademicCalendarBoard> {
                   crossAxisSpacing: 4,
                 ),
                 itemBuilder: (context, index) {
+                  // Render empty spacer cells before day 1, then each day tile with up to 4 category dots.
                   if (index < firstOffset) return const SizedBox.shrink();
                   final day = index - firstOffset + 1;
                   final items = entriesMap[day] ?? const <_AgendaEntry>[];
@@ -552,6 +617,7 @@ class _AcademicCalendarBoardState extends State<AcademicCalendarBoard> {
                 ],
               ),
               const SizedBox(height: 8),
+              // Empty state when no items fall on `_selectedDay`, else render color-coded agenda cards.
               if (dayAgenda.isEmpty)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 16),
@@ -650,15 +716,20 @@ class _AcademicCalendarBoardState extends State<AcademicCalendarBoard> {
 
 /// Redesigned Exams & Practicals View with emerald-teal palette, countdown hero & PDF opens
 class RichExamsBoard extends StatelessWidget {
+  /// Creates a `RichExamsBoard` in either Exams (`0`) or Practicals (`1`) mode.
   const RichExamsBoard({
     super.key,
     required this.service,
     required this.initialMode,
   });
 
+  /// Academics service providing exam/practical lists and file download helpers.
   final AcademicsService service;
+
+  /// Display mode selector: `0` shows Examinations Hub; `1` shows Practicals & Lab Records.
   final int initialMode; // 0 = Exams, 1 = Practicals
 
+  /// Formats a human-readable countdown relative to today, or returns `dateStr` if unparseable.
   String _countdownText(String dateStr) {
     final dt = _parseLooseDate(dateStr, DateTime.now().year);
     if (dt == null) return dateStr;
@@ -671,6 +742,7 @@ class RichExamsBoard extends StatelessWidget {
     return 'In $diff days';
   }
 
+  /// Builds either the Practicals checklist view (`initialMode == 1`) or the Examinations Hub (`initialMode == 0`).
   @override
   Widget build(BuildContext context) {
     final isDark = AppColors.isDark(context);
@@ -679,6 +751,7 @@ class RichExamsBoard extends StatelessWidget {
     final textMain = AppColors.textMain(context);
     final textMuted = AppColors.textMuted(context);
 
+    // Mode 1: Practicals & Lab Records checklist with manual open/download buttons.
     if (initialMode == 1) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -807,6 +880,7 @@ class RichExamsBoard extends StatelessWidget {
       );
     }
 
+    // Mode 0: Sort exams chronologically (pushing unparseable dates to the end) and pick the next upcoming exam.
     final now = DateTime.now();
     final todayMidnight = DateTime(now.year, now.month, now.day);
     final sortedExams = [...service.exams]..sort((a, b) {
@@ -817,6 +891,7 @@ class RichExamsBoard extends StatelessWidget {
         if (db == null) return -1;
         return da.compareTo(db);
       });
+    // Prefer the first exam on or after today; fall back to the most recent past exam if all finished.
     final nextUp = sortedExams.firstWhere(
       (ex) {
         final dt = _parseLooseDate(ex.dateStr, now.year);
@@ -856,6 +931,7 @@ class RichExamsBoard extends StatelessWidget {
         ),
         const SizedBox(height: 12),
 
+        // Dark-emerald countdown hero card highlighting the next upcoming exam and its datesheet.
         if (effectiveNextUp != null) ...[
           Container(
             padding: const EdgeInsets.all(18),
@@ -966,6 +1042,7 @@ class RichExamsBoard extends StatelessWidget {
           const SizedBox(height: 12),
         ],
 
+        // Empty fallback or full chronological list of exam cards.
         if (sortedExams.isEmpty)
           Container(
             padding: const EdgeInsets.all(22),

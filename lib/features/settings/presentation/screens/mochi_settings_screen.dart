@@ -1,3 +1,12 @@
+// ============================================================================
+// mochi_settings_screen.dart
+// Purpose: Settings screen for customizing the Mochi/Atlas AI companion avatar,
+//   app theme (Obsidian Dark vs Studio Light), and linked sign-in accounts.
+// Role in app: Pushed from settings/navigation; watches and updates
+//   `mochiConfigProvider` and `appThemeProvider` via Riverpod, and embeds
+//   `AccountLinkingCard` for university/Gmail account management.
+// ============================================================================
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:campus_mobile/core/constants/app_colors.dart';
@@ -7,9 +16,15 @@ import '../../../copilot/data/models/mochi_settings.dart';
 import '../../../copilot/presentation/widgets/mochi_avatar_widget.dart';
 import '../widgets/account_linking_card.dart';
 
+/// Full-screen settings studio for configuring the AI companion and app theme.
+///
+/// Uses Riverpod (`mochiConfigProvider` and `appThemeProvider`) so every preset,
+/// color, slider, and theme switch updates the live preview immediately.
 class MochiSettingsScreen extends ConsumerWidget {
+  /// Creates the Mochi AI & Appearance settings screen.
   const MochiSettingsScreen({super.key});
 
+  /// Curated ARGB color swatches shown as quick-pick circles in `_pickColorDialog`.
   static const List<int> _paletteSwatches = [
     0xFF5E2BFF,
     0xFFFF9EC7,
@@ -25,12 +40,15 @@ class MochiSettingsScreen extends ConsumerWidget {
     0xFFFFF7ED,
   ];
 
+  /// Opens a modal dialog with preset color swatches and a 6-digit hex input
+  /// so the user can customize a fur or lighting color (`currentArgb`).
   Future<void> _pickColorDialog(
     BuildContext context,
     String title,
     int currentArgb,
     ValueChanged<int> onPick,
   ) async {
+    // Pre-fill the hex field without the leading '#' so the user enters 6 hex characters.
     final hexController = TextEditingController(
       text: MochiConfig.toHex(currentArgb).replaceFirst('#', '').toUpperCase(),
     );
@@ -88,6 +106,7 @@ class MochiSettingsScreen extends ConsumerWidget {
           ),
           FilledButton(
             onPressed: () {
+              // Prepend opaque alpha ('FF') and parse as base-16; ignore malformed input.
               final raw = hexController.text.trim();
               final parsed = int.tryParse('FF$raw', radix: 16);
               if (parsed != null && raw.length == 6) {
@@ -102,13 +121,16 @@ class MochiSettingsScreen extends ConsumerWidget {
     );
   }
 
+  /// Builds the scrollable settings studio with a live avatar preview and controls.
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Subscribe to companion config and app theme state, plus notifiers for edits.
     final config = ref.watch(mochiConfigProvider);
     final notifier = ref.read(mochiConfigProvider.notifier);
     final themeCfg = ref.watch(appThemeProvider);
     final themeNotifier = ref.read(appThemeProvider.notifier);
 
+    // Resolve theme-aware surface and text colors from `AppColors`.
     final bg = AppColors.bg(context);
     final card = AppColors.card(context);
     final border = AppColors.cardBorder(context);
@@ -165,6 +187,7 @@ class MochiSettingsScreen extends ConsumerWidget {
 
           const SizedBox(height: 16),
 
+          // University email verification and multi-Gmail account linking card
           const AccountLinkingCard(),
 
           // Theme & Obsidian Chrome Toggle Studio
@@ -218,6 +241,7 @@ class MochiSettingsScreen extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(height: 8),
+                  // Render a selectable chip with a glowing color dot for each toggle accent.
                   Wrap(
                     spacing: 8,
                     runSpacing: 8,
@@ -234,6 +258,7 @@ class MochiSettingsScreen extends ConsumerWidget {
                     }).toList(),
                   ),
                   const SizedBox(height: 12),
+                  // Toggle between a floating transparent pill and a framed studio backdrop plate.
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: Text(
@@ -253,6 +278,7 @@ class MochiSettingsScreen extends ConsumerWidget {
                       (c) => c.copyWith(studioBackdrop: v),
                     ),
                   ),
+                  // Adjust animation playback speed for the Obsidian Moon theme toggle.
                   Row(
                     children: [
                       Text(
@@ -325,6 +351,7 @@ class MochiSettingsScreen extends ConsumerWidget {
                       ),
                     ],
                   ),
+                  // Show Atlas 3D customization (themes, ears, accessories, idle acts) only when Atlas is active.
                   if (config.persona != 'mochi') ...[
                     const SizedBox(height: 12),
                     Text(
@@ -398,7 +425,7 @@ class MochiSettingsScreen extends ConsumerWidget {
 
           const SizedBox(height: 16),
 
-          // Engine toggles
+          // Engine toggles controlling avatar visibility, mobile WebGL 3D rendering, and GPU fur physics.
           Card(
             color: card,
             elevation: 0,
@@ -432,6 +459,7 @@ class MochiSettingsScreen extends ConsumerWidget {
             ),
           ),
 
+          // Quick-apply fur coat color and grooming presets.
           const SizedBox(height: 16),
           Text(
             'COAT PRESETS',
@@ -452,6 +480,7 @@ class MochiSettingsScreen extends ConsumerWidget {
             }).toList(),
           ),
 
+          // Background lighting and scene presets for the avatar stage.
           const SizedBox(height: 16),
           const Text(
             'ENVIRONMENT SCENE',
@@ -472,6 +501,7 @@ class MochiSettingsScreen extends ConsumerWidget {
             }).toList(),
           ),
 
+          // Custom root fur, tip fur, and key light color pickers (marks preset as 'Custom').
           const SizedBox(height: 16),
           Text(
             'HAIR & LIGHTING COLORS',
@@ -521,6 +551,7 @@ class MochiSettingsScreen extends ConsumerWidget {
             ],
           ),
 
+          // Fine-grained sliders for fur geometry, material shading, lighting, and reaction speed.
           const SizedBox(height: 16),
           Card(
             color: card,
@@ -636,17 +667,25 @@ class MochiSettingsScreen extends ConsumerWidget {
   }
 }
 
+/// Tappable summary tile displaying a color circle, label, and hex code.
 class _ColorTile extends StatelessWidget {
+  /// Creates a color picker tile for `label` showing `argb` and calling `onTap`.
   const _ColorTile({
     required this.label,
     required this.argb,
     required this.onTap,
   });
 
+  /// Display title for this color slot (e.g., 'Root', 'Tip').
   final String label;
+
+  /// Current 32-bit ARGB color value.
   final int argb;
+
+  /// Callback invoked when the user taps the tile to open the color picker dialog.
   final VoidCallback onTap;
 
+  /// Builds the bordered tile with a swatch circle and uppercase hex code.
   @override
   Widget build(BuildContext context) {
     final card = AppColors.card(context);
@@ -694,7 +733,9 @@ class _ColorTile extends StatelessWidget {
   }
 }
 
+/// Labeled slider row used for grooming, shading, and lighting parameters.
 class _SliderTile extends StatelessWidget {
+  /// Creates a slider tile clamped between `min` and `max`.
   const _SliderTile({
     required this.label,
     required this.valueLabel,
@@ -704,13 +745,25 @@ class _SliderTile extends StatelessWidget {
     required this.onChanged,
   });
 
+  /// Human-readable setting name shown on the left.
   final String label;
+
+  /// Formatted current value shown on the right (e.g., '50%', '1.2x').
   final String valueLabel;
+
+  /// Current numeric value for the slider.
   final double value;
+
+  /// Minimum allowed slider value.
   final double min;
+
+  /// Maximum allowed slider value.
   final double max;
+
+  /// Callback fired continuously as the user drags the slider.
   final ValueChanged<double> onChanged;
 
+  /// Builds the label/value header row above a clamped `Slider`.
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -723,6 +776,7 @@ class _SliderTile extends StatelessWidget {
             Text(valueLabel, style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
           ],
         ),
+        // Clamp prevents Flutter Slider assertions if persisted config drifts outside min..max.
         Slider(
           value: value.clamp(min, max),
           min: min,

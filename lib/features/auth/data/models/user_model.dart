@@ -1,10 +1,22 @@
+// ============================================================================
+// user_model.dart
+// Purpose: Immutable client-side representation of the authenticated user,
+//          including academic profile, linked campus email, and workspace role.
+// Role in app: Held inside `authControllerProvider` (`AsyncValue<UserModel?>`)
+//              and read across navigation, profile, academics, and admin tabs.
+// ============================================================================
+
+/// Represents the authenticated Northstar user profile and tenant capabilities.
 class UserModel {
+  // Core account identity fields.
   final String id;
   final String email;
   final String username;
   final String fullName;
   final String role;
   final String? avatarUrl;
+
+  // Institutional & academic metadata (present for campus-linked accounts).
   final String? universityId;
   final String? universityName;
   final String? branch;
@@ -12,17 +24,22 @@ class UserModel {
   final String? section;
   final String? rollNumber;
   final double? cgpa;
+
+  // Public profile details and social links.
   final String? bio;
   final String? phone;
   final List<String> skills;
   final String? githubUrl;
   final String? linkedinUrl;
+
+  // Secondary campus verification & active workspace mode state.
   final String? institutionalEmail;
   final bool isEmailVerified;
   final String accountType;
   final String activeWorkspaceMode;
   final bool isAdminCapable;
 
+  /// Creates an immutable `UserModel` instance.
   UserModel({
     required this.id,
     required this.email,
@@ -49,6 +66,8 @@ class UserModel {
     this.isAdminCapable = false,
   });
 
+  /// Returns a copy with updated `activeWorkspaceMode` or `avatarUrl`.
+  /// Pass `clearAvatar: true` to explicitly reset `avatarUrl` back to `null`.
   UserModel copyWith({
     String? activeWorkspaceMode,
     String? avatarUrl,
@@ -81,13 +100,17 @@ class UserModel {
     );
   }
 
+  /// Builds a `UserModel` from backend JSON, applying safe defaults for
+  /// missing optional fields, fallback usernames, and admin capability flags.
   factory UserModel.fromJson(Map<String, dynamic> json) {
     final email = (json['email'] as String?) ?? '';
+    // Derive a safe fallback handle from the email prefix if username/fullName are absent.
     final fallbackUsername =
         email.contains('@') ? email.split('@').first : 'campus_user';
     final rawSkills = json['skills'];
     final roleStr = (json['role'] as String?) ?? 'STUDENT';
     final caps = json['capabilities'];
+    // Grant admin capabilities either from the server `capabilities` object or privileged roles.
     final adminCap = (caps is Map<String, dynamic> && caps['isAdminCapable'] == true) ||
         const [
           'ADMIN',
@@ -121,6 +144,7 @@ class UserModel {
       linkedinUrl: json['linkedinUrl'] as String?,
       institutionalEmail: json['institutionalEmail'] as String?,
       isEmailVerified: json['isEmailVerified'] as bool? ?? false,
+      // Infer institutional vs individual account type when `accountType` is omitted.
       accountType: json['accountType'] as String? ??
           (json['universityId'] != null ? 'INSTITUTIONAL' : 'INDIVIDUAL'),
       activeWorkspaceMode: (json['activeWorkspaceMode'] as String?) ?? 'FREELANCER',

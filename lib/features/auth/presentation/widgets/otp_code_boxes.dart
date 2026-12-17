@@ -1,3 +1,11 @@
+// ============================================================================
+// otp_code_boxes.dart
+// Purpose: Six-digit OTP input (`OtpCodeBoxes`) with auto-advance, paste/SMS
+//          autofill, and clipboard fallback, plus cooldown resend (`OtpResendBar`).
+// Role in app: Reused across OTP verification, `ForgotPasswordFlow`, and
+//              `UniversityOnboardingSheet` wherever a 6-digit code is entered.
+// ============================================================================
+
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -6,11 +14,19 @@ import '../../../../core/constants/app_colors.dart';
 /// Custom 6-digit fluid OTP verification boxes supporting paste, auto-advance,
 /// OS-level SMS/email autofill (Android & iOS), and clipboard polling fallback.
 class OtpCodeBoxes extends StatefulWidget {
+  /// Current OTP string held by the parent widget (0 to 6 digits).
   final String value;
+
+  /// Called whenever any digit changes or a full code is pasted/autofilled.
   final ValueChanged<String> onChanged;
+
+  /// Optional callback fired once all 6 digits are filled.
   final VoidCallback? onCompleted;
+
+  /// Whether the digit fields and paste button accept input.
   final bool enabled;
 
+  /// Creates an `OtpCodeBoxes` widget.
   const OtpCodeBoxes({
     super.key,
     required this.value,
@@ -19,20 +35,32 @@ class OtpCodeBoxes extends StatefulWidget {
     this.enabled = true,
   });
 
+  /// Creates the state managing controllers, focus nodes, and clipboard checks.
   @override
   State<OtpCodeBoxes> createState() => _OtpCodeBoxesState();
 }
 
+/// State for `OtpCodeBoxes` coordinating 6 individual digit fields, focus
+/// traversal, app-resume lifecycle listening, and clipboard OTP extraction.
 class _OtpCodeBoxesState extends State<OtpCodeBoxes>
     with WidgetsBindingObserver {
+  /// Fixed number of OTP digit boxes.
   static const int _length = 6;
+
+  /// One controller per digit box so each box shows a single character.
   late final List<TextEditingController> _controllers;
+
+  /// One focus node per digit box to support automatic forward/back focus jumps.
   late final List<FocusNode> _focusNodes;
+
+  /// Delayed one-shot timer for checking the clipboard right after mount.
   Timer? _clipboardDelayTimer;
 
+  /// Initializes controllers, focus nodes, lifecycle observer, and clipboard checks.
   @override
   void initState() {
     super.initState();
+    // Observe app lifecycle so returning from SMS/email triggers a clipboard check.
     WidgetsBinding.instance.addObserver(this);
     _controllers = List.generate(_length, (_) => TextEditingController());
     _focusNodes = List.generate(_length, (_) => FocusNode());
@@ -47,6 +75,7 @@ class _OtpCodeBoxesState extends State<OtpCodeBoxes>
     });
   }
 
+  /// Checks the clipboard when the user switches back from another app.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
@@ -55,11 +84,14 @@ class _OtpCodeBoxesState extends State<OtpCodeBoxes>
     }
   }
 
+  /// Populates all 6 boxes from a validated external `code` and fires callbacks.
   void _applyExternalOtp(String code) {
     if (!mounted || !widget.enabled) return;
+    // Ignore invalid codes or values already displayed in the boxes.
     if (!RegExp(r'^\d{6}$').hasMatch(code) || code == _combinedCode()) return;
     _syncFromExternalValue(code);
     widget.onChanged(code);
+    // Dismiss keyboard focus once all 6 digits are filled.
     _focusNodes.last.unfocus();
     widget.onCompleted?.call();
     setState(() {});
@@ -69,9 +101,12 @@ class _OtpCodeBoxesState extends State<OtpCodeBoxes>
   /// or a recognizable Northstar verification code snippet.
   static String? _extractOtpFromText(String raw) {
     final trimmed = raw.trim();
+    // Fast path: clipboard contains only the 6-digit code.
     if (RegExp(r'^\d{6}$').hasMatch(trimmed)) {
       return trimmed;
     }
+    // Fallback: extract a 6-digit token only when OTP-related keywords appear,
+    // avoiding accidental autofill of unrelated 6-digit numbers.
     if (RegExp(r'verification code|northstar|\botp\b', caseSensitive: false)
         .hasMatch(trimmed)) {
       final match = RegExp(r'\b(\d{6})\b').firstMatch(trimmed);
@@ -97,6 +132,7 @@ class _OtpCodeBoxesState extends State<OtpCodeBoxes>
     }
   }
 
+  /// Syncs box contents if the parent resets or updates `value` externally.
   @override
   void didUpdateWidget(covariant OtpCodeBoxes oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -105,18 +141,22 @@ class _OtpCodeBoxesState extends State<OtpCodeBoxes>
     }
   }
 
+  /// Distributes numeric characters from `code` across the 6 controllers.
   void _syncFromExternalValue(String code) {
     final digits = code.replaceAll(RegExp(r'\D'), '');
     for (var i = 0; i < _length; i++) {
       final char = i < digits.length ? digits[i] : '';
+      // Avoid rewriting unchanged controllers to preserve cursor stability.
       if (_controllers[i].text != char) {
         _controllers[i].text = char;
       }
     }
   }
 
+  /// Concatenates the current characters from all 6 digit boxes.
   String _combinedCode() => _controllers.map((c) => c.text).join();
 
+  /// Cancels pending timers, unregisters lifecycle observer, and disposes fields.
   @override
   void dispose() {
     _clipboardDelayTimer?.cancel();
@@ -130,6 +170,8 @@ class _OtpCodeBoxesState extends State<OtpCodeBoxes>
     super.dispose();
   }
 
+  /// Handles single-digit entry, backspace navigation, and multi-digit paste
+  /// inside box `index`.
   void _handleDigitChange(int index, String raw) {
     final digits = raw.replaceAll(RegExp(r'\D'), '');
 
@@ -144,6 +186,7 @@ class _OtpCodeBoxesState extends State<OtpCodeBoxes>
         _focusNodes.last.unfocus();
         widget.onCompleted?.call();
       } else {
+        // Focus the next unfilled box if fewer than 6 digits were pasted.
         final nextIdx = digits.length.clamp(0, _length - 1);
         _focusNodes[nextIdx].requestFocus();
       }
@@ -151,10 +194,12 @@ class _OtpCodeBoxesState extends State<OtpCodeBoxes>
       return;
     }
 
+    // Keep only the single digit and place the caret at the end.
     _controllers[index].text = digits;
     _controllers[index].selection =
         TextSelection.collapsed(offset: digits.length);
 
+    // Advance focus on digit entry, or step back when cleared.
     if (digits.isNotEmpty && index < _length - 1) {
       _focusNodes[index + 1].requestFocus();
     } else if (digits.isEmpty && index > 0) {
@@ -169,11 +214,14 @@ class _OtpCodeBoxesState extends State<OtpCodeBoxes>
     setState(() {});
   }
 
+  /// Builds the row of 6 animated OTP boxes and a manual clipboard-paste button.
   @override
   Widget build(BuildContext context) {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
+        // Group fields in `AutofillGroup` so Android/iOS one-time code suggestions
+        // can fill the entire sequence smoothly.
         AutofillGroup(
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -185,6 +233,7 @@ class _OtpCodeBoxesState extends State<OtpCodeBoxes>
                   padding: EdgeInsets.symmetric(
                     horizontal: index == 0 || index == 5 ? 2 : 4,
                   ),
+                  // Highlight the active or filled box with border, fill, and glow.
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 180),
                     height: 54,
@@ -236,6 +285,7 @@ class _OtpCodeBoxesState extends State<OtpCodeBoxes>
                           contentPadding: EdgeInsets.zero,
                         ),
                         onTap: () {
+                          // Refresh focus styling and try reading a copied OTP on tap.
                           setState(() {});
                           _checkClipboardForOtp();
                         },
@@ -249,6 +299,7 @@ class _OtpCodeBoxesState extends State<OtpCodeBoxes>
           ),
         ),
         const SizedBox(height: 10),
+        // Explicit fallback button for platforms/browsers that block auto-polling.
         Align(
           alignment: Alignment.center,
           child: TextButton.icon(
@@ -278,35 +329,48 @@ class _OtpCodeBoxesState extends State<OtpCodeBoxes>
 
 /// Resend OTP action link with a fixed, non-shifting tabular countdown timer.
 class OtpResendBar extends StatefulWidget {
+  /// Async callback executed when the user taps "Request again".
   final Future<void> Function() onResend;
+
+  /// Disables the resend action while a parent auth request is running.
   final bool isLoading;
 
+  /// Creates an `OtpResendBar`.
   const OtpResendBar({
     super.key,
     required this.onResend,
     this.isLoading = false,
   });
 
+  /// Creates the state managing the 30-second resend cooldown timer.
   @override
   State<OtpResendBar> createState() => _OtpResendBarState();
 }
 
+/// State for `OtpResendBar` that ticks down a 30-second cooldown before
+/// enabling the resend button.
 class _OtpResendBarState extends State<OtpResendBar> {
+  /// Remaining seconds before the user can request a new OTP.
   int _secondsLeft = 30;
+
+  /// Periodic 1-second timer driving the countdown display.
   Timer? _timer;
 
+  /// Starts the initial 30-second cooldown as soon as the bar appears.
   @override
   void initState() {
     super.initState();
     _startCooldown();
   }
 
+  /// Resets the countdown to 30 seconds and starts a periodic 1-second timer.
   void _startCooldown() {
     _timer?.cancel();
     setState(() => _secondsLeft = 30);
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!mounted) return;
       if (_secondsLeft <= 1) {
+        // Stop the timer cleanly once the countdown reaches zero.
         timer.cancel();
         setState(() => _secondsLeft = 0);
       } else {
@@ -315,15 +379,18 @@ class _OtpResendBarState extends State<OtpResendBar> {
     });
   }
 
+  /// Cancels any active countdown timer when the widget is removed.
   @override
   void dispose() {
     _timer?.cancel();
     super.dispose();
   }
 
+  /// Builds the prompt text and the countdown/resend `TextButton`.
   @override
   Widget build(BuildContext context) {
     final canResend = _secondsLeft == 0 && !widget.isLoading;
+    // Zero-pad seconds (`09s`) so the width remains stable while ticking down.
     final secondsText = _secondsLeft.toString().padLeft(2, '0');
     return SizedBox(
       width: double.infinity,
@@ -343,6 +410,7 @@ class _OtpResendBarState extends State<OtpResendBar> {
             onPressed: canResend
                 ? () async {
                     await widget.onResend();
+                    // Restart cooldown after the resend request finishes.
                     if (mounted) _startCooldown();
                   }
                 : null,
@@ -360,6 +428,7 @@ class _OtpResendBarState extends State<OtpResendBar> {
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
+                // Tabular figures keep digit widths equal so the text doesn't jitter.
                 fontFeatures: const [FontFeature.tabularFigures()],
                 color: canResend ? AppColors.primary : AppColors.textSecondary,
               ),
