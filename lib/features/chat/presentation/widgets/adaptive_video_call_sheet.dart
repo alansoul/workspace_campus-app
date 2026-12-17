@@ -1150,7 +1150,8 @@ class _AdaptiveCallOverlayState extends State<AdaptiveCallOverlay> {
                           final next = !_speakerphoneOn;
                           setState(() => _speakerphoneOn = next);
                           try {
-                            await lk.Hardware.instance.setSpeakerphoneOn(next);
+                            await lk.AudioManager.instance
+                                .setSpeakerOutputPreferred(next);
                           } catch (_) {}
                         },
                       ),

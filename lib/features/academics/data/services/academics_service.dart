@@ -1219,7 +1219,7 @@ class AcademicsService extends ChangeNotifier {
         ApiEndpoints.whatsappParseAndSync,
         data: {
           'rawText': rawText,
-          if (selectedGroups != null) 'selectedGroups': selectedGroups,
+          'selectedGroups': ?selectedGroups,
           'previewOnly': previewOnly,
         },
       );
@@ -1310,10 +1310,10 @@ class AcademicsService extends ChangeNotifier {
         ApiEndpoints.studentProfileVerificationSubmit,
         options: Options(receiveTimeout: const Duration(seconds: 25)),
         data: {
-          if (idCardFrontUrl != null) 'idCardFrontUrl': idCardFrontUrl,
-          if (idCardBackUrl != null) 'idCardBackUrl': idCardBackUrl,
-          if (enrollmentNumber != null) 'enrollmentNumber': enrollmentNumber,
-          if (fullName != null) 'fullName': fullName,
+          'idCardFrontUrl': ?idCardFrontUrl,
+          'idCardBackUrl': ?idCardBackUrl,
+          'enrollmentNumber': ?enrollmentNumber,
+          'fullName': ?fullName,
         },
       );
       if (res.data is Map<String, dynamic>) {

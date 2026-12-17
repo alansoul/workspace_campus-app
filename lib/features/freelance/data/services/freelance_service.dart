@@ -833,8 +833,8 @@ class FreelanceService extends ChangeNotifier {
       await dio.post<dynamic>(
         ApiEndpoints.publishFreelancerProfile,
         data: {
-          if (isPublished != null) 'isPublished': isPublished,
-          if (profileVisibility != null) 'profileVisibility': profileVisibility,
+          'isPublished': ?isPublished,
+          'profileVisibility': ?profileVisibility,
         },
       );
       await fetchGigs(silent: true);
